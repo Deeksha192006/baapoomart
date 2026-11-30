@@ -258,17 +258,23 @@ export const VendorOrderDetail = () => {
                 <div className="space-y-3">
                   <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl text-center">
                     <Truck className="w-5 h-5 text-blue-600 mx-auto mb-1 animate-pulse" />
-                    <p className="text-xs font-bold text-blue-800">Parcel In Transit</p>
-                    <p className="text-[11px] text-blue-600 mt-0.5">Courier partner is delivering the package to customer.</p>
+                    <p className="text-xs font-bold text-blue-800">Parcel In Transit with Delhivery</p>
+                    <p className="text-[11px] text-blue-600 mt-0.5">
+                      {shipment?.awbNumber
+                        ? `Tracking AWB #${shipment.awbNumber}. Delivery will be confirmed automatically via Delhivery courier scan.`
+                        : 'Courier partner is delivering the package to customer.'}
+                    </p>
                   </div>
-                  <button
-                    onClick={() => updateStatus('deliver')}
-                    disabled={isProcessing}
-                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-xs shadow-md shadow-emerald-500/20 transition-all flex justify-center items-center gap-2"
-                  >
-                    {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-                    <span>Mark as Delivered</span>
-                  </button>
+                  {!shipment?.awbNumber && (
+                    <button
+                      onClick={() => updateStatus('deliver')}
+                      disabled={isProcessing}
+                      className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-xs shadow-md shadow-emerald-500/20 transition-all flex justify-center items-center gap-2"
+                    >
+                      {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                      <span>Mark as Delivered (Self Delivery Only)</span>
+                    </button>
+                  )}
                 </div>
               )}
               {order.status === 'DELIVERED' && (
