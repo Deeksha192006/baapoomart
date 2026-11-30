@@ -41,6 +41,15 @@ const startServer = async () => {
       console.log('==========================================');
     });
 
+    // Render keep-alive: ping health endpoint every 10 minutes to prevent cold sleep
+    const renderUrl = process.env.RENDER_EXTERNAL_URL || 'https://baapoo-mart.onrender.com';
+    if (renderUrl.includes('onrender.com')) {
+      setInterval(() => {
+        fetch(`${renderUrl}/api/health`).catch(() => {});
+      }, 10 * 60 * 1000);
+      console.log(`[KeepAlive] Scheduled self-ping for ${renderUrl} every 10m to prevent cold starts`);
+    }
+
     startJobs();
 
   } catch (error) {
