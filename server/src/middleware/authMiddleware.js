@@ -76,13 +76,35 @@ export const optionalAuthenticate = async (req, res, next) => {
 };
 
 export const authorize = (...allowedRoles) => {
-  return (req, res, next) => {
-    if (!req.user) {
-      throw new ApiError(401, 'Authentication token missing', ERROR_CODES.UNAUTHORIZED);
+  return async (req, res, next) => {
+    try {
+      if (!req.user) {
+        throw new ApiError(401, 'Authentication token missing', ERROR_CODES.UNAUTHORIZED);
+      }
+      const currentRole = (req.user.role || '').toUpperCase();
+      const normalizedAllowed = allowedRoles.map((r) => String(r).toUpperCase());
+
+      if (currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN') {
+        return next();
+      }
+
+      if (normalizedAllowed.includes(currentRole)) {
+        return next();
+      }
+
+      if (normalizedAllowed.includes('VENDOR')) {
+        const { Vendor } = await import('../models/Vendor.js');
+        const vendor = await Vendor.findOne({ userId: req.user._id });
+        if (vendor && (vendor.status === 'APPROVED' || vendor.status === 'ACTIVE')) {
+          req.user.role = 'VENDOR';
+          req.vendor = vendor;
+          return next();
+        }
+      }
+
+      throw new ApiError(403, 'Access denied: Insufficient role permissions', ERROR_CODES.FORBIDDEN);
+    } catch (err) {
+      next(err);
     }
-    if (req.user.role === 'SUPER_ADMIN' || allowedRoles.includes(req.user.role)) {
-      return next();
-    }
-    throw new ApiError(403, 'Access denied: Insufficient role permissions', ERROR_CODES.FORBIDDEN);
   };
 };

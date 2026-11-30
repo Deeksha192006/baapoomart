@@ -468,23 +468,66 @@ export const createReturnShipment = asyncWrapper(async (req, res) => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 export const handleDelhiveryWebhook = asyncWrapper(async (req, res) => {
-  res.status(200).json({ status: 'received' });
+  // Always return HTTP 200 immediately to prevent courier timeouts / retries
+  res.status(200).json({ status: 'received', message: 'Delhivery webhook acknowledged' });
 
   // Asynchronous tracking update
   try {
-    const payload = req.body;
-    const waybill = payload?.waybill || payload?.Shipment?.Waybill || payload?.awb;
-    const rawStatus = payload?.status || payload?.Status?.Status || payload?.current_status;
+    const payload = req.body || {};
+    const waybill =
+      payload?.Shipment?.Waybill ||
+      payload?.waybill ||
+      payload?.awb ||
+      payload?.Shipment?.AWB ||
+      payload?.Waybill;
+
+    const rawStatus =
+      payload?.Shipment?.Status?.Status ||
+      (typeof payload?.Shipment?.Status === 'string' ? payload?.Shipment?.Status : null) ||
+      payload?.status ||
+      payload?.Status?.Status ||
+      payload?.current_status ||
+      payload?.Status;
 
     if (waybill && rawStatus) {
       const { delhiveryProvider } = await import('../services/courier/delhiveryProvider.js');
       const mapped = delhiveryProvider.mapStatus(rawStatus);
-      const shipment = await Shipment.findOne({ awbNumber: waybill });
+      const shipment = await Shipment.findOne({ awbNumber: String(waybill).trim() });
+
+      console.log(`[Delhivery Webhook] Waybill: ${waybill}, Raw Status: ${rawStatus} -> Mapped: ${mapped}`);
+
       if (shipment) {
         shipment.status = mapped;
         if (mapped === 'DELIVERED' && !shipment.deliveredAt) shipment.deliveredAt = new Date();
         if (mapped === 'PICKED_UP' && !shipment.pickedUpAt) shipment.pickedUpAt = new Date();
         await shipment.save();
+
+        // Record tracking events if scans provided
+        if (Array.isArray(payload?.Shipment?.Scans)) {
+          for (const s of payload.Shipment.Scans) {
+            const detail = s?.ScanDetail || s;
+            const scanStatus = detail?.Scan || detail?.scan || rawStatus;
+            const scanLocation = detail?.ScannedLocation || detail?.location || '';
+            const scanTime = detail?.ScanDateTime ? new Date(detail.ScanDateTime) : new Date();
+            const scanDesc = detail?.Instructions || detail?.instructions || '';
+            const eventId = `${waybill}_${scanTime.getTime()}_${scanStatus}`;
+
+            await ShipmentTrackingEvent.findOneAndUpdate(
+              { shipmentId: shipment._id, providerEventId: eventId },
+              {
+                shipmentId: shipment._id,
+                provider: 'DELHIVERY',
+                providerEventId: eventId,
+                providerStatus: scanStatus,
+                internalStatus: mapped,
+                location: scanLocation,
+                description: scanDesc,
+                eventTime: scanTime,
+              },
+              { upsert: true, new: true }
+            ).catch(() => {});
+          }
+        }
 
         const suborder = await VendorOrder.findById(shipment.suborderId);
         if (suborder) {

@@ -2,17 +2,35 @@ import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 
 export const authorize = (...allowedRoles) => {
-  return (req, res, next) => {
-    if (!req.user) {
-      return next(new ApiError(401, 'User not authenticated', ERROR_CODES.UNAUTHORIZED));
-    }
+  return async (req, res, next) => {
+    try {
+      if (!req.user) {
+        return next(new ApiError(401, 'User not authenticated', ERROR_CODES.UNAUTHORIZED));
+      }
 
-    // SUPER_ADMIN has master authority across all roles
-    if (req.user.role === 'SUPER_ADMIN') {
-      return next();
-    }
+      const currentRole = (req.user.role || '').toUpperCase();
+      const normalizedAllowed = allowedRoles.map((r) => String(r).toUpperCase());
 
-    if (!allowedRoles.includes(req.user.role)) {
+      // SUPER_ADMIN and ADMIN have master authority across all roles
+      if (currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN') {
+        return next();
+      }
+
+      if (normalizedAllowed.includes(currentRole)) {
+        return next();
+      }
+
+      // If route allows VENDOR, check if the authenticated user has an active/approved vendor profile
+      if (normalizedAllowed.includes('VENDOR')) {
+        const { Vendor } = await import('../models/Vendor.js');
+        const vendor = await Vendor.findOne({ userId: req.user._id });
+        if (vendor && (vendor.status === 'APPROVED' || vendor.status === 'ACTIVE')) {
+          req.user.role = 'VENDOR';
+          req.vendor = vendor;
+          return next();
+        }
+      }
+
       return next(
         new ApiError(
           403,
@@ -20,8 +38,8 @@ export const authorize = (...allowedRoles) => {
           ERROR_CODES.FORBIDDEN
         )
       );
+    } catch (err) {
+      return next(err);
     }
-
-    next();
   };
 };

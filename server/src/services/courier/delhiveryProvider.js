@@ -519,7 +519,25 @@ export const delhiveryProvider = {
   mapStatus(providerStatus) {
     if (!providerStatus) return 'IN_TRANSIT';
     const trimmed = String(providerStatus).trim();
-    return DELHIVERY_STATUS_MAP[trimmed] || 'IN_TRANSIT';
+    if (DELHIVERY_STATUS_MAP[trimmed]) return DELHIVERY_STATUS_MAP[trimmed];
+
+    const upper = trimmed.toUpperCase();
+    if (DELHIVERY_STATUS_MAP[upper]) return DELHIVERY_STATUS_MAP[upper];
+
+    // Check status codes used in Delhivery scan details
+    if (['DL', 'DEL', 'DELIVERED'].includes(upper)) return 'DELIVERED';
+    if (['UD', 'IN TRANSIT', 'TRANSIT', 'IT'].includes(upper)) return 'IN_TRANSIT';
+    if (['OD', 'OUT FOR DELIVERY', 'DISPATCHED'].includes(upper)) return 'OUT_FOR_DELIVERY';
+    if (['PU', 'PICKED UP', 'PICKEDUP'].includes(upper)) return 'PICKED_UP';
+    if (['RT', 'RTO', 'DTO', 'RETURN'].includes(upper)) return 'RETURN_INITIATED';
+    if (['CN', 'CANCEL', 'CANCELLED', 'CANCELED'].includes(upper)) return 'CANCELLED';
+    if (['MP', 'MANIFESTED', 'CREATED'].includes(upper)) return 'CREATED';
+
+    for (const [key, val] of Object.entries(DELHIVERY_STATUS_MAP)) {
+      if (key.toUpperCase() === upper) return val;
+    }
+
+    return 'IN_TRANSIT';
   },
 };
 

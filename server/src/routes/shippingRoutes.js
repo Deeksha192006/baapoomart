@@ -82,6 +82,8 @@ const router = express.Router();
 
 // ─── Webhooks (PUBLIC — Carrier authenticates via signature / token) ─────────
 router.post('/webhook/delhivery', handleDelhiveryWebhook);
+router.post('/webhook', handleDelhiveryWebhook);
+router.post('/delhivery/webhook', handleDelhiveryWebhook);
 router.post('/webhook/shiprocket', handleShiprocketWebhook);
 
 // ─── Public Serviceability Check (for checkout page) ─────────────────────────
