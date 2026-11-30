@@ -20,7 +20,8 @@ import {
   Filter,
   RefreshCw,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  MapPin
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
