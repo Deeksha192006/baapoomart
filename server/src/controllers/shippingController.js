@@ -94,16 +94,27 @@ export const addVendorShippingAddress = asyncWrapper(async (req, res) => {
     shiprocketRegistrationStatus: 'UNREGISTERED',
   });
 
-  // Register address as active Delhivery pickup location
+  // Register address with Delhivery pickup warehouse API
+  let registrationWarning = null;
   if (shouldBeDefault) {
-    address.shiprocketRegistrationStatus = 'REGISTERED';
-    address.shiprocketPickupName = address.businessName || address.contactName || 'Primary';
-    address.shiprocketRegisteredAt = new Date();
-    await address.save();
+    try {
+      await shiprocketPickupService.ensurePickupLocation(vendor._id, address, true);
+    } catch (regErr) {
+      registrationWarning = regErr.message;
+      console.warn('[Shipping] Delhivery pickup auto-registration notice:', regErr.message);
+    }
   }
 
   const created = await VendorShippingAddress.findById(address._id).populate('state district area');
-  return res.status(201).json(new ApiResponse(201, { address: created }, 'Shipping address added successfully'));
+  return res.status(201).json(
+    new ApiResponse(
+      201,
+      { address: created, ...(registrationWarning ? { registrationWarning } : {}) },
+      registrationWarning
+        ? 'Shipping address saved, but Delhivery pickup sync needs attention'
+        : 'Shipping address added and registered with Delhivery'
+    )
+  );
 });
 
 export const updateVendorShippingAddress = asyncWrapper(async (req, res) => {
@@ -179,13 +190,10 @@ export const registerVendorShippingAddress = asyncWrapper(async (req, res) => {
   const address = await VendorShippingAddress.findOne({ _id: id, vendorId: vendor._id }).populate('state district area');
   if (!address) throw new ApiError(404, 'Shipping address not found', ERROR_CODES.NOT_FOUND);
 
-  address.shiprocketPickupName = address.businessName || address.contactName || 'Primary';
-  address.shiprocketRegistrationStatus = 'REGISTERED';
-  address.shiprocketRegisteredAt = new Date();
-  await address.save();
+  const pickupLocationName = await shiprocketPickupService.ensurePickupLocation(vendor._id, address, true);
 
   const updated = await VendorShippingAddress.findById(address._id).populate('state district area');
-  return res.status(200).json(new ApiResponse(200, { address: updated, pickupLocationName: address.shiprocketPickupName }, 'Pickup location registered with Delhivery successfully'));
+  return res.status(200).json(new ApiResponse(200, { address: updated, pickupLocationName }, 'Pickup location registered with Delhivery successfully'));
 });
 
 // ════════════════════════════════════════════════════════════════════════════════

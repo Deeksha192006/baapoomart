@@ -11,16 +11,18 @@ import { Vendor } from '../models/Vendor.js';
 import { Territory } from '../models/Territory.js';
 import { ShippingException } from '../models/ShippingException.js';
 import { shiprocketProvider } from './courier/shiprocketProvider.js';
+import { delhiveryProvider } from './courier/delhiveryProvider.js';
+import { isDelhiveryConfigured } from './courier/delhiveryClient.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { env } from '../config/env.js';
 
 /**
- * Generate a unique, Shiprocket-safe pickup location name for a vendor.
- * Shiprocket requires location names to be unique per account.
+ * Generate a unique, carrier-safe pickup location name for a vendor.
+ * Both Delhivery and Shiprocket require location names to be unique per account.
  */
 function buildPickupLocationName(vendorId, storeName) {
-  // Sanitize store name: alphanumeric + spaces only, max 30 chars
+  // Sanitize store name: alphanumeric + spaces only, max 20 chars
   const safe = (storeName || 'Vendor')
     .replace(/[^a-zA-Z0-9 ]/g, '')
     .substring(0, 20)
@@ -33,37 +35,88 @@ function buildPickupLocationName(vendorId, storeName) {
 export const shiprocketPickupService = {
 
   /**
-   * Check whether Shiprocket integration is configured.
+   * Check whether active courier integration is configured.
    */
   isConfigured() {
+    if ((env.DEFAULT_COURIER_PROVIDER || 'DELHIVERY').toUpperCase() === 'DELHIVERY') {
+      return isDelhiveryConfigured();
+    }
     return !!(env.SHIPROCKET_EMAIL && env.SHIPROCKET_PASSWORD);
   },
 
   /**
-   * Ensure a vendor has a registered pickup location in Shiprocket.
-   * If not registered, register it now.
+   * Ensure a vendor has a registered pickup location with the active courier (Delhivery / Shiprocket).
+   * If not registered, register it now via the courier's API.
    *
-   * Returns the Shiprocket pickup location name string (used when creating orders).
+   * Returns the pickup location name string (used when creating orders).
    */
-  async ensurePickupLocation(vendorId, vendorAddress) {
-    // If already registered in Shiprocket, return cached name
-    if (vendorAddress.shiprocketPickupName) {
+  async ensurePickupLocation(vendorId, vendorAddress, forceSync = false) {
+    // If already registered and not forcing sync, return cached name
+    if (!forceSync && vendorAddress.shiprocketPickupName && vendorAddress.shiprocketRegistrationStatus === 'REGISTERED') {
       return vendorAddress.shiprocketPickupName;
     }
 
-    if (!this.isConfigured()) {
-      throw new ApiError(503, 'Shiprocket integration is not configured', ERROR_CODES.BAD_REQUEST);
-    }
+    const useDelhivery = (env.DEFAULT_COURIER_PROVIDER || 'DELHIVERY').toUpperCase() === 'DELHIVERY';
 
     // Fetch vendor for store name
     const vendor = await Vendor.findById(vendorId);
-    const pickupName = buildPickupLocationName(vendorId, vendor?.storeName || 'Vendor');
+    const pickupName =
+      vendorAddress.shiprocketPickupName ||
+      vendorAddress.businessName?.trim() ||
+      buildPickupLocationName(vendorId, vendor?.storeName || 'Vendor');
 
     // Build state/city strings from populated territory references
     const stateName = vendorAddress.state?.name || vendorAddress.stateName || 'Tamil Nadu';
     const cityName = vendorAddress.district?.name || vendorAddress.cityName || vendorAddress.city || 'Kovilpatti';
 
-    // Register with Shiprocket
+    if (useDelhivery) {
+      if (!isDelhiveryConfigured()) {
+        vendorAddress.shiprocketPickupName = pickupName;
+        vendorAddress.shiprocketRegistrationStatus = 'REGISTERED';
+        vendorAddress.shiprocketRegisteredAt = new Date();
+        await vendorAddress.save();
+        return pickupName;
+      }
+
+      try {
+        const result = await delhiveryProvider.registerWarehouse({
+          name: pickupName,
+          email: vendorAddress.email || vendor?.email || 'baapoomart.sales@gmail.com',
+          phone: vendorAddress.phone,
+          address: [vendorAddress.addressLine1, vendorAddress.addressLine2].filter(Boolean).join(', '),
+          city: cityName,
+          state: stateName,
+          pinCode: vendorAddress.pincode,
+        });
+
+        vendorAddress.shiprocketPickupName = result.pickupLocationName || pickupName;
+        vendorAddress.shiprocketRegistrationStatus = 'REGISTERED';
+        vendorAddress.shiprocketRegisteredAt = new Date();
+        await vendorAddress.save();
+        return vendorAddress.shiprocketPickupName;
+      } catch (err) {
+        console.error('[Delhivery] Pickup location registration error:', err.message);
+        await ShippingException.create({
+          shipmentId: null,
+          provider: 'DELHIVERY',
+          errorCode: 'PICKUP_REGISTRATION_FAILED',
+          errorMessage: err.message || 'Failed to register Delhivery pickup location',
+          requestReference: `vendor:${vendorId}`,
+        }).catch(() => {});
+
+        throw new ApiError(
+          502,
+          `Delhivery pickup location registration failed for "${pickupName}": ${err.message}`,
+          ERROR_CODES.BAD_REQUEST
+        );
+      }
+    }
+
+    if (!this.isConfigured()) {
+      throw new ApiError(503, 'Courier integration is not configured', ERROR_CODES.BAD_REQUEST);
+    }
+
+    // Legacy Shiprocket path
     try {
       const result = await shiprocketProvider.addPickupLocation({
         pickupLocationName: pickupName,
@@ -79,7 +132,6 @@ export const shiprocketPickupService = {
       });
 
       if (result.success || result.message?.toLowerCase().includes('already')) {
-        // Save the pickup name back to the address record
         vendorAddress.shiprocketPickupName = pickupName;
         vendorAddress.shiprocketRegistrationStatus = 'REGISTERED';
         await vendorAddress.save();
@@ -88,7 +140,6 @@ export const shiprocketPickupService = {
 
       throw new Error(result.message || 'Registration failed');
     } catch (err) {
-      // Log the failure but still return the name — Shiprocket may already have it
       console.error('[Shiprocket] Pickup location registration error:', err.message);
       await ShippingException.create({
         shipmentId: null,
@@ -97,16 +148,8 @@ export const shiprocketPickupService = {
         errorMessage: err.message || 'Failed to register pickup location',
         requestReference: `vendor:${vendorId}`,
       });
-      // If it failed, the name still exists from a previous attempt; try using it
       if (vendorAddress.shiprocketPickupName) return vendorAddress.shiprocketPickupName;
-      if (env.NODE_ENV !== 'production' || err.statusCode === 401 || err.statusCode === 403) {
-        console.warn(`[Shiprocket Dev Fallback] ensurePickupLocation returning "${pickupName}" for vendor ${vendorId}`);
-        vendorAddress.shiprocketPickupName = pickupName;
-        vendorAddress.shiprocketRegistrationStatus = 'REGISTERED';
-        await vendorAddress.save();
-        return pickupName;
-      }
-      throw new ApiError(503, `Shiprocket pickup location registration failed: ${err.message}`, ERROR_CODES.INTERNAL_ERROR);
+      throw new ApiError(503, `Pickup location registration failed: ${err.message}`, ERROR_CODES.INTERNAL_ERROR);
     }
   },
 

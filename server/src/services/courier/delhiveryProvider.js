@@ -162,6 +162,73 @@ export const delhiveryProvider = {
     };
   },
 
+  // ─── 1B. Register Seller Warehouse / Pickup Location in Delhivery ───────────
+  async registerWarehouse(warehouseData) {
+    const {
+      name,
+      email = '',
+      phone,
+      address,
+      city,
+      state = '',
+      pinCode,
+    } = warehouseData;
+
+    const cleanName = String(name || '').trim();
+    if (!cleanName || !phone || !address || !pinCode) {
+      throw new Error('Pickup location name, phone, address, and pincode are required for Delhivery warehouse registration');
+    }
+
+    if (!isDelhiveryConfigured()) {
+      return {
+        success: true,
+        pickupLocationName: cleanName,
+        note: 'Simulated warehouse registration (no Delhivery API key configured)',
+      };
+    }
+
+    const payload = {
+      name: cleanName,
+      registered_name: cleanName,
+      email: email || 'baapoomart.sales@gmail.com',
+      phone: String(phone).replace(/\D/g, '').slice(-10),
+      address: String(address).trim(),
+      city: String(city || '').trim() || 'India',
+      country: 'India',
+      pin: String(pinCode).trim(),
+      return_address: String(address).trim(),
+      return_pin: String(pinCode).trim(),
+      return_city: String(city || '').trim() || 'India',
+      return_state: String(state || '').trim(),
+      return_country: 'India',
+    };
+
+    try {
+      const res = await delhiveryPost('/api/backend/clientwarehouse/create/', payload, false);
+      console.log('[Delhivery Provider] Warehouse registration response:', JSON.stringify(res));
+
+      if (res?.success === false || res?.error) {
+        const msg = res?.error || res?.message || res?.rmk || 'Delhivery warehouse registration failed';
+        if (String(msg).toLowerCase().includes('already') || String(msg).toLowerCase().includes('exists')) {
+          return { success: true, pickupLocationName: cleanName, alreadyExists: true, rawResponse: res };
+        }
+        throw new Error(msg);
+      }
+
+      return {
+        success: true,
+        pickupLocationName: res?.data?.name || cleanName,
+        rawResponse: res,
+      };
+    } catch (err) {
+      const errMsg = String(err.message || '');
+      if (errMsg.toLowerCase().includes('already') || errMsg.toLowerCase().includes('exists')) {
+        return { success: true, pickupLocationName: cleanName, alreadyExists: true };
+      }
+      throw err;
+    }
+  },
+
   // ─── 2. Order / Shipment Creation ───────────────────────────────────────────
   async createOrder(payload) {
     const {
@@ -245,33 +312,38 @@ export const delhiveryProvider = {
     };
 
     if (isDelhiveryConfigured()) {
-      try {
-        const body = `format=json&data=${encodeURIComponent(JSON.stringify(cmuShipmentData))}`;
-        const res = await delhiveryPost('/api/cmu/create.json', body, true);
+      const body = `format=json&data=${encodeURIComponent(JSON.stringify(cmuShipmentData))}`;
+      const res = await delhiveryPost('/api/cmu/create.json', body, true);
+      console.log('[Delhivery Provider] CMU create response:', JSON.stringify(res));
 
-        const pkg = res?.packages?.[0];
-        const assignedWaybill = pkg?.waybill || liveWaybill || res?.upload_wbn;
-
-        if (assignedWaybill) {
-          const directTrackingUrl = `https://www.delhivery.com/track/package/${assignedWaybill}`;
-          return {
-            success: true,
-            delhiveryOrderId: pkg?.refnum || orderNumber,
-            shipmentId: assignedWaybill,
-            courierOrderId: orderNumber,
-            awbNumber: assignedWaybill,
-            courierName: 'Delhivery Express',
-            trackingUrl: directTrackingUrl,
-            status: 'CREATED',
-            rawResponse: res,
-          };
-        }
-      } catch (err) {
-        console.warn(`[Delhivery Provider] Live CMU creation failed, falling back to simulated waybill:`, err.message);
+      const pkg = res?.packages?.[0];
+      const hasFailed = res?.success === false || res?.error === true || pkg?.status === 'Fail';
+      if (hasFailed) {
+        const remarks = Array.isArray(pkg?.remarks) ? pkg.remarks.join('; ') : (pkg?.remarks || '');
+        const reason = remarks || res?.rmk || res?.error || 'Delhivery rejected shipment creation';
+        throw new Error(`Delhivery rejected order creation: ${reason}`);
       }
+
+      const assignedWaybill = pkg?.waybill || res?.upload_wbn || liveWaybill;
+      if (!assignedWaybill) {
+        throw new Error('Delhivery did not return an AWB/waybill for this order');
+      }
+
+      const directTrackingUrl = `https://www.delhivery.com/track/package/${assignedWaybill}`;
+      return {
+        success: true,
+        delhiveryOrderId: pkg?.refnum || orderNumber,
+        shipmentId: assignedWaybill,
+        courierOrderId: orderNumber,
+        awbNumber: assignedWaybill,
+        courierName: 'Delhivery Express',
+        trackingUrl: directTrackingUrl,
+        status: 'CREATED',
+        rawResponse: res,
+      };
     }
 
-    // Fallback / Sandbox order creation with real fetched waybill or fallback
+    // Sandbox mode (only when DELHIVERY_API_KEY is not configured)
     const fallbackWaybill = liveWaybill || generateFallbackWaybill();
     const directTrackingUrl = `https://www.delhivery.com/track/package/${fallbackWaybill}`;
 
@@ -343,27 +415,33 @@ export const delhiveryProvider = {
     const packageCount = options.packageCount || 1;
 
     if (isDelhiveryConfigured()) {
-      try {
-        const payload = {
-          pickup_time: '14:00:00',
-          pickup_date: pickupDateStr,
-          pickup_location: pickupLocationName,
-          expected_package_count: packageCount,
-        };
+      const payload = {
+        pickup_time: '14:00:00',
+        pickup_date: pickupDateStr,
+        pickup_location: pickupLocationName,
+        expected_package_count: packageCount,
+      };
 
-        const res = await delhiveryPost('/fm/request/new/', payload);
-        const pickupToken = res?.pr_id || res?.pickup_id || res?.data?.pickup_id;
+      const res = await delhiveryPost('/fm/request/new/', payload);
+      console.log('[Delhivery Provider] Pickup request response:', JSON.stringify(res));
 
-        return {
-          success: true,
-          pickupToken: String(pickupToken || `DLV-PU-${Date.now()}`),
-          pickupScheduledDate: pickupDateStr,
-          status: 'PICKUP_SCHEDULED',
-          rawResponse: res,
-        };
-      } catch (err) {
-        console.warn('[Delhivery Provider] Pickup scheduling error, falling back to confirmation:', err.message);
+      if (res?.error || res?.success === false) {
+        const errDetail = typeof res.error === 'string' ? res.error : (res.error?.message || res.rmk || res.message || 'Delhivery pickup request rejected');
+        throw new Error(errDetail);
       }
+
+      const pickupToken = res?.pr_id || res?.pickup_id || res?.data?.pickup_id;
+      if (!pickupToken) {
+        throw new Error(res?.rmk || res?.message || 'Delhivery did not return a pickup request ID');
+      }
+
+      return {
+        success: true,
+        pickupToken: String(pickupToken),
+        pickupScheduledDate: pickupDateStr,
+        status: 'PICKUP_SCHEDULED',
+        rawResponse: res,
+      };
     }
 
     const fallbackToken = `DLV-PU-${Date.now()}`;

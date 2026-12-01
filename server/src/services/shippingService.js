@@ -281,7 +281,7 @@ export const shippingService = {
     // Call Delhivery Logistics API to create shipment
     try {
       const activeCourier = providerFactory.getProvider('DELHIVERY');
-      const srResult = await activeCourier.createOrder({
+      const orderPayload = {
         orderNumber: srOrderRef,
         orderDate: masterOrder.createdAt?.toISOString()?.split('T')[0] || new Date().toISOString().split('T')[0],
         customerName: deliveryAddr.name || masterOrder.deliveryAddressSnapshot?.name || 'Customer',
@@ -300,7 +300,22 @@ export const shippingService = {
         subTotal: suborder.itemsSubtotal,
         codAmount,
         shippingCharge: suborder.shippingTotal || 0,
-      });
+      };
+
+      let srResult;
+      try {
+        srResult = await activeCourier.createOrder(orderPayload);
+      } catch (firstErr) {
+        const msg = String(firstErr.message || '').toLowerCase();
+        if (msg.includes('warehouse') || msg.includes('pickup') || msg.includes('clientwarehouse')) {
+          const syncedLocation = await shiprocketPickupService.ensurePickupLocation(vendorId, originAddress, true);
+          orderPayload.pickupLocation = syncedLocation;
+          shipment.pickupLocationName = syncedLocation;
+          srResult = await activeCourier.createOrder(orderPayload);
+        } else {
+          throw firstErr;
+        }
+      }
 
       if (!srResult.success) {
         throw new Error(srResult.rawResponse?.message || 'Delhivery shipment creation returned unsuccessful status');
