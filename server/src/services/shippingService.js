@@ -192,18 +192,22 @@ export const shippingService = {
     const suborder = await VendorOrder.findOne({ _id: suborderId, vendorId });
     if (!suborder) throw new ApiError(404, 'Suborder not found', ERROR_CODES.NOT_FOUND);
 
-    if (!['READY_TO_SHIP', 'CONFIRMED', 'PROCESSING', 'PACKED'].includes(suborder.status)) {
+    // Idempotency: prevent duplicate shipments
+    const existingShipment = await Shipment.findOne({ suborderId });
+    if (existingShipment && existingShipment.status !== 'DRAFT') {
+      return existingShipment; // Already created — return existing
+    }
+
+    const allowedStatuses = ['READY_TO_SHIP', 'CONFIRMED', 'PROCESSING', 'PACKED'];
+    if (existingShipment?.status === 'DRAFT') {
+      allowedStatuses.push('PICKUP_SCHEDULED', 'SHIPPED', 'IN_TRANSIT');
+    }
+    if (!allowedStatuses.includes(suborder.status)) {
       throw new ApiError(
         400,
         `Suborder status is "${suborder.status}". Shipment can only be created when status is READY_TO_SHIP, CONFIRMED, PROCESSING, or PACKED.`,
         ERROR_CODES.BAD_REQUEST
       );
-    }
-
-    // Idempotency: prevent duplicate shipments
-    const existingShipment = await Shipment.findOne({ suborderId });
-    if (existingShipment && existingShipment.status !== 'DRAFT') {
-      return existingShipment; // Already created — return existing
     }
 
     // Get master order and verify payment
@@ -380,14 +384,23 @@ export const shippingService = {
     const shipment = await Shipment.findOne({ _id: shipmentId, vendorId });
     if (!shipment) throw new ApiError(404, 'Shipment not found', ERROR_CODES.NOT_FOUND);
 
-    if (shipment.awbNumber) {
-      return shipment; // Already assigned
+    if (shipment.awbNumber && !/^[0-9a-fA-F]{24}$/.test(shipment.awbNumber)) {
+      return shipment; // Already assigned a valid AWB
+    }
+
+    // If shipment is still in DRAFT (not yet manifested in Delhivery), manifest via createShipment
+    if (shipment.status === 'DRAFT' || /^[0-9a-fA-F]{24}$/.test(shipment.awbNumber || '')) {
+      shipment.status = 'DRAFT';
+      shipment.awbNumber = '';
+      shipment.delhiveryWaybill = '';
+      await shipment.save();
+      return this.createShipment(shipment.suborderId, vendorId, { courierCompanyId });
     }
 
     try {
       const activeCourier = providerFactory.getProvider('DELHIVERY');
       const result = await activeCourier.assignAWB(
-        shipment.delhiveryWaybill || shipment.awbNumber || shipment._id.toString(),
+        shipment.delhiveryWaybill || shipment.awbNumber || '',
         courierCompanyId
       );
 
@@ -455,6 +468,14 @@ export const shippingService = {
         `Shipment must be in CREATED or AWB_ASSIGNED status to schedule pickup. Current: ${shipment.status}`,
         ERROR_CODES.BAD_REQUEST
       );
+    }
+
+    // Ensure the shipment is actually manifested in Delhivery with a valid AWB before requesting pickup
+    if (shipment.status === 'DRAFT' || !shipment.awbNumber || /^[0-9a-fA-F]{24}$/.test(shipment.awbNumber)) {
+      const manifested = await this.createShipment(shipment.suborderId, vendorId, {});
+      shipment.awbNumber = manifested.awbNumber;
+      shipment.delhiveryWaybill = manifested.delhiveryWaybill;
+      shipment.status = manifested.status;
     }
 
     try {

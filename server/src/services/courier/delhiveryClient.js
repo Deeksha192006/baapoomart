@@ -77,7 +77,12 @@ export async function delhiveryPost(endpoint, data, isFormUrlEncoded = false) {
   } catch (err) {
     const status = err.response?.status;
     const responseData = err.response?.data;
-    const msg = (typeof responseData === 'string' ? responseData : responseData?.message || responseData?.error || err.message);
+    let msg = err.message;
+    if (typeof responseData === 'string' && responseData.trim()) {
+      msg = responseData;
+    } else if (responseData && typeof responseData === 'object') {
+      msg = responseData.rmk || responseData.message || responseData.error || responseData?.data?.message || JSON.stringify(responseData);
+    }
     const error = new Error(`Delhivery POST ${endpoint} failed (${status || 'NET_ERR'}): ${msg}`);
     error.statusCode = status;
     error.data = responseData;

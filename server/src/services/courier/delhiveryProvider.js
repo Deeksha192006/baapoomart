@@ -372,26 +372,15 @@ export const delhiveryProvider = {
 
   // ─── 3. AWB / Waybill Assignment ────────────────────────────────────────────
   async assignAWB(shipmentOrWaybill, courierCompanyId) {
-    let awb = shipmentOrWaybill;
+    // Reject MongoDB ObjectIds accidentally passed as waybills
+    const candidate = shipmentOrWaybill ? String(shipmentOrWaybill).trim() : '';
+    let awb = (candidate && candidate !== 'undefined' && !/^[0-9a-fA-F]{24}$/.test(candidate)) ? candidate : '';
 
-    if (!awb || awb === 'undefined') {
+    if (!awb) {
       if (isDelhiveryConfigured()) {
-        try {
-          const token = env.DELHIVERY_API_KEY;
-          const res = await delhiveryGet('/waybill/api/fetch/json/', { token, count: 1 });
-          if (typeof res === 'string' && res.trim()) {
-            awb = res.trim();
-          } else if (res?.waybill) {
-            awb = res.waybill;
-          }
-        } catch (e) {
-          console.warn('[Delhivery Provider] Waybill fetch failed, generating fallback:', e.message);
-        }
+        throw new Error('Order must be manifested with Delhivery first before assigning an AWB');
       }
-
-      if (!awb) {
-        awb = generateFallbackWaybill();
-      }
+      awb = generateFallbackWaybill();
     }
 
     const directTrackingUrl = `https://www.delhivery.com/track/package/${awb}`;
