@@ -43,9 +43,9 @@ const shipmentSchema = new mongoose.Schema(
     delhiveryUploadWbn: { type: String, default: '' },
     pickupToken: { type: String, default: '' },
 
-    // ── Legacy References ─────────────────────────────────────────────────────
-    shiprocketOrderId: { type: Number, default: null },
-    shiprocketShipmentId: { type: Number, default: null },
+    // ── Legacy References (kept optional without null defaults) ─────────────────
+    shiprocketOrderId: { type: Number },
+    shiprocketShipmentId: { type: Number },
 
     // ── AWB & Tracking ────────────────────────────────────────────────────────
     awbNumber: { type: String, default: '' },
