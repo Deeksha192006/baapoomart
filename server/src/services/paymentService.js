@@ -352,6 +352,11 @@ export const paymentService = {
         itemsByVendor[vId].push(item);
       }
 
+      const orderShippingTotal = Number(order.shippingTotal || order.shippingFee || 0);
+      const nonAdminVendors = Object.keys(itemsByVendor).filter((id) => id !== 'SUPER_ADMIN');
+      const totalVendorCount = nonAdminVendors.length;
+      let allocatedShippingSoFar = 0;
+
       let vendorIndex = 1;
       for (const [vendorId, vItems] of Object.entries(itemsByVendor)) {
         const vSubtotal = vItems.reduce((acc, i) => acc + i.price * i.quantity, 0);
@@ -409,6 +414,13 @@ export const paymentService = {
             hasReferrer
           );
 
+          const suborderShipping = totalVendorCount <= 1
+            ? orderShippingTotal
+            : (vendorIndex === totalVendorCount
+              ? Math.max(0, Math.round((orderShippingTotal - allocatedShippingSoFar) * 100) / 100)
+              : Math.round((orderShippingTotal / totalVendorCount) * 100) / 100);
+          allocatedShippingSoFar = Math.round((allocatedShippingSoFar + suborderShipping) * 100) / 100;
+
           const newSuborders = await VendorOrder.create([{
             publicSuborderId: suborderNum,
             subOrderNumber: suborderNum,
@@ -422,7 +434,7 @@ export const paymentService = {
             itemsSubtotal: vSubtotal,
             taxTotal: 0,
             discountTotal: 0,
-            shippingTotal: 0,
+            shippingTotal: suborderShipping,
             grandTotal: vSubtotal,
             commissionRate,
             eligibleItemCount: vendorTotalUnits,
