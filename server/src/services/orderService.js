@@ -23,6 +23,15 @@ import { platformCommissionService } from './platformCommissionService.js';
 
 export const orderService = {
   async createOrder(userId, { shippingAddressId, shippingAddress, paymentMethod = 'RAZORPAY', fairCoinsToRedeem = 0, selectedItemKeys = [] }) {
+    // Reject Cash on Delivery — only online payments (UPI / NetBanking / Cards via Razorpay) are permitted
+    if (String(paymentMethod || 'RAZORPAY').toUpperCase() === 'COD') {
+      throw new ApiError(
+        400,
+        'Cash on Delivery (COD) is not available. Please complete your purchase using UPI, NetBanking, or Card.',
+        ERROR_CODES.BAD_REQUEST
+      );
+    }
+
     // 0. Validate Fair Coins redemption limit and user ownership
     let coinsNum = Number(fairCoinsToRedeem) || 0;
     let coinsReserved = false;

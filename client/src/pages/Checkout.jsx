@@ -278,7 +278,7 @@ export const Checkout = () => {
 
     try {
       const orderPayload = {
-        paymentMethod,
+        paymentMethod: 'RAZORPAY',
         fairCoinsToRedeem: coinsToUse,
         selectedItemKeys: selectedItemKeys || checkoutItems.map((i) => `${i.productId?._id}-${i.variantSku || ''}`),
       };
@@ -299,12 +299,6 @@ export const Checkout = () => {
 
       const res = await api.post('/orders', orderPayload);
       const order = res.data.data.order;
-
-      if (paymentMethod === 'COD') {
-        alert(`Order #${order.orderNumber} placed successfully via Cash on Delivery!`);
-        navigate('/account/orders');
-        return;
-      }
 
       setCheckoutStep('opening_payment');
       const paymentRes = await api.post('/payments/create-order', {
@@ -560,51 +554,20 @@ export const Checkout = () => {
             <div className="space-y-3">
               <label
                 onClick={() => setPaymentMethod('RAZORPAY')}
-                className={`flex items-center justify-between p-4 rounded-2xl border cursor-pointer transition-all ${
-                  paymentMethod === 'RAZORPAY'
-                    ? 'bg-red-50/60 border-[#ED1C2E] ring-2 ring-[#ED1C2E]/20'
-                    : 'bg-white border-slate-200 hover:border-slate-300'
-                }`}
+                className="flex items-center justify-between p-4 rounded-2xl border cursor-pointer transition-all bg-red-50/60 border-[#ED1C2E] ring-2 ring-[#ED1C2E]/20"
               >
                 <div className="flex items-center gap-3.5">
-                  <div
-                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                      paymentMethod === 'RAZORPAY' ? 'border-[#ED1C2E]' : 'border-slate-300'
-                    }`}
-                  >
-                    {paymentMethod === 'RAZORPAY' && <div className="w-2.5 h-2.5 rounded-full bg-[#ED1C2E]" />}
+                  <div className="w-5 h-5 rounded-full border-2 flex items-center justify-center border-[#ED1C2E]">
+                    <div className="w-2.5 h-2.5 rounded-full bg-[#ED1C2E]" />
                   </div>
                   <div>
-                    <span className="text-sm font-black block text-[#222222]">Razorpay Online Payment</span>
-                    <span className="text-xs text-slate-500">UPI (GPay, PhonePe, Paytm), Credit/Debit Cards, NetBanking</span>
+                    <span className="text-sm font-black block text-[#222222]">Online Payment (UPI / NetBanking / Cards)</span>
+                    <span className="text-xs text-slate-500">UPI (GPay, PhonePe, Paytm), NetBanking, Credit/Debit Cards via Razorpay</span>
                   </div>
                 </div>
                 <span className="text-xs font-black bg-red-100 text-[#ED1C2E] border border-red-200 px-2.5 py-1 rounded-full uppercase tracking-wider">
                   Instant
                 </span>
-              </label>
-
-              <label
-                onClick={() => setPaymentMethod('COD')}
-                className={`flex items-center justify-between p-4 rounded-2xl border cursor-pointer transition-all ${
-                  paymentMethod === 'COD'
-                    ? 'bg-red-50/60 border-[#ED1C2E] ring-2 ring-[#ED1C2E]/20'
-                    : 'bg-white border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center gap-3.5">
-                  <div
-                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                      paymentMethod === 'COD' ? 'border-[#ED1C2E]' : 'border-slate-300'
-                    }`}
-                  >
-                    {paymentMethod === 'COD' && <div className="w-2.5 h-2.5 rounded-full bg-[#ED1C2E]" />}
-                  </div>
-                  <div>
-                    <span className="text-sm font-black block text-[#222222]">Cash on Delivery (COD)</span>
-                    <span className="text-xs text-slate-500">Pay cash upon parcel delivery at your doorstep</span>
-                  </div>
-                </div>
               </label>
             </div>
           </div>
