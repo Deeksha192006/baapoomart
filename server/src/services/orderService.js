@@ -348,6 +348,10 @@ export const orderService = {
         }
 
         let vendorIndex = 1;
+        const nonAdminVendorIds = Object.keys(itemsByVendor).filter((id) => id !== 'SUPER_ADMIN');
+        const totalVendorCount = nonAdminVendorIds.length;
+        let allocatedShippingSoFar = 0;
+
         // Split Multi-Vendor Sub-Orders
         for (const [vId, vData] of Object.entries(itemsByVendor)) {
           if (vId === 'SUPER_ADMIN') {
@@ -395,6 +399,12 @@ export const orderService = {
           const vendorEarning = vendorShare;
           
           const suborderNum = `${publicOrderId}-V${String(vendorIndex).padStart(2, '0')}`;
+          const suborderShipping = totalVendorCount <= 1
+            ? shippingTotal
+            : (vendorIndex === totalVendorCount
+              ? Math.max(0, Math.round((shippingTotal - allocatedShippingSoFar) * 100) / 100)
+              : Math.round((shippingTotal / totalVendorCount) * 100) / 100);
+          allocatedShippingSoFar = Math.round((allocatedShippingSoFar + suborderShipping) * 100) / 100;
 
           const subOrder = await VendorOrder.create([{
             publicSuborderId: suborderNum,
@@ -409,7 +419,7 @@ export const orderService = {
             itemsSubtotal: vData.vendorSubtotal,
             taxTotal: 0,
             discountTotal: 0,
-            shippingTotal: 0,
+            shippingTotal: suborderShipping,
             grandTotal: vData.vendorSubtotal,
             commissionRate,
             eligibleItemCount: vendorTotalUnits,

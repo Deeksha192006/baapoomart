@@ -244,14 +244,23 @@ export const shippingService = {
       throw new ApiError(400, 'Customer delivery address is missing a PIN code', ERROR_CODES.BAD_REQUEST);
     }
 
-    // Calculate COD amount for this vendor's portion
-    let codAmount = 0;
-    if (isCOD) {
-      // Allocate COD proportionally to this suborder's grand total
-      codAmount = suborder.grandTotal + (suborder.shippingTotal || 0);
+    // Determine customer shipping charge allocated to this suborder
+    let allocatedShipping = Number(suborder.shippingTotal || 0);
+    if (allocatedShipping === 0 && Number(masterOrder.shippingTotal || 0) > 0) {
+      const siblingCount = await VendorOrder.countDocuments({ parentOrderId: masterOrder._id });
+      allocatedShipping = siblingCount <= 1
+        ? Number(masterOrder.shippingTotal)
+        : Math.round((Number(masterOrder.shippingTotal) / siblingCount) * 100) / 100;
     }
 
-    // Build order number for Shiprocket (must be unique per Shiprocket account)
+    // Calculate COD amount to collect from customer (items subtotal + customer delivery charge)
+    let codAmount = 0;
+    if (isCOD) {
+      const baseAmount = Number(suborder.itemsSubtotal || suborder.grandTotal || 0);
+      codAmount = Math.round((baseAmount + allocatedShipping) * 100) / 100;
+    }
+
+    // Build order number for Delhivery
     const srOrderRef = `BM-${suborder.subOrderNumber || suborder.publicSuborderId || suborderId}`;
 
     // Draft shipment record (local) — prevents race conditions
@@ -271,11 +280,15 @@ export const shippingService = {
         length: dimensions.length,
         width: dimensions.breadth,
         height: dimensions.height,
-        shippingCharge: suborder.shippingTotal || 0,
+        shippingCharge: allocatedShipping,
         isCOD,
         codAmount,
         status: 'DRAFT',
       });
+    } else {
+      shipment.shippingCharge = allocatedShipping;
+      shipment.codAmount = codAmount;
+      shipment.isCOD = isCOD;
     }
 
     // Track attempts for debugging
@@ -303,7 +316,7 @@ export const shippingService = {
         paymentMethod: isCOD ? 'COD' : 'Prepaid',
         subTotal: suborder.itemsSubtotal,
         codAmount,
-        shippingCharge: suborder.shippingTotal || 0,
+        shippingCharge: allocatedShipping,
       };
 
       let srResult;
