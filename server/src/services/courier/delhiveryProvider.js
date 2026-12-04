@@ -97,17 +97,59 @@ export const delhiveryProvider = {
           const isServiceable = cod ? isCodServiceable : (isPrepaidServiceable || isCodServiceable);
 
           if (isServiceable) {
-            const baseRate = 45;
-            const weightMultiplier = Math.max(1, Math.ceil(weight / 0.5));
-            const calculatedRate = baseRate + (weightMultiplier - 1) * 30;
+            const weightInGrams = Math.max(500, Math.round(Number(weight || 0.5) * 1000));
+            const fallbackSurfaceRate = 45 + (Math.max(1, Math.ceil(weight / 0.5)) - 1) * 30;
+            const fallbackExpressRate = fallbackSurfaceRate + 45;
+
+            let surfaceRate = fallbackSurfaceRate;
+            let expressRate = fallbackExpressRate;
+            let liveRateUsed = false;
+
+            try {
+              const paymentType = cod ? 'COD' : 'Pre-paid';
+              const [surfaceRes, expressRes] = await Promise.all([
+                delhiveryGet('/api/kinko/v1/invoice/charges/.json', {
+                  md: 'S',
+                  ss: 'Delivered',
+                  d_pin: cleanDestPin,
+                  o_pin: cleanOriginPin,
+                  cgm: weightInGrams,
+                  pt: paymentType,
+                }).catch(() => null),
+                delhiveryGet('/api/kinko/v1/invoice/charges/.json', {
+                  md: 'E',
+                  ss: 'Delivered',
+                  d_pin: cleanDestPin,
+                  o_pin: cleanOriginPin,
+                  cgm: weightInGrams,
+                  pt: paymentType,
+                }).catch(() => null),
+              ]);
+
+              const surfaceQuote = Array.isArray(surfaceRes) ? surfaceRes[0] : surfaceRes;
+              const expressQuote = Array.isArray(expressRes) ? expressRes[0] : expressRes;
+
+              if (surfaceQuote?.total_amount && Number(surfaceQuote.total_amount) > 0) {
+                surfaceRate = Math.round(Number(surfaceQuote.total_amount) * 100) / 100;
+                liveRateUsed = true;
+              }
+              if (expressQuote?.total_amount && Number(expressQuote.total_amount) > 0) {
+                expressRate = Math.round(Number(expressQuote.total_amount) * 100) / 100;
+              } else if (liveRateUsed) {
+                expressRate = Math.round((surfaceRate + 45) * 100) / 100;
+              }
+            } catch (rateErr) {
+              console.warn('[Delhivery Provider] Live rate quote fallback:', rateErr.message);
+            }
 
             return {
               serviceable: true,
+              liveRateUsed,
               availableCouriers: [
                 {
                   id: 1,
                   name: 'Delhivery Surface',
-                  rate: calculatedRate,
+                  rate: surfaceRate,
                   estimatedDelivery: pinData.is_oda === 'Y' ? '4-6 Days (ODA)' : '2-4 Days',
                   cod: isCodServiceable,
                   minWeight: 0.5,
@@ -118,7 +160,7 @@ export const delhiveryProvider = {
                 {
                   id: 2,
                   name: 'Delhivery Express Air',
-                  rate: calculatedRate + 45,
+                  rate: expressRate,
                   estimatedDelivery: '1-2 Days',
                   cod: isCodServiceable,
                   minWeight: 0.5,

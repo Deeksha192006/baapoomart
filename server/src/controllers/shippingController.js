@@ -232,6 +232,87 @@ export const publicServiceabilityCheck = asyncWrapper(async (req, res) => {
   }
 });
 
+// Authenticated Checkout Shipping Quote (live multi-vendor Delhivery charges paid by customer)
+export const getCheckoutShippingQuote = asyncWrapper(async (req, res) => {
+  const { deliveryPincode, selectedItemKeys = [] } = req.body || {};
+  const cleanDestPin = String(deliveryPincode || '').trim();
+  if (!/^\d{6}$/.test(cleanDestPin)) {
+    throw new ApiError(400, 'Valid 6-digit deliveryPincode is required', ERROR_CODES.BAD_REQUEST);
+  }
+
+  const { Cart } = await import('../models/Cart.js');
+  const { delhiveryProvider } = await import('../services/courier/delhiveryProvider.js');
+
+  const cart = await Cart.findOne({ userId: req.user._id }).populate('items.productId');
+  const rawItems = cart?.items || [];
+  const filteredItems = Array.isArray(selectedItemKeys) && selectedItemKeys.length > 0
+    ? rawItems.filter((item) => {
+        const pId = item.productId?._id ? item.productId._id.toString() : String(item.productId || '');
+        const key = `${pId}-${item.variantSku || ''}`;
+        return selectedItemKeys.includes(key) || selectedItemKeys.includes(pId);
+      })
+    : rawItems;
+
+  const itemsByVendor = {};
+  for (const item of filteredItems) {
+    const prod = item.productId;
+    if (!prod) continue;
+    const vId = prod.vendorId ? prod.vendorId.toString() : 'SUPER_ADMIN';
+    if (!itemsByVendor[vId]) itemsByVendor[vId] = [];
+    itemsByVendor[vId].push({ prod, quantity: Number(item.quantity) || 1 });
+  }
+
+  if (Object.keys(itemsByVendor).length === 0) {
+    const fallback = await delhiveryProvider.getServiceability('628502', cleanDestPin, 0.5, 0);
+    const rate = fallback?.availableCouriers?.[0]?.rate || 45;
+    return res.status(200).json(new ApiResponse(200, { shippingFee: rate, carrierName: 'Delhivery Surface', breakdown: [] }, 'Shipping quote calculated'));
+  }
+
+  let totalShippingFee = 0;
+  const breakdown = [];
+  for (const [vId, vendorItems] of Object.entries(itemsByVendor)) {
+    let originPin = '628502';
+    if (vId !== 'SUPER_ADMIN') {
+      const vAddr = await VendorShippingAddress.findOne({ vendorId: vId, isDefault: true, status: 'ACTIVE' });
+      if (vAddr?.pincode) originPin = vAddr.pincode;
+    }
+
+    let weightKg = 0;
+    for (const { prod, quantity } of vendorItems) {
+      let unitKg = 0.5;
+      if (prod?.weight > 0) {
+        const unit = (prod.weightUnit || 'KG').toUpperCase();
+        unitKg = unit === 'GRAM' ? prod.weight / 1000 : unit === 'LBS' ? prod.weight * 0.453592 : unit === 'OZ' ? prod.weight * 0.0283495 : prod.weight;
+      }
+      weightKg += unitKg * quantity;
+    }
+    weightKg = Math.max(weightKg, 0.5);
+
+    const serv = await delhiveryProvider.getServiceability(originPin, cleanDestPin, weightKg, 0);
+    const rate = serv?.availableCouriers?.[0]?.rate ? Number(serv.availableCouriers[0].rate) : 45;
+    totalShippingFee += rate;
+    breakdown.push({
+      vendorId: vId,
+      originPincode: originPin,
+      weightKg,
+      rate: Math.round(rate * 100) / 100,
+      liveRateUsed: Boolean(serv?.liveRateUsed),
+    });
+  }
+
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      {
+        shippingFee: Math.round(totalShippingFee * 100) / 100,
+        carrierName: 'Delhivery Surface',
+        breakdown,
+      },
+      'Live Delhivery checkout shipping quote calculated'
+    )
+  );
+});
+
 // ════════════════════════════════════════════════════════════════════════════════
 // SHIPMENT CREATION
 // ════════════════════════════════════════════════════════════════════════════════

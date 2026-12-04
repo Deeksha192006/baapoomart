@@ -80,21 +80,33 @@ export const Checkout = () => {
     if (!pincode || String(pincode).trim().length !== 6) return;
     setIsCalculatingShipping(true);
     try {
-      const res = await api.get('/shipping/serviceability', {
-        params: {
-          pickupPincode: '628502',
-          deliveryPincode: String(pincode).trim(),
-          weight: 0.5,
-        },
+      const res = await api.post('/shipping/checkout-quote', {
+        deliveryPincode: String(pincode).trim(),
+        selectedItemKeys: selectedItemKeys || [],
       });
       const data = res.data?.data;
-      if (data?.availableCouriers?.[0]) {
-        const courier = data.availableCouriers[0];
-        setShippingFee(Number(courier.rate) || 45);
-        setShippingCarrierName(courier.name || 'Delhivery Surface');
+      if (data?.shippingFee !== undefined) {
+        setShippingFee(Number(data.shippingFee) || 45);
+        setShippingCarrierName(data.carrierName || 'Delhivery Surface');
       }
     } catch (e) {
-      setShippingFee(45);
+      try {
+        const res = await api.get('/shipping/serviceability', {
+          params: {
+            pickupPincode: '628502',
+            deliveryPincode: String(pincode).trim(),
+            weight: 0.5,
+          },
+        });
+        const data = res.data?.data;
+        if (data?.availableCouriers?.[0]) {
+          const courier = data.availableCouriers[0];
+          setShippingFee(Number(courier.rate) || 45);
+          setShippingCarrierName(courier.name || 'Delhivery Surface');
+        }
+      } catch (_) {
+        setShippingFee(45);
+      }
     } finally {
       setIsCalculatingShipping(false);
     }

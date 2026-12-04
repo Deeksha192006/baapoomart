@@ -268,22 +268,43 @@ export const orderService = {
         }
       }
 
-      // Dynamic delivery fee calculation based on delivery location pincode
-      let shippingTotal = 45; // Default standard base delivery fee
+      // Dynamic live Delhivery delivery fee calculation per vendor parcel so customer covers 100% of courier charges
+      let shippingTotal = 45; // Fallback base fee if pincode missing
+      const shippingByVendor = {};
       const destPin = addressSnapshot.postalCode || addressSnapshot.zip || addressSnapshot.pincode;
       if (destPin && String(destPin).trim().length === 6) {
         try {
           const { delhiveryProvider } = await import('./courier/delhiveryProvider.js');
-          let originPin = '628502';
-          const primaryVendorId = Object.keys(itemsByVendor)[0];
-          if (primaryVendorId && primaryVendorId !== 'SUPER_ADMIN') {
-            const { VendorShippingAddress } = await import('../models/VendorShippingAddress.js');
-            const vAddr = await VendorShippingAddress.findOne({ vendorId: primaryVendorId, isDefault: true, status: 'ACTIVE' });
-            if (vAddr?.pincode) originPin = vAddr.pincode;
+          const { VendorShippingAddress } = await import('../models/VendorShippingAddress.js');
+          let computedShipping = 0;
+
+          for (const [vId, vData] of Object.entries(itemsByVendor)) {
+            let originPin = '628502';
+            if (vId && vId !== 'SUPER_ADMIN') {
+              const vAddr = await VendorShippingAddress.findOne({ vendorId: vId, isDefault: true, status: 'ACTIVE' });
+              if (vAddr?.pincode) originPin = vAddr.pincode;
+            }
+
+            let vendorWeightKg = 0;
+            for (const it of vData.items) {
+              const prod = await Product.findById(it.productId).select('weight weightUnit');
+              let unitKg = 0.5;
+              if (prod?.weight > 0) {
+                const unit = (prod.weightUnit || 'KG').toUpperCase();
+                unitKg = unit === 'GRAM' ? prod.weight / 1000 : unit === 'LBS' ? prod.weight * 0.453592 : unit === 'OZ' ? prod.weight * 0.0283495 : prod.weight;
+              }
+              vendorWeightKg += unitKg * (Number(it.quantity) || 1);
+            }
+            vendorWeightKg = Math.max(vendorWeightKg, 0.5);
+
+            const serv = await delhiveryProvider.getServiceability(originPin, String(destPin).trim(), vendorWeightKg, 0);
+            const vendorRate = serv?.availableCouriers?.[0]?.rate ? Number(serv.availableCouriers[0].rate) : 45;
+            shippingByVendor[vId] = Math.round(vendorRate * 100) / 100;
+            computedShipping += shippingByVendor[vId];
           }
-          const serv = await delhiveryProvider.getServiceability(originPin, String(destPin).trim(), 0.5);
-          if (serv?.availableCouriers?.[0]?.rate) {
-            shippingTotal = Number(serv.availableCouriers[0].rate);
+
+          if (computedShipping > 0) {
+            shippingTotal = Math.round(computedShipping * 100) / 100;
           }
         } catch (e) {
           console.warn('[orderService] Failed to calculate dynamic shipping rate, using standard base fee:', e.message);
@@ -408,11 +429,13 @@ export const orderService = {
           const vendorEarning = vendorShare;
           
           const suborderNum = `${publicOrderId}-V${String(vendorIndex).padStart(2, '0')}`;
-          const suborderShipping = totalVendorCount <= 1
-            ? shippingTotal
-            : (vendorIndex === totalVendorCount
-              ? Math.max(0, Math.round((shippingTotal - allocatedShippingSoFar) * 100) / 100)
-              : Math.round((shippingTotal / totalVendorCount) * 100) / 100);
+          const suborderShipping = shippingByVendor[vId] !== undefined
+            ? shippingByVendor[vId]
+            : (totalVendorCount <= 1
+              ? shippingTotal
+              : (vendorIndex === totalVendorCount
+                ? Math.max(0, Math.round((shippingTotal - allocatedShippingSoFar) * 100) / 100)
+                : Math.round((shippingTotal / totalVendorCount) * 100) / 100));
           allocatedShippingSoFar = Math.round((allocatedShippingSoFar + suborderShipping) * 100) / 100;
 
           const subOrder = await VendorOrder.create([{

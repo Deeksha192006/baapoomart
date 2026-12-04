@@ -50,6 +50,7 @@ import {
   // Serviceability
   checkServiceability,
   publicServiceabilityCheck,
+  getCheckoutShippingQuote,
   // Shipments
   createShipment,
   adminCreateShipment,
@@ -91,6 +92,7 @@ router.get('/serviceability', publicServiceabilityCheck);
 
 // ─── Authenticated Routes ─────────────────────────────────────────────────────
 router.use(authenticate);
+router.post('/checkout-quote', getCheckoutShippingQuote);
 
 // ─── VENDOR: Pickup Addresses ─────────────────────────────────────────────────
 router.get('/vendor/addresses', authorize('VENDOR'), getVendorShippingAddresses);
