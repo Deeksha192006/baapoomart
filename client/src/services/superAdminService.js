@@ -311,6 +311,11 @@ export const superAdminService = {
     return res.data?.data;
   },
 
+  processSevenDayBatch: async () => {
+    const res = await api.post('/super-admin/payouts/process-7day-batch');
+    return res.data?.data;
+  },
+
   // Financial Ledger
   getFinancialLedger: async (params = {}) => {
     const res = await api.get('/super-admin/ledger', { params });

@@ -1856,11 +1856,31 @@ export const approvePayoutRequest = asyncWrapper(async (req, res) => {
     console.error('Failed to log platform withdrawal ledger:', ledgerErr);
   }
 
-  // 4. Update withdrawal record
+  // 4. Update withdrawal record & linked 7-day settlements
+  const paidTimestamp = new Date();
   withdrawal.status = 'APPROVED';
   withdrawal.adminNotes = adminNotes || 'Approved by Super Admin';
-  withdrawal.processedAt = new Date();
+  withdrawal.processedAt = paidTimestamp;
   await withdrawal.save();
+
+  try {
+    const { VendorSettlement } = await import('../models/VendorSettlement.js');
+    const { VendorOrder } = await import('../models/VendorOrder.js');
+    const linkedSettlements = await VendorSettlement.find({ payoutReference: withdrawal._id.toString() });
+    if (linkedSettlements.length > 0) {
+      const subIds = linkedSettlements.map((s) => s.suborderId);
+      await VendorSettlement.updateMany(
+        { _id: { $in: linkedSettlements.map((s) => s._id) } },
+        { $set: { status: 'PAID', settlementStatus: 'PAID', paidAt: paidTimestamp } }
+      );
+      await VendorOrder.updateMany(
+        { _id: { $in: subIds } },
+        { $set: { settlementStatus: 'PAID', settlementPaidAt: paidTimestamp, payoutReference: withdrawal._id.toString() } }
+      );
+    }
+  } catch (syncErr) {
+    console.warn('[Payout] Linked settlement status sync notice:', syncErr.message);
+  }
 
   // 5. Notify Vendor
   try {
@@ -1917,6 +1937,16 @@ export const rejectPayoutRequest = asyncWrapper(async (req, res) => {
   withdrawal.adminNotes = adminNotes.trim();
   withdrawal.processedAt = new Date();
   await withdrawal.save();
+
+  try {
+    const { VendorSettlement } = await import('../models/VendorSettlement.js');
+    await VendorSettlement.updateMany(
+      { payoutReference: withdrawal._id.toString(), status: 'PROCESSING' },
+      { $set: { status: 'ELIGIBLE', settlementStatus: 'ELIGIBLE', payoutReference: '' } }
+    );
+  } catch (syncErr) {
+    console.warn('[Payout] Linked settlement revert notice:', syncErr.message);
+  }
 
   try {
     if (vendor.userId) {

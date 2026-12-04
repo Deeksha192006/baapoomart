@@ -1,93 +1,132 @@
 import { VendorSettlement } from '../models/VendorSettlement.js';
 import { VendorWithdrawal } from '../models/VendorWithdrawal.js';
 import { VendorLedger } from '../models/VendorLedger.js';
-import { adminService } from './adminService.js';
+import { Vendor } from '../models/Vendor.js';
+import { VendorBankAccount } from '../models/VendorBankAccount.js';
 import { AuditLog } from '../models/AuditLog.js';
+import { moneyUtils } from '../utils/moneyUtils.js';
 
 export const settlementService = {
-  async processEligibleSettlements(adminUserId, adminIp) {
-    // 1. Find all ELIGIBLE settlements whose 7-day hold period has expired
+  /**
+   * Groups all delivered settlements whose 7-day holding period (eligibleAt <= now)
+   * has elapsed and queues a payout withdrawal batch per vendor for Super Admin disbursement.
+   */
+  async processEligibleSettlements(adminUserId = null, adminIp = 'SYSTEM_CRON') {
     const now = new Date();
     const candidateSettlements = await VendorSettlement.find({
       status: 'ELIGIBLE',
-      eligibleAt: { $lte: now }
+      eligibleAt: { $lte: now },
     }).populate('suborderId');
 
-    // Filter out settlements affected by cancellation, refund, or hold
-    const eligibleSettlements = candidateSettlements.filter(st => {
+    // Filter out settlements affected by cancellation, return, or refund
+    const eligibleSettlements = candidateSettlements.filter((st) => {
       const suborder = st.suborderId;
       if (suborder && ['CANCELLED', 'RETURNED', 'REFUNDED'].includes(suborder.status)) {
         return false;
       }
-      return true;
+      return Number(st.netPayable || 0) > 0;
     });
 
     if (eligibleSettlements.length === 0) {
-      return { message: 'No eligible settlements to process', processedCount: 0 };
+      return { message: 'No matured 7-day settlements ready for split yet', processedCount: 0, totalAmount: 0 };
     }
 
-    // 2. Group by vendor
+    // Group matured settlements by vendor
     const vendorGroups = {};
     for (const st of eligibleSettlements) {
-      if (!vendorGroups[st.vendorId]) {
-        vendorGroups[st.vendorId] = [];
+      const key = st.vendorId.toString();
+      if (!vendorGroups[key]) {
+        vendorGroups[key] = [];
       }
-      vendorGroups[st.vendorId].push(st);
+      vendorGroups[key].push(st);
     }
 
     let processedCount = 0;
-    const batchId = `SB-${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${Date.now()}`;
+    let totalBatchAmount = 0;
+    const batchId = `SB-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${Date.now()}`;
 
-    // 3. Create VendorWithdrawal (payout request) per vendor
     for (const [vendorId, settlements] of Object.entries(vendorGroups)) {
-      const totalPayable = settlements.reduce((sum, s) => sum + s.netPayable, 0);
+      const totalPayable = moneyUtils.roundMoney(
+        settlements.reduce((sum, s) => sum + Number(s.netPayable || 0), 0)
+      );
+      if (totalPayable <= 0) continue;
 
-      // Create Payout Request
+      // Atomically reserve balance on Vendor profile so Super Admin payout approval reconciles cleanly
+      const updatedVendor = await Vendor.findOneAndUpdate(
+        { _id: vendorId, balance: { $gte: totalPayable } },
+        {
+          $inc: {
+            balance: -totalPayable,
+            pendingBalance: totalPayable,
+          },
+        },
+        { new: true }
+      );
+
+      if (!updatedVendor) {
+        console.warn(`[7-Day Settlement] Skipped vendor ${vendorId}: insufficient available balance for ₹${totalPayable}`);
+        continue;
+      }
+
+      const bank = await VendorBankAccount.findOne({ vendorId });
+      const payoutDetails = bank
+        ? {
+            bankName: bank.bankName || '',
+            accountNumber: bank.accountNumberMasked || '',
+            ifscCode: bank.ifscCode || '',
+            upiId: bank.upiId || '',
+          }
+        : {};
+
       const withdrawal = await VendorWithdrawal.create({
         vendorId,
         amount: totalPayable,
-        status: 'PENDING', // Ready for manual payout or automated gateway payout
-        adminNotes: `Batch: ${batchId}`
+        status: 'PENDING',
+        payoutDetails,
+        adminNotes: `7-Day Settlement Batch ${batchId} (${settlements.length} order${settlements.length > 1 ? 's' : ''})`,
+        idempotencyKey: `7DAY-${batchId}-${vendorId}`,
       });
 
-      // Update settlements to PROCESSING
       for (const st of settlements) {
         st.status = 'PROCESSING';
+        st.settlementStatus = 'PROCESSING';
         st.payoutReference = withdrawal._id.toString();
-        st.notes = `Included in Batch: ${batchId}`;
+        st.notes = `Queued in 7-Day Settlement Batch ${batchId}`;
         await st.save();
       }
 
-      // Add debit to vendor ledger indicating money is being transferred out
-      const lastLedger = await VendorLedger.findOne({ vendorId }).sort({ createdAt: -1 });
-      const currentBalance = lastLedger ? lastLedger.balanceSnapshot : 0;
-      const newBalance = currentBalance - totalPayable;
-
       await VendorLedger.create({
         vendorId,
-        transactionType: 'PAYOUT',
+        transactionType: 'WITHDRAWAL_RESERVE',
+        credit: 0,
         debit: totalPayable,
-        balanceSnapshot: newBalance,
-        description: `Batch Settlement ${batchId}`,
-        referenceId: withdrawal._id.toString()
+        balanceSnapshot: updatedVendor.balance,
+        description: `7-Day Automated Split Batch ${batchId} (${settlements.length} delivered order${settlements.length > 1 ? 's' : ''})`,
+        referenceId: withdrawal._id.toString(),
       });
 
       processedCount++;
+      totalBatchAmount = moneyUtils.addMoney(totalBatchAmount, totalPayable);
     }
 
-    await AuditLog.create({
-      userId: adminUserId,
-      action: 'PROCESS_SETTLEMENT_BATCH',
-      entity: 'VendorSettlement',
-      entityId: batchId,
-      newValue: `Processed ${processedCount} vendors`,
-      ipAddress: adminIp
-    });
+    if (adminUserId && processedCount > 0) {
+      await AuditLog.create({
+        userId: adminUserId,
+        action: 'PROCESS_SETTLEMENT_BATCH',
+        entity: 'VendorSettlement',
+        entityId: batchId,
+        newValue: `Processed 7-day split for ${processedCount} vendor(s) totaling ₹${totalBatchAmount}`,
+        ipAddress: adminIp || '',
+      }).catch(() => {});
+    }
 
     return {
-      message: 'Settlement batch processed successfully',
+      message: processedCount > 0
+        ? `7-day settlement batch processed for ${processedCount} vendor(s)`
+        : 'No vendor batches met reservation eligibility',
       batchId,
-      processedCount
+      processedCount,
+      totalAmount: totalBatchAmount,
     };
-  }
+  },
 };

@@ -41,6 +41,7 @@ import {
   getSuperAdminOrders,
 } from '../controllers/superAdminController.js';
 import { getSuperAdminSpinWheel, updateSuperAdminSpinWheel } from '../controllers/spinController.js';
+import { processSettlements } from '../controllers/adminFinanceController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { requireSuperAdmin } from '../middleware/superAdminMiddleware.js';
 
@@ -154,6 +155,7 @@ router.delete('/subscriptions/plans/:id', deleteSubscriptionPlan);
 
 // 11. Vendor Payouts / Withdrawals
 router.get('/payouts', getPayoutRequests);
+router.post('/payouts/process-7day-batch', processSettlements);
 router.post('/payouts/:id/approve', approvePayoutRequest);
 router.post('/payouts/:id/reject', rejectPayoutRequest);
 

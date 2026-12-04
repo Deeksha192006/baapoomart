@@ -197,6 +197,13 @@ export const deliverOrder = asyncWrapper(async (req, res) => {
     parentOrder.orderStatus = 'DELIVERED';
     parentOrder.deliveredAt = new Date();
     await parentOrder.save();
+
+    try {
+      const { platformCommissionService } = await import('../services/platformCommissionService.js');
+      await platformCommissionService.markOrderEligibleForSettlement(parentOrder._id);
+    } catch (settleErr) {
+      console.warn('[Settlement] 7-day eligibility update notice:', settleErr.message);
+    }
   }
 
   try {

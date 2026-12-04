@@ -540,12 +540,16 @@ export const handleDelhiveryWebhook = asyncWrapper(async (req, res) => {
         const suborder = await VendorOrder.findById(shipment.suborderId);
         if (suborder) {
           suborder.status = mapped;
-          if (mapped === 'DELIVERED') {
+          if (mapped === 'DELIVERED' && !suborder.deliveredAt) {
             suborder.deliveredAt = new Date();
-            suborder.settlementStatus = 'ELIGIBLE';
           }
           await suborder.save();
           await shippingService.syncMasterOrderStatus(suborder.parentOrderId);
+
+          if (mapped === 'DELIVERED' && suborder.parentOrderId) {
+            const { platformCommissionService } = await import('../services/platformCommissionService.js');
+            await platformCommissionService.markOrderEligibleForSettlement(suborder.parentOrderId);
+          }
         }
       }
     }

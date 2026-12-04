@@ -37,6 +37,7 @@ export const SuperAdminPayouts = () => {
   const [processingId, setProcessingId] = useState(null);
   const [actionModal, setActionModal] = useState(null); // { type: 'APPROVE' | 'REJECT', payout }
   const [adminNotes, setAdminNotes] = useState('');
+  const [batchRunning, setBatchRunning] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -105,6 +106,26 @@ export const SuperAdminPayouts = () => {
     }
   };
 
+  const handleRunSevenDayBatch = async () => {
+    try {
+      setBatchRunning(true);
+      setErrorMsg('');
+      const res = await superAdminService.processSevenDayBatch();
+      setSuccessMsg(
+        res?.processedCount > 0
+          ? `7-Day split completed: ₹${(res.totalAmount || 0).toLocaleString('en-IN')} queued across ${res.processedCount} vendor(s).`
+          : res?.message || 'No matured 7-day settlements ready for split yet.'
+      );
+      loadPayouts(statusFilter);
+      setTimeout(() => setSuccessMsg(''), 5000);
+    } catch (err) {
+      console.error('7-day batch error:', err);
+      setErrorMsg(err.response?.data?.message || 'Failed to process 7-day settlement batch');
+    } finally {
+      setBatchRunning(false);
+    }
+  };
+
   const filteredPayouts = payouts.filter((p) => {
     if (!search) return true;
     const store = p.vendorId?.storeName?.toLowerCase() || '';
@@ -142,6 +163,14 @@ export const SuperAdminPayouts = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={handleRunSevenDayBatch}
+            disabled={batchRunning}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-sm transition"
+          >
+            <Clock className={`w-3.5 h-3.5 ${batchRunning ? 'animate-spin' : ''}`} />
+            <span>{batchRunning ? 'Splitting...' : 'Run 7-Day Split Batch'}</span>
+          </button>
           <button
             onClick={() => loadPayouts(statusFilter)}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-sm transition"
