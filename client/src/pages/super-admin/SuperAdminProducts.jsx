@@ -399,6 +399,15 @@ export const SuperAdminProducts = () => {
 
                         <td className="py-3 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            <Link
+                              to={`/products/${p.slug || p._id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition"
+                              title="View on Customer Storefront"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </Link>
                             <button
                               onClick={() => navigate(`/super-admin/products/${p._id}/edit`)}
                               className="p-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition"

@@ -220,6 +220,43 @@ export const customerSubscriptionInvoiceService = {
   },
 
   /**
+   * Generates (or fetches) the subscription GST invoice PDF and emails it to the customer
+   * from baapoomart.sales@gmail.com.
+   */
+  async generateAndEmailSubscriptionInvoice(subscriptionId) {
+    const invoice = await this.generateSubscriptionInvoice(subscriptionId);
+    if (!invoice.pdfStoragePath || !fs.existsSync(invoice.pdfStoragePath)) {
+      await this.generateAndSavePdf(invoice);
+    }
+
+    let pdfBuffer = null;
+    try {
+      if (invoice.pdfStoragePath && fs.existsSync(invoice.pdfStoragePath)) {
+        pdfBuffer = fs.readFileSync(invoice.pdfStoragePath);
+      } else {
+        pdfBuffer = await pdfCustomerSubscriptionInvoiceGenerator.generateBuffer(invoice);
+      }
+    } catch (bufErr) {
+      console.warn('[customerSubscriptionInvoiceService] PDF buffer read warning:', bufErr.message);
+    }
+
+    const [sub, user] = await Promise.all([
+      CustomerSubscription.findById(subscriptionId).lean(),
+      User.findById(invoice.customerId).lean(),
+    ]);
+
+    const { emailService } = await import('./emailService.js');
+    await emailService.sendCustomerSubscriptionInvoice({
+      user,
+      subscription: sub,
+      invoice,
+      pdfBuffer,
+    });
+
+    return invoice;
+  },
+
+  /**
    * Generates PDF buffer and writes to persistent storage
    *
    * @param {CustomerSubscriptionInvoice} invoice

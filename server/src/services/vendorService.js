@@ -107,6 +107,10 @@ export const vendorService = {
       kyc.businessProofUpload = payload.uploadUrl;
       kyc.businessProofStatus = 'PENDING';
       kyc.businessProofReason = '';
+    } else if (docType === 'specialCategory') {
+      kyc.specialCategoryProofUpload = payload.uploadUrl;
+      kyc.specialCategoryProofStatus = 'PENDING';
+      kyc.specialCategoryProofReason = '';
     }
 
     await kyc.save();
@@ -208,7 +212,12 @@ export const vendorService = {
 
     const totalOrders = orders.length;
     const totalSales = (typeof vendor.totalSales === 'number' && vendor.totalSales > 0) ? vendor.totalSales : computedSales;
-    const totalEarnings = (typeof vendor.balance === 'number' && vendor.balance > 0) ? vendor.balance : computedEarnings;
+    const walletBalance = Number(vendor.balance || 0);
+    const totalEarned = computedEarnings > 0 ? computedEarnings : walletBalance;
+    const totalEarnings = walletBalance;
+    const autoPaidOut = withdrawals
+      .filter((w) => w.status === 'APPROVED')
+      .reduce((sum, w) => sum + Number(w.amount || 0), 0);
     const location = await VendorAddress.findOne({ vendorId: vendor._id }).populate('state district talukArea', 'name');
 
     return {
@@ -218,9 +227,13 @@ export const vendorService = {
       stats: {
         totalSales,
         totalEarnings,
+        walletBalance,
+        totalEarned,
+        autoPaidOut,
         pendingBalance: vendor.pendingBalance || 0,
         totalOrders,
         productsCount,
+        settlementCycleDays: 15,
       },
       recentOrders: orders.slice(0, 5),
       withdrawals,
@@ -228,6 +241,14 @@ export const vendorService = {
   },
 
   async requestWithdrawal(vendorId, { amount, payoutDetails, idempotencyKey }) {
+    throw new ApiError(
+      400,
+      'Manual payout requests are disabled. Your wallet earnings are settled automatically every 15 days without Super Admin approval.',
+      ERROR_CODES.BAD_REQUEST
+    );
+  },
+
+  async requestWithdrawalLegacy(vendorId, { amount, payoutDetails, idempotencyKey }) {
     const vendor = await Vendor.findById(vendorId);
     if (!vendor) throw new ApiError(404, 'Vendor not found', ERROR_CODES.NOT_FOUND);
 

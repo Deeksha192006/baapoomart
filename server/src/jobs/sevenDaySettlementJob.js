@@ -1,16 +1,18 @@
 import { settlementService } from '../services/settlementService.js';
 
 /**
- * Automatically splits matured vendor earnings (delivered >= 7 days ago) from Super Admin
- * into queued vendor payout batches.
+ * Automatically settles matured vendor earnings (delivered >= 15 days ago) directly
+ * to vendors without requiring manual withdrawal requests or Super Admin approval.
  */
 export const runSevenDaySettlementJob = async () => {
-  console.log(`[${new Date().toISOString()}] [JOB:SevenDaySettlement] Checking for matured 7-day settlements...`);
+  console.log(`[${new Date().toISOString()}] [JOB:15DaySettlement] Checking for matured 15-day settlements...`);
   try {
     const result = await settlementService.processEligibleSettlements(null, 'SYSTEM_CRON');
-    console.log(`[JOB:SevenDaySettlement] Completed: ${result.message} (Vendors: ${result.processedCount}, Amount: ₹${result.totalAmount || 0})`);
+    console.log(`[JOB:15DaySettlement] Completed: ${result.message} (Vendors: ${result.processedCount}, Amount: ₹${result.totalAmount || 0})`);
     return result;
   } catch (err) {
-    console.error('[JOB:SevenDaySettlement] Error:', err.message);
+    console.error('[JOB:15DaySettlement] Error:', err.message);
   }
 };
+
+export const runFifteenDaySettlementJob = runSevenDaySettlementJob;

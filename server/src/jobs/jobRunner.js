@@ -37,10 +37,10 @@ export const startJobs = () => {
     }
   }, 12 * 60 * 60 * 1000);
 
-  // Run 7-day vendor settlement split every 12 hours (plus once 60s after boot)
+  // Run 15-day automated vendor settlement payout every 12 hours (plus once 60s after boot)
   const triggerSevenDaySplit = async () => {
     if (isSevenDaySettlementRunning) {
-      console.log('7-Day settlement job is already running. Skipping.');
+      console.log('15-Day automated settlement job is already running. Skipping.');
       return;
     }
     isSevenDaySettlementRunning = true;

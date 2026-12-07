@@ -33,12 +33,15 @@ import {
   getOrderFinancialLineage,
   getSalesReport,
   getSuperAdminProducts,
+  getSuperAdminProductById,
   createSuperAdminProduct,
   updateSuperAdminProduct,
   deleteSuperAdminProduct,
   updateSuperAdminProductStock,
   getSuperAdminInventory,
   getSuperAdminOrders,
+  getSuperAdminOrderDetail,
+  updateSuperAdminOrderStatus,
 } from '../controllers/superAdminController.js';
 import { getSuperAdminSpinWheel, updateSuperAdminSpinWheel } from '../controllers/spinController.js';
 import { processSettlements } from '../controllers/adminFinanceController.js';
@@ -54,6 +57,8 @@ import {
   getSalesOrderDetails,
   getCustomerPurchaseHistory,
   exportSalesCsv,
+  getSalesCommissionWorkbook,
+  exportSalesExcel,
 } from '../controllers/salesAnalyticsController.js';
 import {
   getMlmSummary,
@@ -90,15 +95,20 @@ router.get('/sales/trends', getSalesTrends);
 router.get('/sales/orders/:orderId', getSalesOrderDetails);
 router.get('/sales/customers/:customerId/history', getCustomerPurchaseHistory);
 router.get('/sales/export', exportSalesCsv);
+router.get('/sales/export-excel', exportSalesExcel);
+router.get('/sales/workbook', getSalesCommissionWorkbook);
 
 // Super Admin Product Management & Selling
 router.get('/products', getSuperAdminProducts);
+router.get('/products/:id', getSuperAdminProductById);
 router.post('/products', createSuperAdminProduct);
 router.put('/products/:id', updateSuperAdminProduct);
 router.delete('/products/:id', deleteSuperAdminProduct);
 router.post('/products/:id/stock', updateSuperAdminProductStock);
 router.get('/inventory', getSuperAdminInventory);
 router.get('/admin-orders', getSuperAdminOrders);
+router.get('/admin-orders/:id', getSuperAdminOrderDetail);
+router.post('/admin-orders/:id/:action', updateSuperAdminOrderStatus);
 
 // 2. User Management
 router.get('/users', getUsers);
@@ -181,12 +191,16 @@ import {
   approveAdminSettlement,
   processAdminSettlementPayout,
   exportAdminCommissionsCsv,
+  getAdminCommissionWorkbook,
+  exportAdminCommissionsExcel,
 } from '../controllers/platformCommissionController.js';
 
 router.get('/commissions/overview', getAdminCommissionOverview);
 router.get('/commissions/vendors', getAdminVendorCommissionsSummary);
 router.get('/commissions/products', getAdminProductCommissionsSummary);
 router.get('/commissions/export', exportAdminCommissionsCsv);
+router.get('/commissions/export-excel', exportAdminCommissionsExcel);
+router.get('/commissions/workbook', getAdminCommissionWorkbook);
 router.get('/commissions', getAdminCommissionTransactions);
 router.get('/platform-settlements', getAdminSettlements);
 router.post('/platform-settlements/:id/approve', approveAdminSettlement);

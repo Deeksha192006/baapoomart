@@ -12,14 +12,14 @@ export const BrandLogo = ({
   imgClassName = '',
   showTagline = false,
 }) => {
-  // Height presets matching header, sidebar, auth cards, and footers
+  // Responsive height presets preserving natural logo proportions across header, sidebar, auth cards, and footers
   const sizeMap = {
-    xs: 'h-8 sm:h-9',
-    sm: 'h-9 sm:h-11',
-    md: 'h-11 sm:h-14',
-    lg: 'h-14 sm:h-18',
-    xl: 'h-20 sm:h-24',
-    hero: 'h-24 sm:h-32',
+    xs: 'h-12 sm:h-14',
+    sm: 'h-14 sm:h-16 lg:h-20',
+    md: 'h-20 sm:h-24 lg:h-28',
+    lg: 'h-24 sm:h-28 lg:h-32',
+    xl: 'h-28 sm:h-36 lg:h-40',
+    hero: 'h-32 sm:h-44 lg:h-52',
   };
 
   const selectedSize = sizeMap[size] || sizeMap.md;

@@ -86,6 +86,90 @@ const InputField = ({ label, name, type = 'text', required = false, formData, on
   );
 };
 
+const SPECIAL_PRODUCT_CATEGORIES = [
+  { value: 'FARMER_PRODUCER_ORGANIZATION', label: 'Farmer Producer Organization Products' },
+  { value: 'WOMEN_SELF_HELP_GROUP', label: 'Women Self Help Group Products' },
+  { value: 'MAKE_IN_INDIA', label: 'Make in India Products' },
+  { value: 'STARTUP_INDIA', label: 'Startup India Products' },
+];
+
+const SpecialProductCategoryBox = ({ formData, onChange, onFileUpload, errors }) => {
+  const selectedCategory = SPECIAL_PRODUCT_CATEGORIES.find((c) => c.value === formData.specialProductCategory);
+
+  return (
+    <div className="bg-indigo-50/50 border border-indigo-200/80 rounded-2xl p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-indigo-600" />
+            <span>Special Product Category / Program Certification (Optional)</span>
+          </h3>
+          <p className="text-xs text-slate-600 mt-0.5">
+            Optional: Select if you sell under FPO, Women SHG, Make in India, or Startup India. If selected, upload supporting proof for Super Admin verification before approval.
+          </p>
+        </div>
+        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white text-indigo-700 border border-indigo-200 w-fit">
+          Optional
+        </span>
+      </div>
+
+      <InputField
+        formData={formData}
+        onChange={onChange}
+        errors={errors}
+        label="Product Program / Organization Category"
+        name="specialProductCategory"
+        type="select"
+      >
+        <option value="">None / Not Applicable (Optional)</option>
+        {SPECIAL_PRODUCT_CATEGORIES.map((cat) => (
+          <option key={cat.value} value={cat.value}>
+            {cat.label}
+          </option>
+        ))}
+      </InputField>
+
+      {selectedCategory && (
+        <div className="space-y-1.5 pt-1">
+          <div className="flex items-center justify-between gap-2">
+            <label className="block text-xs font-bold text-slate-800">
+              Upload Supporting Proof for &ldquo;{selectedCategory.label}&rdquo; (PDF / Image){' '}
+              <span className="text-rose-500">*</span>
+            </label>
+            {errors?.specialCategoryProofUpload && (
+              <span className="text-[11px] font-semibold text-rose-600 flex items-center gap-1 animate-fadeIn">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.specialCategoryProofUpload}
+              </span>
+            )}
+          </div>
+          <div
+            className={`flex items-center gap-4 bg-white border ${
+              errors?.specialCategoryProofUpload
+                ? 'border-rose-400 bg-rose-50/20 ring-2 ring-rose-100'
+                : 'border-indigo-200'
+            } rounded-xl p-3 transition-all`}
+          >
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              required
+              onChange={(e) => onFileUpload(e, 'specialCategoryProofUpload')}
+              className="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer focus:outline-none"
+            />
+            {formData.specialCategoryProofUpload && (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            )}
+          </div>
+          <p className="text-[11px] text-indigo-700 font-medium">
+            Visible directly to the Super Admin — your vendor application can only be approved after verifying this proof.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const VendorOnboarding = () => {
   const [searchParams] = useSearchParams();
   const [currentStep, setCurrentStep] = useState(1);
@@ -114,6 +198,8 @@ export const VendorOnboarding = () => {
     storeName: '',
     description: '',
     businessType: '',
+    specialProductCategory: '',
+    specialCategoryProofUpload: '',
     gstNumber: '',
     panNumber: '',
     state: '',
@@ -358,6 +444,16 @@ export const VendorOnboarding = () => {
       return;
     }
 
+    if (name === 'specialProductCategory' && !value) {
+      setFormData((prev) => ({
+        ...prev,
+        specialProductCategory: '',
+        specialCategoryProofUpload: '',
+      }));
+      clearFieldError('specialCategoryProofUpload');
+      return;
+    }
+
     setFormData((prev) => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
@@ -402,6 +498,9 @@ export const VendorOnboarding = () => {
 
     if (step === 2) {
       if (!formData.storeName?.trim()) errs.storeName = 'Store name is required';
+      if (formData.specialProductCategory && !formData.specialCategoryProofUpload) {
+        errs.specialCategoryProofUpload = 'Supporting proof document upload is required for this category';
+      }
     }
 
     if (step === 3) {
@@ -421,6 +520,9 @@ export const VendorOnboarding = () => {
       if (!formData.identityDocumentType) errs.identityDocumentType = 'Select document type';
       if (!formData.identityDocumentNumber?.trim()) errs.identityDocumentNumber = 'Document ID number is required';
       if (!formData.identityDocumentUpload) errs.identityDocumentUpload = 'Identity document (PDF) upload is required';
+      if (formData.specialProductCategory && !formData.specialCategoryProofUpload) {
+        errs.specialCategoryProofUpload = 'Supporting proof document upload is required for this category';
+      }
     }
 
     if (step === 5) {
@@ -476,6 +578,9 @@ export const VendorOnboarding = () => {
       if (!formData.identityDocumentType) errs.identityDocumentType = 'Select document type';
       if (!formData.identityDocumentNumber?.trim()) errs.identityDocumentNumber = 'Document ID number is required';
       if (!formData.identityDocumentUpload) errs.identityDocumentUpload = 'Identity document (PDF) upload is required';
+      if (formData.specialProductCategory && !formData.specialCategoryProofUpload) {
+        errs.specialCategoryProofUpload = 'Supporting proof document upload is required for this category';
+      }
 
       if (Object.keys(errs).length > 0) {
         setErrors(errs);
@@ -588,7 +693,7 @@ export const VendorOnboarding = () => {
           <p className="mt-2 text-slate-600 text-sm sm:text-base max-w-xl mx-auto">
             {isInvitationMode
               ? 'Complete your password setup and submit required KYC verification documents for Super Admin review.'
-              : 'Sell to thousands of active customers with zero registration fees and automated 7-day payouts.'}
+              : 'Sell to thousands of active customers with zero registration fees and automated 15-day payouts.'}
           </p>
         </div>
 
@@ -726,16 +831,26 @@ export const VendorOnboarding = () => {
                         required
                         placeholder="9876543210"
                       />
-                      <InputField
-                        formData={formData}
-                        onChange={handleChange}
-                        errors={errors}
-                        label="Account Password"
-                        name="password"
-                        type="password"
-                        required
-                        placeholder="Create a strong password"
-                      />
+                      <div className="relative">
+                        <InputField
+                          formData={formData}
+                          onChange={handleChange}
+                          errors={errors}
+                          label="Account Password"
+                          name="password"
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          placeholder="Create a strong password"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-[34px] text-slate-400 hover:text-slate-700 transition-colors"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
 
                     {/* Referral Code (Optional) */}
@@ -941,6 +1056,12 @@ export const VendorOnboarding = () => {
                         name="description"
                         type="textarea"
                         placeholder="Brief description of products and specialties..."
+                      />
+                      <SpecialProductCategoryBox
+                        formData={formData}
+                        onChange={handleChange}
+                        onFileUpload={handleFileUpload}
+                        errors={errors}
                       />
                     </div>
 
@@ -1195,6 +1316,12 @@ export const VendorOnboarding = () => {
                         type="textarea"
                         placeholder="Describe the products you offer and your specialties..."
                       />
+                      <SpecialProductCategoryBox
+                        formData={formData}
+                        onChange={handleChange}
+                        onFileUpload={handleFileUpload}
+                        errors={errors}
+                      />
                     </div>
                   </div>
                 )}
@@ -1432,7 +1559,7 @@ export const VendorOnboarding = () => {
                   <div className="space-y-6">
                     <div className="mb-6">
                       <h2 className="text-xl font-bold text-slate-900">Bank Account Details</h2>
-                      <p className="text-sm text-slate-600 mt-0.5">Where should we remit your weekly 7-day settlements?</p>
+                      <p className="text-sm text-slate-600 mt-0.5">Where should we remit your automated 15-day settlements?</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <InputField

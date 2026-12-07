@@ -189,7 +189,7 @@ export const CustomerSubscription = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-7 space-y-6 sm:space-y-8">
       {/* Hero Header with BAAPOO MART Branding */}
       <div className="relative overflow-hidden bg-gradient-to-br from-[#30358F] via-[#20246a] to-[#151842] rounded-3xl p-6 sm:p-10 text-white shadow-xl">
         <div className="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 bg-radial from-[#F7941D]/20 to-transparent rounded-full pointer-events-none" />

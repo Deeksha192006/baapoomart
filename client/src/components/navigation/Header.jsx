@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { logoutUser } from '../../store/authSlice';
 import BrandLogo from '../BrandLogo';
-import api from '../../services/api';
+import api, { getAccessToken } from '../../services/api';
 
 export const Header = () => {
   const { user, isAuthenticated } = useSelector((state) => state.auth);
@@ -48,7 +48,7 @@ export const Header = () => {
 
   // Fetch cart & wishlist count
   const fetchCounts = async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !getAccessToken()) {
       setCartCount(0);
       setWishlistCount(0);
       return;
@@ -100,10 +100,10 @@ export const Header = () => {
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-xs">
       {/* 1. TOP BRAND BANNER STRIP */}
-      <div className="bg-[#30358F] text-white py-1.5 px-4 text-xs font-semibold">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="bg-[#F7941D] text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-sm">
+      <div className="bg-[#30358F] text-white py-1.5 px-3 sm:px-5 lg:px-6 text-xs font-semibold">
+        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="bg-[#F7941D] text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-sm whitespace-nowrap">
               🇮🇳 BUY INDIAN • BUILD INDIA
             </span>
             <span className="hidden md:inline text-white/90 text-[11px]">
@@ -111,28 +111,29 @@ export const Header = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-4 text-[11px] text-white/85">
-            <Link to="/vendor/login" className="hover:text-[#F7941D] transition flex items-center gap-1">
-              <Store className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-2.5 sm:gap-4 text-[11px] text-white/85 shrink-0">
+            <Link to="/vendor/login" className="hover:text-[#F7941D] transition flex items-center gap-1 whitespace-nowrap">
+              <Store className="w-3.5 h-3.5 shrink-0" />
               <span>Sell on BAAPOO MART</span>
             </Link>
             <span className="text-white/30">•</span>
-            <Link to="/customer/help" className="hover:text-[#F7941D] transition flex items-center gap-1">
-              <HelpCircle className="w-3.5 h-3.5" />
-              <span>Customer Help</span>
+            <Link to="/customer/help" className="hover:text-[#F7941D] transition flex items-center gap-1 whitespace-nowrap">
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xs:inline sm:inline">Help</span>
+              <span className="hidden md:inline">Center</span>
             </Link>
           </div>
         </div>
       </div>
 
       {/* 2. MAIN HEADER BAR */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-3.5">
-        <div className="flex items-center justify-between gap-4 sm:gap-8">
+      <div className="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-6 py-1 sm:py-1.5">
+        <div className="flex items-center justify-between gap-2 sm:gap-6 lg:gap-8">
           {/* Logo */}
-          <div className="shrink-0 flex items-center gap-3">
+          <div className="shrink-0 flex items-center gap-1.5 sm:gap-3">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-1.5 text-slate-700 hover:text-[#ED1C2E] hover:bg-slate-100 rounded-lg transition"
+              className="lg:hidden p-1.5 -ml-1 text-slate-700 hover:text-[#ED1C2E] hover:bg-slate-100 rounded-lg transition"
               aria-label="Toggle menu"
             >
               <Menu className="w-6 h-6" />
@@ -348,7 +349,7 @@ export const Header = () => {
 
       {/* 3. CATEGORY NAVIGATION BAR */}
       <div className="border-t border-slate-100 bg-[#F7F7F9]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6">
           <nav className="flex items-center gap-1 sm:gap-2 overflow-x-auto py-2 no-scrollbar text-xs font-bold text-slate-700 whitespace-nowrap">
             <Link
               to="/products"

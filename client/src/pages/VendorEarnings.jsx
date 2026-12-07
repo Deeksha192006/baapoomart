@@ -225,7 +225,7 @@ export default function VendorEarnings() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="w-full space-y-5 sm:space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
@@ -297,7 +297,7 @@ export default function VendorEarnings() {
             <Info className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
             <div className="text-xs text-slate-700 leading-relaxed">
               <strong className="text-blue-900 font-bold block mb-0.5">Fixed 5% Platform Commission Policy</strong>
-              BAAPOO MART charges a fixed 5% platform commission on eligible vendor product sales. You receive your remaining sales proceeds after successful delivery and settlement eligibility under the 7-day policy.
+              BAAPOO MART charges a fixed 5% platform commission on eligible vendor product sales. Your 95% net earnings show in your wallet immediately and are settled automatically every 15 days after delivery — no withdrawal request or Super Admin approval required.
             </div>
           </div>
 
@@ -521,7 +521,7 @@ export default function VendorEarnings() {
             </div>
 
             <div className="p-4 border-t border-slate-100 text-xs text-slate-500">
-              Showing <strong>{filteredItems.length}</strong> items. Settlements follow the platform 7-day settlement policy starting from verified customer delivery.
+              Showing <strong>{filteredItems.length}</strong> items. Earnings settle automatically once every 15 days starting from verified customer delivery (no manual payout request needed).
             </div>
           </div>
         </div>

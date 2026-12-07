@@ -4,6 +4,7 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
 export const getOrderInvoices = asyncWrapper(async (req, res) => {
   const { orderId } = req.params;
@@ -23,8 +24,17 @@ export const downloadInvoicePdf = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorInvoices = asyncWrapper(async (req, res) => {
-  const vendor = await Vendor.findOne({ userId: req.user._id });
+  const vendor = await resolveVendorForRequest(req);
   if (!vendor) {
+    if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          { invoices: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } },
+          'Vendor invoices retrieved'
+        )
+      );
+    }
     throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
   }
 

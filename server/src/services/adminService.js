@@ -334,6 +334,29 @@ export const adminService = {
       throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
     }
 
+    if (status === 'APPROVED') {
+      const [business, kyc] = await Promise.all([
+        VendorBusiness.findOne({ vendorId: vendor._id }),
+        VendorDocument.findOne({ vendorId: vendor._id }),
+      ]);
+      if (business?.specialProductCategory) {
+        if (!kyc?.specialCategoryProofUpload) {
+          throw new ApiError(
+            400,
+            'Cannot approve vendor: Special Product Category proof document was not uploaded.',
+            ERROR_CODES.BAD_REQUEST
+          );
+        }
+        if (kyc.specialCategoryProofStatus !== 'VERIFIED') {
+          throw new ApiError(
+            400,
+            `Cannot approve vendor: Please inspect and verify the "${business.specialProductCategoryLabel || business.specialProductCategory}" proof document before approving.`,
+            ERROR_CODES.BAD_REQUEST
+          );
+        }
+      }
+    }
+
     const oldStatus = vendor.status;
     vendor.status = status;
     await vendor.save();
@@ -446,13 +469,23 @@ export const adminService = {
     } else if (docType === 'business') {
       kyc.businessProofStatus = status;
       kyc.businessProofReason = reason;
+    } else if (docType === 'specialCategory') {
+      kyc.specialCategoryProofStatus = status;
+      kyc.specialCategoryProofReason = reason;
     } else {
       throw new ApiError(400, 'Invalid document type', ERROR_CODES.BAD_REQUEST);
     }
     await kyc.save();
 
-    // Check if all are verified -> update Vendor kycStatus to VERIFIED
-    const allStatuses = [kyc.identityDocumentStatus, kyc.panDocumentStatus, kyc.gstCertificateStatus, kyc.businessProofStatus];
+    // Check if all submitted/applicable docs are verified -> update Vendor kycStatus to VERIFIED
+    const business = await VendorBusiness.findOne({ vendorId });
+    const allStatuses = [
+      kyc.identityDocumentStatus,
+      kyc.panDocumentStatus,
+      kyc.gstCertificateStatus,
+      kyc.businessProofStatus,
+      ...(business?.specialProductCategory ? [kyc.specialCategoryProofStatus] : []),
+    ];
     const vendor = await Vendor.findById(vendorId);
     
     if (allStatuses.every(s => s === 'VERIFIED' || !s)) {

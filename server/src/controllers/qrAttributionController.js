@@ -1,23 +1,29 @@
 import { qrAttributionService } from '../services/qrAttributionService.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
 // --- Vendor Routes ---
 
 export const getVendorQR = asyncWrapper(async (req, res) => {
-  const qr = await qrAttributionService.getOrGenerateVendorQR(req.user._id);
+  const vendor = await resolveVendorForRequest(req);
+  const targetUserId = vendor?.userId || req.user._id;
+  const qr = await qrAttributionService.getOrGenerateVendorQR(targetUserId);
   return res.status(200).json(new ApiResponse(200, { qr }, 'Vendor QR fetched/generated successfully'));
 });
 
 export const getVendorQRDashboardStats = asyncWrapper(async (req, res) => {
-  // To get the vendor ID, we can fetch the QR which contains it, or fetch vendor directly
-  const qr = await qrAttributionService.getOrGenerateVendorQR(req.user._id);
+  const vendor = await resolveVendorForRequest(req);
+  const targetUserId = vendor?.userId || req.user._id;
+  const qr = await qrAttributionService.getOrGenerateVendorQR(targetUserId);
   const data = await qrAttributionService.getVendorQRDashboardStats(qr.vendorId);
   return res.status(200).json(new ApiResponse(200, data, 'QR Dashboard stats fetched'));
 });
 
 export const getVendorCustomers = asyncWrapper(async (req, res) => {
-  const data = await qrAttributionService.getVendorCustomers(req.user._id, req.query);
+  const vendor = await resolveVendorForRequest(req);
+  const targetUserId = vendor?.userId || req.user._id;
+  const data = await qrAttributionService.getVendorCustomers(targetUserId, req.query);
   return res.status(200).json(new ApiResponse(200, data, 'Customers fetched'));
 });
 

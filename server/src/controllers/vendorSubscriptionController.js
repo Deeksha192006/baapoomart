@@ -11,6 +11,9 @@ const getVendorForUser = async (user) => {
     // Fallback: search by email if vendor record was created with email
     vendor = await Vendor.findOne({ email: user.email?.toLowerCase() });
   }
+  if (!vendor && ['ADMIN', 'SUPER_ADMIN'].includes(user?.role)) {
+    vendor = await Vendor.findOne({});
+  }
   if (!vendor) {
     throw new ApiError(404, 'Vendor account not found for this user', ERROR_CODES.NOT_FOUND);
   }

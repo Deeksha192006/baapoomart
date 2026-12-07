@@ -275,6 +275,45 @@ export const vendorSubscriptionInvoiceService = {
   },
 
   /**
+   * Generates (or fetches) the Vendor Subscription GST Invoice PDF and emails it
+   * to the vendor's registered email from baapoomart.sales@gmail.com.
+   */
+  async generateAndEmailSubscriptionInvoice(subscriptionId) {
+    const invoice = await this.generateSubscriptionInvoice(subscriptionId);
+    if (!invoice.pdfStoragePath || !fs.existsSync(invoice.pdfStoragePath)) {
+      await this.generateAndSavePdf(invoice);
+    }
+
+    let pdfBuffer = null;
+    try {
+      if (invoice.pdfStoragePath && fs.existsSync(invoice.pdfStoragePath)) {
+        pdfBuffer = fs.readFileSync(invoice.pdfStoragePath);
+      } else {
+        pdfBuffer = await pdfVendorSubscriptionInvoiceGenerator.generateBuffer(invoice);
+      }
+    } catch (bufErr) {
+      console.warn('[vendorSubscriptionInvoiceService] PDF buffer read warning:', bufErr.message);
+    }
+
+    const [sub, vendor, user] = await Promise.all([
+      VendorSubscription.findById(subscriptionId).lean(),
+      invoice.vendorId ? Vendor.findById(invoice.vendorId).lean() : null,
+      invoice.userId ? User.findById(invoice.userId).lean() : null,
+    ]);
+
+    const { emailService } = await import('./emailService.js');
+    await emailService.sendVendorSubscriptionInvoice({
+      user,
+      vendor,
+      subscription: sub,
+      invoice,
+      pdfBuffer,
+    });
+
+    return invoice;
+  },
+
+  /**
    * Generates PDF buffer and writes to persistent storage
    *
    * @param {VendorSubscriptionInvoice} invoice

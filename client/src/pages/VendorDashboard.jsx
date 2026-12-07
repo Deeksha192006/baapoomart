@@ -35,14 +35,8 @@ export const VendorDashboard = () => {
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
   const [showProductModal, setShowProductModal] = useState(false);
-  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [payoutBankName, setPayoutBankName] = useState('');
-  const [payoutAccountNumber, setPayoutAccountNumber] = useState('');
-  const [payoutIfsc, setPayoutIfsc] = useState('');
-  const [payoutAccountHolder, setPayoutAccountHolder] = useState('');
   const [prodForm, setProdForm] = useState({ name: '', price: '', description: '' });
 
   const fetchVendorData = async () => {
@@ -130,36 +124,13 @@ export const VendorDashboard = () => {
     }
   };
 
-  const handleWithdraw = async (e) => {
-    e.preventDefault();
-    if (!isVendorPaid) {
-      setShowPaymentModal(true);
-      return;
-    }
-    try {
-      const payload = {
-        amount: Number(withdrawAmount),
-        payoutDetails: {
-          bankName: payoutBankName || 'Direct Bank Transfer',
-          accountNumber: payoutAccountNumber || 'Primary Verified Account',
-          ifscCode: payoutIfsc || 'IFSC',
-          accountHolderName: payoutAccountHolder || vendor?.storeName || 'Vendor'
-        }
-      };
-      await api.post('/vendors/withdraw', payload);
-      setShowWithdrawModal(false);
-      setWithdrawAmount('');
-      loadAll();
-      alert('Withdrawal request submitted successfully for Admin review!');
-    } catch (err) {
-      alert(err.response?.data?.message || 'Error requesting withdrawal');
-    }
-  };
-
   const { vendor, stats, activeSubscription } = data || {};
-  const availableBalance = typeof stats?.totalEarnings === 'number' && stats.totalEarnings > 0
-    ? stats.totalEarnings
+  const walletBalance = typeof stats?.walletBalance === 'number'
+    ? stats.walletBalance
     : (typeof vendor?.balance === 'number' ? vendor.balance : 0);
+  const totalEarned = typeof stats?.totalEarned === 'number'
+    ? stats.totalEarned
+    : (typeof stats?.totalEarnings === 'number' ? stats.totalEarnings : walletBalance);
 
   const isVendorPaid = Boolean(
     vendor?.isPaid ||
@@ -214,7 +185,7 @@ export const VendorDashboard = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="w-full space-y-5 sm:space-y-6">
       {/* Vendor Unpaid Alert Banner */}
       {!isVendorPaid && (
         <motion.div
@@ -237,7 +208,7 @@ export const VendorDashboard = () => {
                 Vendor Platform Registration Fee Pending (₹1,999)
               </h3>
               <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
-                Platform features (such as <strong>Add New Product</strong>, <strong>Inventory Publishing</strong>, and <strong>Payout Withdrawals</strong>) are locked until you complete your platform activation payment to Super Admin.
+                Platform features (such as <strong>Add New Product</strong>, <strong>Inventory Publishing</strong>, and <strong>15-Day Automated Payouts</strong>) are locked until you complete your platform activation payment to Super Admin.
               </p>
             </div>
           </div>
@@ -345,23 +316,25 @@ export const VendorDashboard = () => {
           <p className="text-[11px] text-slate-400 mt-1">Total revenue generated</p>
         </motion.div>
 
-        {/* Payout Balance */}
+        {/* Vendor Wallet Balance & Auto 15-Day Payout */}
         <motion.div whileHover={{ y: -2 }} className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-slate-500 font-bold">Available Balance</span>
+            <span className="text-xs text-slate-500 font-bold">Wallet Balance</span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-emerald-600">₹{(stats?.totalEarnings || 0).toLocaleString()}</div>
-          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
-            <span className="text-[10px] text-slate-400">Ready for withdrawal</span>
-            <button
-              onClick={() => setShowWithdrawModal(true)}
-              className="text-xs text-blue-600 font-bold hover:underline cursor-pointer"
+          <div className="text-2xl font-black text-emerald-600">₹{walletBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+          <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 gap-2">
+            <span className="text-[10px] text-slate-500 font-medium">
+              Earned: <strong className="text-slate-700">₹{totalEarned.toLocaleString('en-IN')}</strong> • Auto-paid every 15 days
+            </span>
+            <Link
+              to="/vendor/finance"
+              className="text-xs text-blue-600 font-bold hover:underline shrink-0"
             >
-              Request Payout
-            </button>
+              Wallet →
+            </Link>
           </div>
         </motion.div>
 
@@ -689,130 +662,6 @@ export const VendorDashboard = () => {
                     className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all cursor-pointer"
                   >
                     Publish Product
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Request Withdrawal Modal */}
-      <AnimatePresence>
-        {showWithdrawModal && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white border border-slate-200 p-6 rounded-3xl w-full max-w-md shadow-2xl space-y-4"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-black text-lg text-slate-900">Request Payout Withdrawal</h3>
-                <button
-                  onClick={() => setShowWithdrawModal(false)}
-                  className="w-8 h-8 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-3 bg-emerald-50 border border-emerald-200/80 rounded-xl text-xs text-emerald-800 font-semibold flex items-center justify-between">
-                <span>Available Balance:</span>
-                <span className="font-black text-sm text-emerald-700">₹{availableBalance.toLocaleString()}</span>
-              </div>
-
-              {availableBalance < 100 && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
-                  Minimum payout amount is ₹100.
-                </div>
-              )}
-
-              <form onSubmit={handleWithdraw} className="space-y-3">
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="block text-xs font-bold text-slate-700">Withdrawal Amount (₹)</label>
-                    {availableBalance >= 100 && (
-                      <button
-                        type="button"
-                        onClick={() => setWithdrawAmount(String(availableBalance))}
-                        className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
-                      >
-                        Use Max (₹{availableBalance})
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="number"
-                    min={100}
-                    max={availableBalance >= 100 ? availableBalance : undefined}
-                    disabled={availableBalance < 100}
-                    required
-                    placeholder={availableBalance >= 100 ? `Enter amount (₹100 - ₹${availableBalance})` : "Insufficient balance (min ₹100)"}
-                    value={withdrawAmount}
-                    onChange={(e) => setWithdrawAmount(e.target.value)}
-                    className="w-full bg-slate-50 text-xs text-slate-800 rounded-xl px-3.5 py-2.5 border border-slate-200 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
-                  />
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Available for payout after 5% platform fee deduction: ₹{availableBalance}
-                  </span>
-                </div>
-
-                <div className="space-y-2 pt-1 border-t border-slate-100">
-                  <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">Bank Payout Destination</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <input
-                        type="text"
-                        placeholder="Bank Name (e.g. HDFC)"
-                        value={payoutBankName}
-                        onChange={(e) => setPayoutBankName(e.target.value)}
-                        className="w-full bg-slate-50 text-xs text-slate-800 rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:bg-white"
-                      />
-                    </div>
-                    <div>
-                      <input
-                        type="text"
-                        placeholder="IFSC Code"
-                        value={payoutIfsc}
-                        onChange={(e) => setPayoutIfsc(e.target.value.toUpperCase())}
-                        className="w-full bg-slate-50 text-xs text-slate-800 rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:bg-white font-mono"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <input
-                      type="text"
-                      placeholder="Account Number"
-                      value={payoutAccountNumber}
-                      onChange={(e) => setPayoutAccountNumber(e.target.value)}
-                      className="w-full bg-slate-50 text-xs text-slate-800 rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:bg-white font-mono"
-                    />
-                  </div>
-                  <div>
-                    <input
-                      type="text"
-                      placeholder="Account Holder Name"
-                      value={payoutAccountHolder}
-                      onChange={(e) => setPayoutAccountHolder(e.target.value)}
-                      className="w-full bg-slate-50 text-xs text-slate-800 rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowWithdrawModal(false)}
-                    className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all cursor-pointer"
-                  >
-                    Submit Request
                   </button>
                 </div>
               </form>

@@ -16,7 +16,7 @@ export const getProductBySlug = asyncWrapper(async (req, res) => {
 });
 
 export const getFeaturedProducts = asyncWrapper(async (req, res) => {
-  const products = await Product.find({ isFeatured: true, status: 'APPROVED' })
+  const products = await Product.find({ isFeatured: true, status: { $in: ['APPROVED', 'ACTIVE'] }, isDeleted: false })
     .populate('categoryId', 'name slug')
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
@@ -25,7 +25,7 @@ export const getFeaturedProducts = asyncWrapper(async (req, res) => {
 });
 
 export const getNewArrivals = asyncWrapper(async (req, res) => {
-  const products = await Product.find({ status: 'APPROVED' })
+  const products = await Product.find({ status: { $in: ['APPROVED', 'ACTIVE'] }, isDeleted: false })
     .populate('categoryId', 'name slug')
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
@@ -35,7 +35,7 @@ export const getNewArrivals = asyncWrapper(async (req, res) => {
 });
 
 export const getBestSelling = asyncWrapper(async (req, res) => {
-  const products = await Product.find({ status: 'APPROVED' })
+  const products = await Product.find({ status: { $in: ['APPROVED', 'ACTIVE'] }, isDeleted: false })
     .populate('categoryId', 'name slug')
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
@@ -45,7 +45,7 @@ export const getBestSelling = asyncWrapper(async (req, res) => {
 });
 
 export const getTopRated = asyncWrapper(async (req, res) => {
-  const products = await Product.find({ status: 'APPROVED' })
+  const products = await Product.find({ status: { $in: ['APPROVED', 'ACTIVE'] }, isDeleted: false })
     .populate('categoryId', 'name slug')
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')

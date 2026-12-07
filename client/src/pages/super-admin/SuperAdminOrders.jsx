@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ShoppingBag,
   Search,
-  Filter,
   Eye,
   CheckCircle,
   Clock,
@@ -11,8 +11,9 @@ import {
   Store,
   RefreshCw,
   Coins,
-  DollarSign,
-  X,
+  Package,
+  Truck,
+  ArrowUpRight,
 } from 'lucide-react';
 import { superAdminService } from '../../services/superAdminService';
 
@@ -31,15 +32,14 @@ export const SuperAdminOrders = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('ALL'); // 'ALL' | 'SUPER_ADMIN' | 'VENDOR'
-  const [selectedOrder, setSelectedOrder] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState('SUPER_ADMIN'); // 'ALL' | 'SUPER_ADMIN' | 'VENDOR'
+  const [statusFilter, setStatusFilter] = useState('ALL');
 
   const fetchOrders = async () => {
     try {
       setLoading(true);
       setError('');
-      const res = await superAdminService.getAdminOrders();
+      const res = await superAdminService.getAdminOrders({ limit: 100 });
       setOrders(res.orders || []);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to fetch orders');
@@ -52,18 +52,16 @@ export const SuperAdminOrders = () => {
     fetchOrders();
   }, []);
 
-  const openOrderModal = (order) => {
-    setSelectedOrder(order);
-    setModalOpen(true);
-  };
+  const getOrderStageStatus = (o) => o.superAdminSuborder?.status || o.orderStatus || 'CONFIRMED';
 
   const filteredOrders = orders.filter((o) => {
     if (searchTerm.trim()) {
       const term = searchTerm.toLowerCase();
       const num = o.orderNumber?.toLowerCase() || '';
+      const subNum = o.superAdminSuborder?.subOrderNumber?.toLowerCase() || '';
       const name = o.userId?.name?.toLowerCase() || '';
       const email = o.userId?.email?.toLowerCase() || '';
-      if (!num.includes(term) && !name.includes(term) && !email.includes(term)) return false;
+      if (!num.includes(term) && !subNum.includes(term) && !name.includes(term) && !email.includes(term)) return false;
     }
 
     if (sourceFilter === 'SUPER_ADMIN') {
@@ -71,12 +69,25 @@ export const SuperAdminOrders = () => {
       if (!hasSA) return false;
     }
     if (sourceFilter === 'VENDOR') {
-      const hasVendor = o.items?.some((i) => i.sourceType === 'VENDOR' && i.vendorId);
+      const hasVendor = o.items?.some((i) => i.sourceType === 'VENDOR' || Boolean(i.vendorId));
       if (!hasVendor) return false;
+    }
+
+    if (statusFilter !== 'ALL') {
+      const st = getOrderStageStatus(o);
+      if (statusFilter === 'PROCESSING_GROUP') {
+        if (!['CONFIRMED', 'PROCESSING', 'PACKED'].includes(st)) return false;
+      } else if (statusFilter === 'SHIPPED_GROUP') {
+        if (!['READY_TO_SHIP', 'PICKUP_SCHEDULED', 'PICKED_UP', 'SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(st)) return false;
+      } else if (st !== statusFilter) {
+        return false;
+      }
     }
 
     return true;
   });
+
+  const saOrders = orders.filter((o) => o.items?.some((i) => i.sourceType === 'SUPER_ADMIN' || !i.vendorId));
 
   return (
     <motion.div
@@ -97,7 +108,7 @@ export const SuperAdminOrders = () => {
           <div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight">Super Admin Product Sales & Orders</h1>
             <p className="text-xs text-slate-500">
-              Audit all product order transactions across Super Admin Direct sales and merchant vendor sales.
+              Manage, pack, ship with Delhivery, and fulfill Super Admin Direct orders just like a Vendor store.
             </p>
           </div>
         </div>
@@ -109,6 +120,55 @@ export const SuperAdminOrders = () => {
           <RefreshCw className="w-4 h-4" />
           <span>Refresh Orders</span>
         </button>
+      </motion.div>
+
+      {/* Stats Row (mirrors VendorOrders) */}
+      <motion.div variants={itemVariants} className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          {
+            label: 'Pending Confirmation',
+            count: saOrders.filter((o) => getOrderStageStatus(o) === 'PENDING').length,
+            icon: Clock,
+            color: 'text-amber-600 bg-amber-50 border-amber-200',
+            targetFilter: 'PENDING',
+          },
+          {
+            label: 'Confirmed / Packing',
+            count: saOrders.filter((o) => ['CONFIRMED', 'PROCESSING', 'PACKED'].includes(getOrderStageStatus(o))).length,
+            icon: Package,
+            color: 'text-blue-600 bg-blue-50 border-blue-200',
+            targetFilter: 'PROCESSING_GROUP',
+          },
+          {
+            label: 'Ready / In Transit',
+            count: saOrders.filter((o) => ['READY_TO_SHIP', 'PICKUP_SCHEDULED', 'PICKED_UP', 'SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(getOrderStageStatus(o))).length,
+            icon: Truck,
+            color: 'text-indigo-600 bg-indigo-50 border-indigo-200',
+            targetFilter: 'SHIPPED_GROUP',
+          },
+          {
+            label: 'Delivered',
+            count: saOrders.filter((o) => getOrderStageStatus(o) === 'DELIVERED').length,
+            icon: CheckCircle,
+            color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+            targetFilter: 'DELIVERED',
+          },
+        ].map((stat, idx) => (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => setStatusFilter(statusFilter === stat.targetFilter ? 'ALL' : stat.targetFilter)}
+            className="text-left bg-white border border-slate-200/80 p-5 rounded-2xl flex items-center gap-4 shadow-xs hover:border-blue-300 transition"
+          >
+            <div className={`p-3 rounded-2xl border ${stat.color}`}>
+              <stat.icon className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 font-semibold">{stat.label}</p>
+              <h3 className="text-2xl font-black text-slate-900 mt-0.5">{stat.count}</h3>
+            </div>
+          </button>
+        ))}
       </motion.div>
 
       {/* Search & Filter Toolbar */}
@@ -125,7 +185,15 @@ export const SuperAdminOrders = () => {
             />
           </div>
 
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1 text-xs font-bold">
+          <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl gap-1 text-xs font-bold">
+            <button
+              onClick={() => setSourceFilter('SUPER_ADMIN')}
+              className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1 ${
+                sourceFilter === 'SUPER_ADMIN' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-500" /> Super Admin Direct ({saOrders.length})
+            </button>
             <button
               onClick={() => setSourceFilter('ALL')}
               className={`px-3 py-1.5 rounded-lg transition ${
@@ -135,22 +203,39 @@ export const SuperAdminOrders = () => {
               All Orders ({orders.length})
             </button>
             <button
-              onClick={() => setSourceFilter('SUPER_ADMIN')}
-              className={`px-3 py-1.5 rounded-lg transition ${
-                sourceFilter === 'SUPER_ADMIN' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              👑 Super Admin Direct Sales
-            </button>
-            <button
               onClick={() => setSourceFilter('VENDOR')}
-              className={`px-3 py-1.5 rounded-lg transition ${
+              className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1 ${
                 sourceFilter === 'VENDOR' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'
               }`}
             >
-              🏪 Vendor Sales
+              <Store className="w-3.5 h-3.5" /> Vendor Sales
             </button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+          {[
+            { id: 'ALL', label: 'All Statuses' },
+            { id: 'CONFIRMED', label: 'Confirmed' },
+            { id: 'PROCESSING', label: 'Processing' },
+            { id: 'PACKED', label: 'Packed' },
+            { id: 'READY_TO_SHIP', label: 'Ready to Ship' },
+            { id: 'IN_TRANSIT', label: 'In Transit' },
+            { id: 'DELIVERED', label: 'Delivered' },
+            { id: 'CANCELLED', label: 'Cancelled' },
+          ].map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setStatusFilter(s.id)}
+              className={`px-3 py-1 rounded-lg border transition ${
+                statusFilter === s.id
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
         </div>
       </motion.div>
 
@@ -222,16 +307,23 @@ export const SuperAdminOrders = () => {
                       </td>
                       <td className="py-3 px-4">
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 uppercase">
-                          {o.orderStatus || 'CONFIRMED'}
+                          {getOrderStageStatus(o).replace(/_/g, ' ')}
                         </span>
+                        {o.superAdminShipment?.awbNumber && (
+                          <span className="block font-mono text-[10px] text-indigo-600 mt-0.5">
+                            AWB: {o.superAdminShipment.awbNumber}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <button
-                          onClick={() => openOrderModal(o)}
-                          className="px-3 py-1 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-slate-800"
+                        <Link
+                          to={`/super-admin/admin-orders/${o.superAdminSuborder?._id || o._id}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition"
                         >
-                          <Eye className="w-3.5 h-3.5 inline mr-1" /> View Details
-                        </button>
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Fulfill & Ship</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </Link>
                       </td>
                     </tr>
                   ))
@@ -247,77 +339,6 @@ export const SuperAdminOrders = () => {
           </div>
         )}
       </motion.div>
-
-      {/* Order Detail Inspector Modal */}
-      {modalOpen && selectedOrder && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="bg-white border border-slate-200 w-full max-w-lg rounded-3xl p-6 shadow-2xl relative space-y-4"
-          >
-            <button
-              onClick={() => setModalOpen(false)}
-              className="absolute top-5 right-5 p-1.5 text-slate-400 hover:text-slate-700 rounded-xl bg-slate-100"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
-                Product Order Record
-              </span>
-              <h3 className="text-lg font-black text-slate-900 mt-1">{selectedOrder.orderNumber}</h3>
-              <p className="text-xs text-slate-500">{new Date(selectedOrder.createdAt).toLocaleString()}</p>
-            </div>
-
-            <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-2 text-xs">
-              <div className="flex justify-between pb-1.5 border-b border-slate-200/60">
-                <span className="text-slate-500 font-semibold">Customer Name:</span>
-                <span className="font-bold text-slate-900">{selectedOrder.userId?.name || 'Customer'}</span>
-              </div>
-              <div className="flex justify-between pb-1.5 border-b border-slate-200/60">
-                <span className="text-slate-500 font-semibold">Customer Email:</span>
-                <span className="font-mono text-slate-800">{selectedOrder.userId?.email || 'N/A'}</span>
-              </div>
-              <div className="flex justify-between pb-1.5 border-b border-slate-200/60">
-                <span className="text-slate-500 font-semibold">Total Paid Amount:</span>
-                <span className="font-mono font-black text-slate-900 text-base">₹{(selectedOrder.grandTotal || selectedOrder.total || 0).toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between pb-1.5 border-b border-slate-200/60">
-                <span className="text-slate-500 font-semibold">Fair Coins Used:</span>
-                <span className="font-mono font-bold text-amber-700">{selectedOrder.fairCoinsUsed || 0} Coins</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500 font-semibold">Payment Status:</span>
-                <span className="font-bold text-emerald-700">{selectedOrder.paymentStatus || 'PAID'}</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">Ordered Items</h4>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                {selectedOrder.items?.map((item, idx) => (
-                  <div key={idx} className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/60 text-xs flex justify-between items-center">
-                    <div>
-                      <p className="font-bold text-slate-900">{item.name || item.productNameSnapshot}</p>
-                      <span className="text-[10px] text-slate-400 font-mono">Qty: {item.quantity}</span>
-                    </div>
-                    <span className="font-mono font-bold text-slate-900">₹{(item.price * item.quantity).toLocaleString('en-IN')}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <button
-              onClick={() => setModalOpen(false)}
-              className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
-            >
-              Close Details
-            </button>
-          </motion.div>
-        </div>
-      )}
     </motion.div>
   );
 };

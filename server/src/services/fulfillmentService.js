@@ -49,18 +49,20 @@ export const fulfillmentService = {
       const hubId = deliveryZone ? deliveryZone.hubId : null;
 
       for (const vo of vendorOrders) {
-        // Resolve source details (SHOP vs VENDOR)
-        let sourceType = 'VENDOR';
-        let sourceId = vo.vendorId;
+        // Resolve source details (SUPER_ADMIN vs SHOP vs VENDOR)
+        let sourceType = vo.sourceType === 'SUPER_ADMIN' || !vo.vendorId ? 'SUPER_ADMIN' : 'VENDOR';
+        let sourceId = vo.vendorId || null;
 
-        const vendor = await Vendor.findById(vo.vendorId).session(session);
-        if (vendor) {
-          const shopkeeper = await Shopkeeper.findOne({ userId: vendor.userId }).session(session);
-          if (shopkeeper) {
-            const shop = await Shop.findOne({ shopkeeperId: shopkeeper._id, status: 'ACTIVE' }).session(session);
-            if (shop) {
-              sourceType = 'SHOP';
-              sourceId = shop._id;
+        if (vo.vendorId) {
+          const vendor = await Vendor.findById(vo.vendorId).session(session);
+          if (vendor) {
+            const shopkeeper = await Shopkeeper.findOne({ userId: vendor.userId }).session(session);
+            if (shopkeeper) {
+              const shop = await Shop.findOne({ shopkeeperId: shopkeeper._id, status: 'ACTIVE' }).session(session);
+              if (shop) {
+                sourceType = 'SHOP';
+                sourceId = shop._id;
+              }
             }
           }
         }

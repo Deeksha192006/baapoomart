@@ -141,7 +141,7 @@ export const ProductCard = ({
       </Link>
 
       {/* Product Content Details */}
-      <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-3">
+      <div className="p-2.5 sm:p-4 flex flex-col flex-1 justify-between gap-2.5 sm:gap-3">
         <div>
           {/* Category Tag */}
           <div className="text-[11px] font-bold uppercase tracking-wider text-[#30358F] mb-1 line-clamp-1">
@@ -172,7 +172,7 @@ export const ProductCard = ({
         </div>
 
         {/* Pricing & Add to Cart Footer */}
-        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 mt-auto">
+        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5 sm:gap-2 mt-auto">
           <div className="flex flex-col justify-center min-w-0">
             {effectiveMrp ? (
               <div className="flex flex-col">
@@ -198,7 +198,7 @@ export const ProductCard = ({
           <button
             onClick={handleAddToCart}
             disabled={stock <= 0 || adding}
-            className={`px-3 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs ${
+            className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 transition-all shadow-xs shrink-0 ${
               added
                 ? 'bg-emerald-600 text-white'
                 : 'bg-[#ED1C2E] hover:bg-[#D91425] text-white active:scale-95 disabled:opacity-50 disabled:pointer-events-none'

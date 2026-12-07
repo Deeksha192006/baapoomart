@@ -10,8 +10,9 @@ import { PlatformLedger } from '../models/PlatformLedger.js';
 import { User } from '../models/User.js';
 import { moneyUtils } from '../utils/moneyUtils.js';
 
-const FIXED_COMMISSION_PERCENT = 5; // Fixed 5% Platform Commission
-const FIXED_REFERRAL_COMMISSION_PERCENT = 3; // Fixed 3% Direct Vendor Referral Commission
+const FIXED_COMMISSION_PERCENT = 5; // Stage 1: Fixed 5% Platform Fee on total order sales
+const PRODUCT_UNIT_COMMISSION_PERCENT = 5; // Stage 2: 5% per product purchased on remaining amount
+const FIXED_REFERRAL_COMMISSION_PERCENT = 3; // Direct Vendor Referral Commission (if applicable)
 
 export const platformCommissionService = {
   /**
@@ -106,94 +107,182 @@ export const platformCommissionService = {
   },
 
   /**
-   * Fixed 5% Platform Commission + Additional 3% Direct Vendor Referral Commission:
-   * - Platform commission per eligible product line = 5% of that line's eligible selling-price amount (UNCHANGED)
-   * - Referral commission per eligible product line = 3% of that line's eligible selling-price amount (if has direct referrer)
-   * - Vendor proceeds = lineAmount - platformCommission - referralCommission (92% if referred, 95% if not referred)
+   * Two-Stage Dynamic Commission Engine:
+   * - Stage 1 (Platform Fee): 5% of total sales amount -> remaining = sales - platformFee
+   * - Stage 2 (Product-Based Commission): (totalProductsCount * 5)% of remaining amount
+   * - Stage 3: Total Super Admin Earnings = platformFee + productCommission;
+   *            Seller Net Earnings = totalSales - totalSuperAdminCommission (less referral if applicable)
    */
-  calculateLine(unitSellingPrice, quantity = 1, hasReferrer = false) {
-    const unitPrice = Number(unitSellingPrice) || 0;
-    const qty = Math.max(1, Number(quantity) || 1);
-    const lineAmount = moneyUtils.roundMoney(unitPrice * qty);
-    const commissionRate = FIXED_COMMISSION_PERCENT; // Fixed 5% Platform Commission
-    const referralRate = hasReferrer ? FIXED_REFERRAL_COMMISSION_PERCENT : 0; // Additional 3% Direct Referral
+  calculateTwoStage(salesAmount, totalProductsCount = 1, hasReferrer = false) {
+    const totalSales = moneyUtils.roundMoney(Math.max(0, Number(salesAmount) || 0));
+    const productCount = Math.max(0, Math.round(Number(totalProductsCount) || 0));
+    const platformFeeRate = FIXED_COMMISSION_PERCENT; // Always 5%
+    const productCommissionRate = productCount * PRODUCT_UNIT_COMMISSION_PERCENT; // N * 5%
+    const referralRate = hasReferrer ? FIXED_REFERRAL_COMMISSION_PERCENT : 0;
 
-    if (lineAmount <= 0) {
+    if (totalSales <= 0 || productCount <= 0) {
       return {
-        unitPrice,
-        quantity: qty,
-        lineAmount: 0,
-        commissionRate,
-        platformCommission: 0,
-        referralRate,
-        referralCommission: 0,
-        vendorProceeds: 0,
-        vendorShare: 0,
-      };
-    }
-
-    const platformCommission = moneyUtils.calculatePercentage(lineAmount, commissionRate);
-    const referralCommission = hasReferrer ? moneyUtils.calculatePercentage(lineAmount, referralRate) : 0;
-    const vendorProceeds = moneyUtils.subtractMoney(moneyUtils.subtractMoney(lineAmount, platformCommission), referralCommission);
-
-    return {
-      unitPrice,
-      quantity: qty,
-      lineAmount,
-      commissionRate,
-      platformCommissionRate: commissionRate,
-      platformCommission,
-      referralRate,
-      referralCommissionRate: referralRate,
-      referralCommission,
-      vendorProceeds,
-      vendorShare: vendorProceeds,
-      vendorShareRate: hasReferrer ? 92 : 95,
-    };
-  },
-
-  /**
-   * Pure calculation: Fixed 5% Platform Commission + Optional 3% Direct Vendor Referral
-   */
-  calculate(amount, units = 1, hasReferrer = false) {
-    const saleAmount = Number(amount) || 0;
-    const unitCount = Number(units) >= 0 ? Number(units) : 1;
-    const commissionRate = FIXED_COMMISSION_PERCENT; // Fixed 5% platform commission
-    const referralRate = hasReferrer ? FIXED_REFERRAL_COMMISSION_PERCENT : 0; // Additional 3% referral commission
-
-    if (saleAmount <= 0) {
-      return {
-        saleAmount: Math.max(0, saleAmount),
-        units: unitCount,
-        commissionRate,
-        platformCommissionRate: commissionRate,
+        totalSalesAmount: totalSales,
+        totalProductsCount: productCount,
+        platformFeeRate,
+        platformFeeAmount: 0,
+        remainingAfterPlatformFee: totalSales,
+        productCommissionRate,
+        productCommissionAmount: 0,
+        totalSuperAdminCommission: 0,
+        sellerNetEarnings: totalSales,
+        commissionRate: platformFeeRate + productCommissionRate,
+        platformCommissionRate: platformFeeRate,
         platformCommission: 0,
         referralRate,
         referralCommissionRate: referralRate,
         referralCommission: 0,
-        vendorShare: Math.max(0, saleAmount),
-        vendorPayout: Math.max(0, saleAmount),
-        vendorShareRate: hasReferrer ? 92 : 95,
+        vendorProceeds: totalSales,
+        vendorShare: totalSales,
+        vendorPayout: totalSales,
+        saleAmount: totalSales,
+        units: productCount,
+        vendorShareRate: 100,
       };
     }
 
-    const platformCommission = moneyUtils.calculatePercentage(saleAmount, commissionRate);
-    const referralCommission = hasReferrer ? moneyUtils.calculatePercentage(saleAmount, referralRate) : 0;
-    const vendorShare = moneyUtils.subtractMoney(moneyUtils.subtractMoney(saleAmount, platformCommission), referralCommission);
+    // Stage 1: 5% Platform Fee on total order sales amount
+    const platformFeeAmount = moneyUtils.calculatePercentage(totalSales, platformFeeRate);
+    const remainingAfterPlatformFee = moneyUtils.subtractMoney(totalSales, platformFeeAmount);
+
+    // Stage 2: (Number of Products * 5)% on remaining amount after platform fee
+    const rawProductCommission = moneyUtils.calculatePercentage(remainingAfterPlatformFee, productCommissionRate);
+    const productCommissionAmount = Math.min(remainingAfterPlatformFee, rawProductCommission);
+
+    // Stage 3: Total Super Admin Earnings & Seller Net Earnings
+    const totalSuperAdminCommission = moneyUtils.addMoney(platformFeeAmount, productCommissionAmount);
+    const afterAdminEarnings = moneyUtils.subtractMoney(totalSales, totalSuperAdminCommission);
+    const referralCommission = hasReferrer
+      ? Math.min(afterAdminEarnings, moneyUtils.calculatePercentage(totalSales, referralRate))
+      : 0;
+    const sellerNetEarnings = moneyUtils.subtractMoney(afterAdminEarnings, referralCommission);
 
     return {
-      saleAmount,
-      units: unitCount,
-      commissionRate,
-      platformCommissionRate: commissionRate,
-      platformCommission,
+      totalSalesAmount: totalSales,
+      totalProductsCount: productCount,
+      platformFeeRate,
+      platformFeeAmount,
+      remainingAfterPlatformFee,
+      productCommissionRate,
+      productCommissionAmount,
+      totalSuperAdminCommission,
+      sellerNetEarnings,
+      // Backward-compatible aliases consumed by existing suborders/ledgers
+      saleAmount: totalSales,
+      units: productCount,
+      commissionRate: platformFeeRate + productCommissionRate,
+      platformCommissionRate: platformFeeRate,
+      platformCommission: totalSuperAdminCommission,
       referralRate,
       referralCommissionRate: referralRate,
       referralCommission,
-      vendorShare,
-      vendorPayout: vendorShare,
-      vendorShareRate: hasReferrer ? 85 : 95,
+      vendorProceeds: sellerNetEarnings,
+      vendorShare: sellerNetEarnings,
+      vendorPayout: sellerNetEarnings,
+      vendorShareRate: totalSales > 0 ? moneyUtils.roundMoney((sellerNetEarnings / totalSales) * 100) : 0,
     };
+  },
+
+  /**
+   * Computes order-level two-stage commissionSummary AND exact penny-reconciled line allocations.
+   */
+  calculateOrderCommission(items = [], hasReferrerByVendor = {}) {
+    const safeItems = Array.isArray(items) ? items : [];
+    const totalSalesAmount = safeItems.reduce(
+      (sum, item) => moneyUtils.addMoney(sum, Number(item.lineTotal ?? (Number(item.unitPrice ?? item.price ?? 0) * (Number(item.quantity) || 1))) || 0),
+      0
+    );
+    const totalProductsCount = safeItems.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
+
+    const summaryCalc = this.calculateTwoStage(totalSalesAmount, totalProductsCount, false);
+    const summary = {
+      totalSalesAmount: summaryCalc.totalSalesAmount,
+      totalProductsCount: summaryCalc.totalProductsCount,
+      platformFeeRate: summaryCalc.platformFeeRate,
+      platformFeeAmount: summaryCalc.platformFeeAmount,
+      remainingAfterPlatformFee: summaryCalc.remainingAfterPlatformFee,
+      productCommissionRate: summaryCalc.productCommissionRate,
+      productCommissionAmount: summaryCalc.productCommissionAmount,
+      totalSuperAdminCommission: summaryCalc.totalSuperAdminCommission,
+      sellerNetEarnings: summaryCalc.sellerNetEarnings,
+      calculatedAt: new Date(),
+      version: 2,
+    };
+
+    let allocatedPlatformFee = 0;
+    let allocatedProductComm = 0;
+    const itemBreakdowns = safeItems.map((item, idx) => {
+      const lineAmount = moneyUtils.roundMoney(
+        Number(item.lineTotal ?? (Number(item.unitPrice ?? item.price ?? 0) * (Number(item.quantity) || 1))) || 0
+      );
+      const isLast = idx === safeItems.length - 1;
+
+      let itemPlatformFee = isLast
+        ? moneyUtils.subtractMoney(summary.platformFeeAmount, allocatedPlatformFee)
+        : moneyUtils.calculatePercentage(lineAmount, summary.platformFeeRate);
+      itemPlatformFee = Math.max(0, Math.min(lineAmount, itemPlatformFee));
+      allocatedPlatformFee = moneyUtils.addMoney(allocatedPlatformFee, itemPlatformFee);
+
+      const itemRemaining = moneyUtils.subtractMoney(lineAmount, itemPlatformFee);
+
+      let itemProductComm = isLast
+        ? moneyUtils.subtractMoney(summary.productCommissionAmount, allocatedProductComm)
+        : moneyUtils.calculatePercentage(itemRemaining, summary.productCommissionRate);
+      itemProductComm = Math.max(0, Math.min(itemRemaining, itemProductComm));
+      allocatedProductComm = moneyUtils.addMoney(allocatedProductComm, itemProductComm);
+
+      const totalItemCommission = moneyUtils.addMoney(itemPlatformFee, itemProductComm);
+      const vId = item.vendorId?._id ? item.vendorId._id.toString() : (item.vendorId ? item.vendorId.toString() : null);
+      const hasReferrer = Boolean(vId && hasReferrerByVendor[vId]);
+      const afterAdmin = moneyUtils.subtractMoney(lineAmount, totalItemCommission);
+      const referralRate = hasReferrer ? FIXED_REFERRAL_COMMISSION_PERCENT : 0;
+      const referralCommission = hasReferrer
+        ? Math.min(afterAdmin, moneyUtils.calculatePercentage(lineAmount, referralRate))
+        : 0;
+      const vendorShare = moneyUtils.subtractMoney(afterAdmin, referralCommission);
+
+      return {
+        lineAmount,
+        platformFeeRate: summary.platformFeeRate,
+        platformFeeAmount: itemPlatformFee,
+        remainingAfterPlatformFee: itemRemaining,
+        productCommissionRate: summary.productCommissionRate,
+        productCommissionAmount: itemProductComm,
+        commissionRate: summary.platformFeeRate + summary.productCommissionRate,
+        platformCommission: totalItemCommission,
+        referralRate,
+        referralCommission,
+        vendorShare,
+      };
+    });
+
+    return { summary, itemBreakdowns };
+  },
+
+  calculateLine(unitSellingPrice, quantity = 1, hasReferrer = false) {
+    const unitPrice = Number(unitSellingPrice) || 0;
+    const qty = Math.max(1, Number(quantity) || 1);
+    const lineAmount = moneyUtils.roundMoney(unitPrice * qty);
+    const calc = this.calculateTwoStage(lineAmount, qty, hasReferrer);
+    return {
+      ...calc,
+      unitPrice,
+      quantity: qty,
+      lineAmount,
+    };
+  },
+
+  /**
+   * Pure calculation using Two-Stage Commission Logic:
+   * 5% Platform Fee + (units * 5%) Product Commission on remaining amount
+   */
+  calculate(amount, units = 1, hasReferrer = false) {
+    return this.calculateTwoStage(amount, units, hasReferrer);
   },
 
   /**
@@ -220,52 +309,109 @@ export const platformCommissionService = {
 
     let orderUpdated = false;
 
+    // Compute or reuse idempotent two-stage order commissionSummary once per order
+    const hasReferrerByVendor = {};
+    for (const suborder of suborders) {
+      if (!suborder.vendorId || suborder.sourceType === 'SUPER_ADMIN') continue;
+      const directReferrerVendor = await this.getDirectReferrerVendor(suborder.vendorId, session);
+      if (directReferrerVendor) {
+        hasReferrerByVendor[suborder.vendorId.toString()] = directReferrerVendor;
+      }
+    }
+
+    const hasSavedSummary = order.commissionSummary && order.commissionSummary.version === 2;
+    if (!hasSavedSummary && Array.isArray(order.items) && order.items.length > 0) {
+      const { summary, itemBreakdowns } = this.calculateOrderCommission(order.items, hasReferrerByVendor);
+      order.commissionSummary = summary;
+      order.items.forEach((item, idx) => {
+        const b = itemBreakdowns[idx];
+        if (!b) return;
+        item.platformFeeRate = b.platformFeeRate;
+        item.platformFeeAmount = b.platformFeeAmount;
+        item.remainingAfterPlatformFee = b.remainingAfterPlatformFee;
+        item.productCommissionRate = b.productCommissionRate;
+        item.productCommissionAmount = b.productCommissionAmount;
+        item.commissionRate = b.commissionRate;
+        item.platformCommission = b.platformCommission;
+        item.vendorShare = b.vendorShare;
+        const vId = item.vendorId ? item.vendorId.toString() : null;
+        const refV = vId ? hasReferrerByVendor[vId] : null;
+        item.referrerVendorId = refV ? refV._id : null;
+        item.referralCommissionRate = b.referralRate;
+        item.referralCommission = b.referralCommission;
+      });
+      orderUpdated = true;
+    }
+
     // Process each Vendor suborder and its eligible product lines
     for (const suborder of suborders) {
-      const directReferrerVendor = await this.getDirectReferrerVendor(suborder.vendorId, session);
+      if (!suborder.vendorId || suborder.sourceType === 'SUPER_ADMIN') {
+        continue;
+      }
+      const directReferrerVendor = hasReferrerByVendor[suborder.vendorId.toString()] || null;
       const hasReferrer = Boolean(directReferrerVendor);
 
+      let suborderPlatformFee = 0;
+      let suborderRemaining = 0;
+      let suborderProductCommission = 0;
       let suborderCommission = 0;
       let suborderReferralCommission = 0;
       let suborderVendorShare = 0;
       let suborderGross = 0;
       let suborderUnits = 0;
 
-      // Calculate line-by-line: fixed 5% platform commission + 3% direct vendor referral commission (if has direct referrer)
+      // Read exact order item breakdowns belonging to this vendor
       order.items?.forEach((item) => {
         if (item.vendorId && item.vendorId.toString() === suborder.vendorId.toString()) {
-          const lineCalc = this.calculateLine(item.unitPrice || item.price, item.quantity || 1, hasReferrer);
-          item.commissionRate = 5;
-          item.platformCommission = lineCalc.platformCommission;
-          item.referralCommissionRate = lineCalc.referralRate;
-          item.referralCommission = lineCalc.referralCommission;
-          item.referrerVendorId = directReferrerVendor ? directReferrerVendor._id : null;
-          item.vendorShare = lineCalc.vendorProceeds;
+          const lineAmt = Number(item.lineTotal ?? (Number(item.unitPrice ?? item.price ?? 0) * (Number(item.quantity) || 1))) || 0;
+          const pf = Number(item.platformFeeAmount || 0);
+          const rem = Number(item.remainingAfterPlatformFee || moneyUtils.subtractMoney(lineAmt, pf));
+          const pc = Number(item.productCommissionAmount || 0);
+          const totComm = Number(item.platformCommission || moneyUtils.addMoney(pf, pc));
+          const vShare = Number(item.vendorShare || moneyUtils.subtractMoney(lineAmt, totComm));
+          const refComm = Number(item.referralCommission || 0);
+
           item.paymentStatus = order.paymentStatus || 'PENDING';
           item.deliveryStatus = order.orderStatus || 'PENDING';
           if (!item.settlementStatus) {
             item.settlementStatus = 'PENDING_DELIVERY';
           }
-          if (hasReferrer) {
+          if (hasReferrer && !item.referralSettlementStatus) {
             item.referralSettlementStatus = 'PENDING_DELIVERY';
           }
 
-          suborderCommission = moneyUtils.addMoney(suborderCommission, lineCalc.platformCommission);
-          suborderReferralCommission = moneyUtils.addMoney(suborderReferralCommission, lineCalc.referralCommission);
-          suborderVendorShare = moneyUtils.addMoney(suborderVendorShare, lineCalc.vendorProceeds);
-          suborderGross = moneyUtils.addMoney(suborderGross, lineCalc.lineAmount);
+          suborderPlatformFee = moneyUtils.addMoney(suborderPlatformFee, pf);
+          suborderRemaining = moneyUtils.addMoney(suborderRemaining, rem);
+          suborderProductCommission = moneyUtils.addMoney(suborderProductCommission, pc);
+          suborderCommission = moneyUtils.addMoney(suborderCommission, totComm);
+          suborderReferralCommission = moneyUtils.addMoney(suborderReferralCommission, refComm);
+          suborderVendorShare = moneyUtils.addMoney(suborderVendorShare, vShare);
+          suborderGross = moneyUtils.addMoney(suborderGross, lineAmt);
           suborderUnits += (item.quantity || 1);
           orderUpdated = true;
         }
       });
 
-      const commissionRate = 5;
-      const grossAmount = suborderGross || suborder.subtotal || suborder.itemsSubtotal || 0;
-      const platformCommission = suborderCommission || moneyUtils.calculatePercentage(grossAmount, commissionRate);
-      const referralCommission = suborderReferralCommission || (hasReferrer ? moneyUtils.calculatePercentage(grossAmount, 3) : 0);
-      const vendorShare = suborderVendorShare || moneyUtils.subtractMoney(moneyUtils.subtractMoney(grossAmount, platformCommission), referralCommission);
+      const orderSummary = order.commissionSummary || {};
       const eligibleUnits = suborderUnits || suborder.items?.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
+      const grossAmount = suborderGross || suborder.subtotal || suborder.itemsSubtotal || 0;
+      const fallbackCalc = this.calculateTwoStage(grossAmount, eligibleUnits, hasReferrer);
 
+      const platformFeeRate = 5;
+      const platformFeeAmount = suborderCommission > 0 ? suborderPlatformFee : fallbackCalc.platformFeeAmount;
+      const remainingAfterPlatformFee = suborderCommission > 0 ? suborderRemaining : fallbackCalc.remainingAfterPlatformFee;
+      const productCommissionRate = orderSummary.productCommissionRate || fallbackCalc.productCommissionRate;
+      const productCommissionAmount = suborderCommission > 0 ? suborderProductCommission : fallbackCalc.productCommissionAmount;
+      const platformCommission = suborderCommission > 0 ? suborderCommission : fallbackCalc.totalSuperAdminCommission;
+      const commissionRate = platformFeeRate + productCommissionRate;
+      const referralCommission = suborderCommission > 0 ? suborderReferralCommission : fallbackCalc.referralCommission;
+      const vendorShare = suborderCommission > 0 ? suborderVendorShare : fallbackCalc.sellerNetEarnings;
+
+      suborder.platformFeeRate = platformFeeRate;
+      suborder.platformFeeAmount = platformFeeAmount;
+      suborder.remainingAfterPlatformFee = remainingAfterPlatformFee;
+      suborder.productCommissionRate = productCommissionRate;
+      suborder.productCommissionAmount = productCommissionAmount;
       suborder.platformCommission = platformCommission;
       suborder.referrerVendorId = directReferrerVendor ? directReferrerVendor._id : null;
       suborder.referralCommissionRate = hasReferrer ? 3 : 0;
@@ -279,12 +425,12 @@ export const platformCommissionService = {
       }
       await suborder.save(opts);
 
-      // Create or update VendorSettlement in PENDING_DELIVERY status (7-day period starts on delivery)
+      // Create or update VendorSettlement in PENDING_DELIVERY status (15-day period starts on delivery)
       let settlementQuery = VendorSettlement.findOne({ suborderId: suborder._id });
       if (session) settlementQuery = settlementQuery.session(session);
       let settlement = await settlementQuery;
 
-      const defaultHoldDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const defaultHoldDate = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
 
       if (!settlement) {
         await VendorSettlement.create(
@@ -295,7 +441,12 @@ export const platformCommissionService = {
               grossAmount,
               orderValue: grossAmount,
               eligibleItemCount: eligibleUnits,
-              commissionRate: 5,
+              commissionRate,
+              platformFeeRate,
+              platformFeeAmount,
+              remainingAfterPlatformFee,
+              productCommissionRate,
+              productCommissionAmount,
               commissionAmount: platformCommission,
               vendorPayoutAmount: vendorShare,
               platformCommission,
@@ -313,7 +464,12 @@ export const platformCommissionService = {
         settlement.grossAmount = grossAmount;
         settlement.orderValue = grossAmount;
         settlement.eligibleItemCount = eligibleUnits;
-        settlement.commissionRate = 5;
+        settlement.commissionRate = commissionRate;
+        settlement.platformFeeRate = platformFeeRate;
+        settlement.platformFeeAmount = platformFeeAmount;
+        settlement.remainingAfterPlatformFee = remainingAfterPlatformFee;
+        settlement.productCommissionRate = productCommissionRate;
+        settlement.productCommissionAmount = productCommissionAmount;
         settlement.commissionAmount = platformCommission;
         settlement.vendorPayoutAmount = vendorShare;
         settlement.platformCommission = platformCommission;
@@ -411,26 +567,40 @@ export const platformCommissionService = {
         if (!existingCommission) {
           await Commission.create(
             [
-              {
-                orderId: order._id,
-                suborderId: suborder._id,
-                type: 'PLATFORM_COMMISSION',
-                recipientUserId: adminUserId,
-                vendorId: suborder.vendorId,
-                orderAmount: grossAmount,
-                commissionPercentage: commissionRate,
-                commissionAmount: platformCommission,
-                status: 'PENDING',
-              },
-            ],
-            opts
-          );
-        } else {
-          existingCommission.orderAmount = grossAmount;
-          existingCommission.commissionPercentage = commissionRate;
-          existingCommission.commissionAmount = platformCommission;
-          await existingCommission.save(opts);
-        }
+            {
+              orderId: order._id,
+              suborderId: suborder._id,
+              type: 'PLATFORM_COMMISSION',
+              recipientUserId: adminUserId,
+              vendorId: suborder.vendorId,
+              orderAmount: grossAmount,
+              totalProductsCount: eligibleUnits,
+              platformFeeRate,
+              platformFeeAmount,
+              remainingAfterPlatformFee,
+              productCommissionRate,
+              productCommissionAmount,
+              sellerNetEarnings: vendorShare,
+              commissionPercentage: commissionRate,
+              commissionAmount: platformCommission,
+              status: 'PENDING',
+            },
+          ],
+          opts
+        );
+      } else {
+        existingCommission.orderAmount = grossAmount;
+        existingCommission.totalProductsCount = eligibleUnits;
+        existingCommission.platformFeeRate = platformFeeRate;
+        existingCommission.platformFeeAmount = platformFeeAmount;
+        existingCommission.remainingAfterPlatformFee = remainingAfterPlatformFee;
+        existingCommission.productCommissionRate = productCommissionRate;
+        existingCommission.productCommissionAmount = productCommissionAmount;
+        existingCommission.sellerNetEarnings = vendorShare;
+        existingCommission.commissionPercentage = commissionRate;
+        existingCommission.commissionAmount = platformCommission;
+        await existingCommission.save(opts);
+      }
       }
     }
 
@@ -473,9 +643,9 @@ export const platformCommissionService = {
     if (!isPaid) return;
 
     const deliveryTimestamp = new Date();
-    // 7-day holding period strictly starts from verified delivery
-    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-    const settlementEligibleAt = new Date(deliveryTimestamp.getTime() + SEVEN_DAYS_MS);
+    // 15-day holding period strictly starts from verified delivery for automatic direct payouts
+    const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+    const settlementEligibleAt = new Date(deliveryTimestamp.getTime() + FIFTEEN_DAYS_MS);
 
     // 1. Update Order line items
     let orderChanged = false;
@@ -498,19 +668,43 @@ export const platformCommissionService = {
 
     // 2. Update Suborders & Vendor Settlements
     for (const suborder of suborders) {
+      if (!suborder.vendorId || suborder.sourceType === 'SUPER_ADMIN') {
+        suborder.status = 'DELIVERED';
+        suborder.deliveredAt = suborder.deliveredAt || deliveryTimestamp;
+        suborder.settlementStatus = 'ELIGIBLE';
+        await suborder.save(opts);
+        continue;
+      }
       const directReferrerVendor = await this.getDirectReferrerVendor(suborder.vendorId, session);
       const hasReferrer = Boolean(directReferrerVendor);
 
       const eligibleUnits = suborder.eligibleItemCount || suborder.items?.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
       const grossAmount = suborder.subtotal || suborder.itemsSubtotal || 0;
-      const { commissionRate, platformCommission, referralRate, referralCommission, vendorShare } = this.calculate(grossAmount, eligibleUnits, hasReferrer);
+      const hasSavedSuborder = Boolean(suborder.platformCommission > 0 && suborder.productCommissionAmount !== undefined && (suborder.platformFeeAmount > 0 || grossAmount === 0));
+      const calcFallback = this.calculateTwoStage(grossAmount, eligibleUnits, hasReferrer);
+
+      const platformFeeRate = 5;
+      const platformFeeAmount = hasSavedSuborder ? suborder.platformFeeAmount : calcFallback.platformFeeAmount;
+      const remainingAfterPlatformFee = hasSavedSuborder ? suborder.remainingAfterPlatformFee : calcFallback.remainingAfterPlatformFee;
+      const productCommissionRate = hasSavedSuborder ? suborder.productCommissionRate : calcFallback.productCommissionRate;
+      const productCommissionAmount = hasSavedSuborder ? suborder.productCommissionAmount : calcFallback.productCommissionAmount;
+      const platformCommission = hasSavedSuborder ? suborder.platformCommission : calcFallback.totalSuperAdminCommission;
+      const commissionRate = hasSavedSuborder ? suborder.commissionRate : calcFallback.commissionRate;
+      const referralRate = hasReferrer ? 3 : 0;
+      const referralCommission = hasSavedSuborder ? (suborder.referralCommission || 0) : calcFallback.referralCommission;
+      const vendorShare = hasSavedSuborder ? suborder.vendorEarning : calcFallback.sellerNetEarnings;
 
       // Idempotency check: only transition if PENDING_DELIVERY or ON_HOLD
       if (['PENDING_DELIVERY', 'ON_HOLD', 'CONFIRMED', 'PROCESSING'].includes(suborder.settlementStatus) || !suborder.settlementStatus) {
         suborder.status = 'DELIVERED';
         suborder.settlementStatus = 'ELIGIBLE';
         suborder.deliveredAt = deliveryTimestamp;
-        suborder.commissionRate = 5;
+        suborder.commissionRate = commissionRate;
+        suborder.platformFeeRate = platformFeeRate;
+        suborder.platformFeeAmount = platformFeeAmount;
+        suborder.remainingAfterPlatformFee = remainingAfterPlatformFee;
+        suborder.productCommissionRate = productCommissionRate;
+        suborder.productCommissionAmount = productCommissionAmount;
         suborder.eligibleItemCount = eligibleUnits;
         suborder.platformCommission = platformCommission;
         suborder.referrerVendorId = directReferrerVendor ? directReferrerVendor._id : null;
@@ -530,7 +724,7 @@ export const platformCommissionService = {
         if (['PENDING_DELIVERY', 'ON_HOLD', 'CONFIRMED', 'PROCESSING'].includes(settlement.status) || !settlement.status) {
           settlement.status = 'ELIGIBLE';
           settlement.settlementStatus = 'ELIGIBLE';
-          settlement.eligibleAt = settlementEligibleAt; // 7-day holding period starting from verified delivery!
+          settlement.eligibleAt = settlementEligibleAt; // 15-day holding period starting from verified delivery!
         }
         settlement.grossAmount = grossAmount;
         settlement.orderValue = grossAmount;
@@ -579,7 +773,7 @@ export const platformCommissionService = {
           refComm.commissionStatus = 'EARNED';
           refComm.settlementStatus = 'ELIGIBLE';
           refComm.deliveredAt = deliveryTimestamp;
-          refComm.eligibleAt = settlementEligibleAt; // 7-day holding period starting from verified delivery!
+          refComm.eligibleAt = settlementEligibleAt; // 15-day holding period starting from verified delivery!
           await refComm.save(opts);
         } else {
           await VendorReferralCommission.create(
@@ -750,12 +944,22 @@ export const platformCommissionService = {
     const suborders = await subordersQuery;
 
     for (const suborder of suborders) {
+      if (!suborder.vendorId || suborder.sourceType === 'SUPER_ADMIN') {
+        continue;
+      }
       const directReferrerVendor = await this.getDirectReferrerVendor(suborder.vendorId, session);
       const hasReferrer = Boolean(directReferrerVendor);
 
       const eligibleUnits = suborder.eligibleItemCount || suborder.items?.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
       const grossAmount = suborder.subtotal || suborder.itemsSubtotal || 0;
-      const { commissionRate, platformCommission, referralRate, referralCommission, vendorShare } = this.calculate(grossAmount, eligibleUnits, hasReferrer);
+      const hasSavedSuborder = Boolean(suborder.platformCommission > 0 && suborder.productCommissionAmount !== undefined && (suborder.platformFeeAmount > 0 || grossAmount === 0));
+      const calcFallback = this.calculateTwoStage(grossAmount, eligibleUnits, hasReferrer);
+
+      const commissionRate = hasSavedSuborder ? suborder.commissionRate : calcFallback.commissionRate;
+      const platformCommission = hasSavedSuborder ? suborder.platformCommission : calcFallback.totalSuperAdminCommission;
+      const referralRate = hasReferrer ? 3 : 0;
+      const referralCommission = hasSavedSuborder ? (suborder.referralCommission || 0) : calcFallback.referralCommission;
+      const vendorShare = hasSavedSuborder ? suborder.vendorEarning : calcFallback.sellerNetEarnings;
 
       // 1. Update Suborder status
       suborder.platformCommission = platformCommission;
@@ -1020,6 +1224,10 @@ export const platformCommissionService = {
     for (const suborder of suborders) {
       suborder.status = 'CANCELLED';
       suborder.settlementStatus = 'CANCELLED';
+      if (!suborder.vendorId || suborder.sourceType === 'SUPER_ADMIN') {
+        await suborder.save(opts);
+        continue;
+      }
       if (suborder.referrerVendorId) {
         suborder.referralSettlementStatus = 'CANCELLED';
       }
@@ -1090,10 +1298,10 @@ export const platformCommissionService = {
       throw new Error('Settlement has already been paid out');
     }
 
-    // 1. Verify 7-day holding period has elapsed
+    // 1. Verify 15-day holding period has elapsed
     const now = new Date();
     if (settlement.eligibleAt && new Date(settlement.eligibleAt) > now) {
-      throw new Error(`Vendor payout is locked in 7-day holding period until ${new Date(settlement.eligibleAt).toISOString()}`);
+      throw new Error(`Vendor payout is scheduled in the 15-day holding period until ${new Date(settlement.eligibleAt).toISOString()}`);
     }
 
     // 2. Verify no hold, cancellation, dispute, or reversal prevents payout
@@ -1198,10 +1406,10 @@ export const platformCommissionService = {
       throw new Error(`Cannot release referral commission in status: ${refComm.settlementStatus}`);
     }
 
-    // 2. Verify 7-day holding period has elapsed
+    // 2. Verify 15-day holding period has elapsed
     const now = new Date();
     if (refComm.eligibleAt && new Date(refComm.eligibleAt) > now) {
-      throw new Error(`Referral commission payout is locked in 7-day holding period until ${new Date(refComm.eligibleAt).toISOString()}`);
+      throw new Error(`Referral commission payout is scheduled in the 15-day holding period until ${new Date(refComm.eligibleAt).toISOString()}`);
     }
 
     // 3. Verify suborder & order status

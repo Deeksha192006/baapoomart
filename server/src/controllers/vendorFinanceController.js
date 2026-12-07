@@ -9,8 +9,28 @@ import { ERROR_CODES } from '../constants/responseCodes.js';
 
 export const getVendorStatement = asyncWrapper(async (req, res) => {
   const { startDate, endDate } = parseDateRange(req.query);
-  const vendor = await Vendor.findOne({ userId: req.user._id });
-  if (!vendor) throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
+  let vendor = await Vendor.findOne({ userId: req.user._id });
+  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN')) {
+    vendor = await Vendor.findOne();
+  }
+  if (!vendor) {
+    return res.status(200).json(new ApiResponse(200, {
+      period: { start: startDate, end: endDate },
+      openingBalance: 0,
+      sales: 0,
+      commission: 0,
+      deductions: 0,
+      payouts: 0,
+      totalEarned: 0,
+      pendingSettlementAmount: 0,
+      nextAutoPayoutDate: null,
+      settlementCycleDays: 15,
+      closingBalance: 0,
+      walletBalance: 0,
+      transactions: [],
+      settlements: [],
+    }, 'Vendor statement retrieved'));
+  }
 
   // Opening balance is the balance snapshot of the LAST ledger entry BEFORE startDate
   const lastEntryBeforeStart = await VendorLedger.findOne({
@@ -35,12 +55,23 @@ export const getVendorStatement = asyncWrapper(async (req, res) => {
   let commission = 0;
   let deductions = 0;
   let payouts = 0;
+  let totalEarned = 0;
+  let pendingSettlementAmount = 0;
+  let nextAutoPayoutDate = null;
 
   settlements.forEach((s) => {
     sales += (s.grossAmount || 0);
     commission += (s.platformCommission || 0);
+    if (!['CANCELLED', 'REVERSED', 'REFUNDED'].includes(s.status)) {
+      totalEarned += (s.netPayable || 0);
+    }
     if (s.status === 'PAID') {
       payouts += (s.netPayable || 0);
+    } else if (['ELIGIBLE', 'PENDING_DELIVERY', 'PROCESSING'].includes(s.status)) {
+      pendingSettlementAmount += (s.netPayable || 0);
+      if (s.eligibleAt && (!nextAutoPayoutDate || new Date(s.eligibleAt) < new Date(nextAutoPayoutDate))) {
+        nextAutoPayoutDate = s.eligibleAt;
+      }
     }
   });
 
@@ -53,7 +84,7 @@ export const getVendorStatement = asyncWrapper(async (req, res) => {
         const grossEst = Math.round((t.credit / 0.95) * 100) / 100;
         sales += grossEst;
         commission += Math.round((grossEst - t.credit) * 100) / 100;
-        payouts += t.credit;
+        totalEarned += t.credit;
       } else if (t.transactionType === 'PLATFORM_COMMISSION' || t.transactionType === 'NETWORK_COMMISSION') {
         commission += t.debit;
       } else if (t.transactionType === 'PAYOUT') {
@@ -69,10 +100,14 @@ export const getVendorStatement = asyncWrapper(async (req, res) => {
   if (sales === 0 && vendor.totalSales > 0) {
     sales = vendor.totalSales;
     commission = Math.round(vendor.totalSales * 0.05 * 100) / 100;
+    totalEarned = Math.round((sales - commission) * 100) / 100;
   }
 
   const closingBalance = vendor.balance !== undefined ? vendor.balance : (transactions.length > 0 ? transactions[transactions.length - 1].balanceSnapshot : openingBalance);
-  
+  if (totalEarned === 0 && (closingBalance > 0 || payouts > 0)) {
+    totalEarned = Math.round((closingBalance + payouts) * 100) / 100;
+  }
+
   const statement = {
     period: { start: startDate, end: endDate },
     openingBalance,
@@ -80,7 +115,12 @@ export const getVendorStatement = asyncWrapper(async (req, res) => {
     commission,
     deductions,
     payouts,
+    totalEarned,
+    pendingSettlementAmount,
+    nextAutoPayoutDate,
+    settlementCycleDays: 15,
     closingBalance,
+    walletBalance: closingBalance,
     transactions,
     settlements,
   };
@@ -89,8 +129,18 @@ export const getVendorStatement = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorSettlements = asyncWrapper(async (req, res) => {
-  const vendor = await Vendor.findOne({ userId: req.user._id });
-  if (!vendor) throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
+  let vendor = await Vendor.findOne({ userId: req.user._id });
+  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN')) {
+    vendor = await Vendor.findOne();
+  }
+  if (!vendor) {
+    return res.status(200).json(new ApiResponse(200, {
+      settlements: [],
+      page: 1,
+      pages: 1,
+      total: 0,
+    }, 'Vendor settlements retrieved'));
+  }
 
   const { status, page = 1, limit = 20 } = req.query;
   const query = { vendorId: vendor._id };

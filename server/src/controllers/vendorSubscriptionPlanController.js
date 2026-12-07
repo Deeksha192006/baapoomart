@@ -173,6 +173,9 @@ export async function getVendorForUser(user) {
   if (!vendor && user.email) {
     vendor = await Vendor.findOne({ email: user.email.toLowerCase() });
   }
+  if (!vendor && ['ADMIN', 'SUPER_ADMIN'].includes(user?.role)) {
+    vendor = await Vendor.findOne({});
+  }
   return vendor;
 }
 
@@ -585,6 +588,9 @@ export const getCurrentVendorSubscription = async (req, res, next) => {
   try {
     const vendor = await getVendorForUser(req.user);
     if (!vendor) {
+      if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+        return res.status(200).json(new ApiResponse(200, { subscription: null, activeSubscription: null }, 'No active vendor subscription'));
+      }
       throw new ApiError(404, 'Vendor profile not found for authenticated user', ERROR_CODES.NOT_FOUND);
     }
 
@@ -797,7 +803,7 @@ export const checkoutVendorSubscription = async (req, res, next) => {
     // Automatically generate official Vendor Subscription Invoice
     let subscriptionInvoice = null;
     try {
-      subscriptionInvoice = await vendorSubscriptionInvoiceService.generateSubscriptionInvoice(vendorSubscription._id);
+      subscriptionInvoice = await vendorSubscriptionInvoiceService.generateAndEmailSubscriptionInvoice(vendorSubscription._id);
     } catch (invErr) {
       console.error('[VendorSubscription Invoice Generation Error]:', invErr.message);
     }

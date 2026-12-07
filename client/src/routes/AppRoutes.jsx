@@ -113,6 +113,8 @@ import SuperAdminProductForm from '../pages/super-admin/SuperAdminProductForm';
 import SuperAdminCategories from '../pages/super-admin/SuperAdminCategories';
 import SuperAdminInventory from '../pages/super-admin/SuperAdminInventory';
 import SuperAdminOrders from '../pages/super-admin/SuperAdminOrders';
+import SuperAdminOrderDetail from '../pages/super-admin/SuperAdminOrderDetail';
+import SuperAdminPickupAddresses from '../pages/super-admin/SuperAdminPickupAddresses';
 import { SuperAdminOfflineBills } from '../pages/super-admin/SuperAdminOfflineBills';
 import { SuperAdminFairCoins } from '../pages/super-admin/SuperAdminFairCoins';
 
@@ -302,7 +304,6 @@ export const AppRoutes = () => {
         <Route path="ledger" element={<SuperAdminLedger />} />
         <Route path="fair-coins" element={<SuperAdminFairCoins />} />
         <Route path="payments" element={<SuperAdminSalesReport />} />
-        <Route path="settlements" element={<AdminEntityList />} />
         <Route path="orders" element={<AdminEntityList />} />
         <Route path="products" element={<SuperAdminProducts />} />
         <Route path="products/new" element={<SuperAdminProductForm />} />
@@ -310,6 +311,8 @@ export const AppRoutes = () => {
         <Route path="products/review" element={<AdminProductReview />} />
         <Route path="inventory" element={<SuperAdminInventory />} />
         <Route path="admin-orders" element={<SuperAdminOrders />} />
+        <Route path="admin-orders/:id" element={<SuperAdminOrderDetail />} />
+        <Route path="pickup-addresses" element={<SuperAdminPickupAddresses />} />
         <Route path="categories" element={<SuperAdminCategories />} />
         <Route path="fulfillment" element={<AdminFulfillmentDashboard />} />
         <Route path="shipping" element={<SuperAdminShipping />} />

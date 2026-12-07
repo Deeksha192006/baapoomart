@@ -58,12 +58,13 @@ export const shiprocketPickupService = {
 
     const useDelhivery = (env.DEFAULT_COURIER_PROVIDER || 'DELHIVERY').toUpperCase() === 'DELHIVERY';
 
-    // Fetch vendor for store name
-    const vendor = await Vendor.findById(vendorId);
+    // Fetch vendor for store name (or use HQ name for Super Admin direct store)
+    const isSuperAdmin = !vendorId || vendorAddress.sourceType === 'SUPER_ADMIN';
+    const vendor = isSuperAdmin ? null : await Vendor.findById(vendorId);
     const pickupName =
       vendorAddress.shiprocketPickupName ||
       vendorAddress.businessName?.trim() ||
-      buildPickupLocationName(vendorId, vendor?.storeName || 'Vendor');
+      (isSuperAdmin ? 'BAAPOO_MART_HQ' : buildPickupLocationName(vendorId, vendor?.storeName || 'Vendor'));
 
     // Build state/city strings from populated territory references
     const stateName = vendorAddress.state?.name || vendorAddress.stateName || 'Tamil Nadu';
@@ -180,31 +181,34 @@ export const shiprocketPickupService = {
    * Get vendor's default pickup address with validation.
    * Throws if not configured.
    */
-  async getDefaultPickupAddress(vendorId) {
+  async getDefaultPickupAddress(vendorId, sourceType = 'VENDOR') {
+    const isSuperAdmin = !vendorId || sourceType === 'SUPER_ADMIN';
+    const baseQuery = isSuperAdmin ? { sourceType: 'SUPER_ADMIN', status: 'ACTIVE' } : { vendorId, status: 'ACTIVE' };
+
     let address = await VendorShippingAddress.findOne({
-      vendorId,
+      ...baseQuery,
       isDefault: true,
-      status: 'ACTIVE',
     }).populate('state district area');
 
     // Fallback: If no address has isDefault: true, auto-promote the most recent active address
     if (!address) {
-      address = await VendorShippingAddress.findOne({
-        vendorId,
-        status: 'ACTIVE',
-      }).sort({ createdAt: -1 }).populate('state district area');
+      address = await VendorShippingAddress.findOne(baseQuery)
+        .sort({ createdAt: -1 })
+        .populate('state district area');
 
       if (address) {
         address.isDefault = true;
         await address.save();
-        console.log(`[Shiprocket] Auto-promoted address ${address._id} to default for vendor ${vendorId}`);
+        console.log(`[Shiprocket] Auto-promoted address ${address._id} to default for ${isSuperAdmin ? 'SUPER_ADMIN' : `vendor ${vendorId}`}`);
       }
     }
 
     if (!address) {
       throw new ApiError(
         400,
-        'Vendor does not have a default pickup address configured. Please set up your pickup address in the Vendor Dashboard before creating shipments.',
+        isSuperAdmin
+          ? 'Super Admin does not have a default pickup address configured. Please add one in Super Admin -> Pickup Locations before creating shipments.'
+          : 'Vendor does not have a default pickup address configured. Please set up your pickup address in the Vendor Dashboard before creating shipments.',
         ERROR_CODES.BAD_REQUEST
       );
     }

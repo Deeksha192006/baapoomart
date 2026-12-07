@@ -190,7 +190,7 @@ export const Cart = () => {
   const total = Math.max(0, subtotal - couponDiscount - coinDiscount);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 min-h-screen bg-[#FFFFFF]">
+    <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-7 space-y-6 min-h-screen bg-[#FFFFFF]">
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200/90 p-5 rounded-2xl shadow-xs">
         <div className="flex items-center gap-3">
@@ -231,7 +231,7 @@ export const Cart = () => {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-6">
           {/* Item List */}
           <div className="lg:col-span-2 space-y-4">
             {/* Master Select All Toolbar */}

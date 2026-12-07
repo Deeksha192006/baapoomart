@@ -21,7 +21,7 @@ router.get('/:id/download', downloadInvoicePdf);
 router.get('/:id', getInvoiceDetail);
 
 // ─── Vendor Invoices ──────────────────────────────────────────────────────────
-router.get('/vendor/my-invoices', authorize('VENDOR'), getVendorInvoices);
+router.get('/vendor/my-invoices', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), getVendorInvoices);
 
 // ─── Super Admin Invoices ─────────────────────────────────────────────────────
 router.get('/admin/stats', authorize('SUPER_ADMIN'), getAdminInvoiceStats);

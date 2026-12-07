@@ -17,6 +17,7 @@ import { UserAddress } from '../models/UserAddress.js';
 import { logAdminAction } from './auditLogService.js';
 import { legalDocumentService } from './legalDocumentService.js';
 import { LEGAL_DOCUMENT_TYPES } from '../models/LegalDocument.js';
+import { emailService } from './emailService.js';
 
 export const authService = {
   async register(reqBody) {
@@ -225,6 +226,9 @@ export const authService = {
       } catch (err) {
         console.error('[authService] MLM registration reward error:', err);
       }
+
+      // Send personalized welcome greeting email to new customer
+      await emailService.sendCustomerWelcome(user);
 
       const tokens = await tokenService.generateTokens(user);
 

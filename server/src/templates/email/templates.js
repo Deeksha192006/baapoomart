@@ -212,5 +212,209 @@ export const templates = {
       <p>Your order <strong>#${order.orderNumber}</strong> has been successfully delivered.</p>
       <p>We hope you enjoy your purchase! Thank you for shopping with FairKart.</p>
     `
-  )
+  ),
+
+  customerWelcome: (user, clientUrl = 'http://localhost:5173') => {
+    const safeName = user?.name || 'Valued Customer';
+    const refCode = user?.referralCode ? `<p><strong>Your Personal Referral Code:</strong> <span class="highlight">${user.referralCode}</span></p>` : '';
+    return baseLayout(
+      `Welcome to BAAPOO MART, ${safeName}!`,
+      `
+        <p>Dear <strong>${safeName}</strong>,</p>
+        <p>Warm greetings from the entire BAAPOO MART family! Thank you for signing up on our website.</p>
+        <p>We are delighted to have you with us. Your customer account is now active and ready to explore authentic Indian products from verified merchants and BAAPOO MART Direct.</p>
+        <div style="background-color:#fff8ee;border:1px solid #ffe0b2;border-radius:6px;padding:16px;margin:20px 0;">
+          <p style="margin:0 0 8px 0;"><strong>Your Welcome Benefits:</strong></p>
+          <p style="margin:0 0 6px 0;">🎁 <strong>500 Fair Coins</strong> welcome bonus credited to your wallet</p>
+          ${refCode}
+        </div>
+        <p>Thank you once again for signing up with us. Happy shopping!</p>
+        <a href="${clientUrl}/products" class="button">Explore Products</a>
+      `
+    );
+  },
+
+  customerSubscriptionInvoice: ({ user, subscription, invoice, clientUrl = 'http://localhost:5173' }) => {
+    const safeName = user?.name || invoice?.customerSnapshot?.name || 'Valued Customer';
+    const planName = invoice?.planSnapshot?.name || subscription?.planNameSnapshot || 'VIP Member Pass';
+    const startDt = invoice?.subscriptionDates?.startDate || subscription?.startedAt || subscription?.startDate || new Date();
+    const endDt = invoice?.subscriptionDates?.expiryDate || subscription?.expiresAt || subscription?.expiryDate;
+    const pricing = invoice?.pricing || {};
+    const finalAmt = Number(pricing.finalAmount ?? subscription?.planPriceSnapshot ?? 0).toFixed(2);
+    const taxableAmt = Number(pricing.taxableAmount ?? finalAmt).toFixed(2);
+    const totalTax = Number(pricing.totalTax ?? 0).toFixed(2);
+
+    return baseLayout(
+      'Subscription Activated & Invoice',
+      `
+        <p>Dear <strong>${safeName}</strong>,</p>
+        <p>Thank you for claiming your <strong>${planName}</strong> subscription on BAAPOO MART! Your membership is now <span class="highlight">ACTIVE</span>.</p>
+        <p>Your official GST Subscription Invoice (<strong>#${invoice?.invoiceNumber || 'N/A'}</strong>) has been generated and is attached to this email as a PDF.</p>
+        <table class="order-table">
+          <thead>
+            <tr>
+              <th>Subscription Summary</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Invoice Number</td>
+              <td><strong>${invoice?.invoiceNumber || 'N/A'}</strong></td>
+            </tr>
+            <tr>
+              <td>Plan Name</td>
+              <td>${planName}</td>
+            </tr>
+            <tr>
+              <td>Validity Period</td>
+              <td>${new Date(startDt).toLocaleDateString('en-IN')} – ${endDt ? new Date(endDt).toLocaleDateString('en-IN') : 'Active'}</td>
+            </tr>
+            <tr>
+              <td>Taxable Amount</td>
+              <td>₹${taxableAmt}</td>
+            </tr>
+            <tr>
+              <td>GST (${pricing.taxRate || 18}%)</td>
+              <td>₹${totalTax}</td>
+            </tr>
+            <tr>
+              <td><strong>Total Amount Paid</strong></td>
+              <td><strong class="highlight">₹${finalAmt}</strong></td>
+            </tr>
+            <tr>
+              <td>Transaction Reference</td>
+              <td>${invoice?.transactionId || subscription?.transactionId || 'PAID'}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top:20px;">If you have any questions regarding your subscription or invoice, simply reply to <a href="mailto:baapoomart.sales@gmail.com">baapoomart.sales@gmail.com</a>.</p>
+        <a href="${clientUrl}/customer/subscription" class="button">View My Subscription</a>
+      `
+    );
+  },
+
+  vendorWelcome: ({ user, vendor, clientUrl = 'http://localhost:5173' }) => {
+    const ownerName = user?.name || vendor?.storeName || 'Vendor Partner';
+    const storeName = vendor?.storeName || 'Your Store';
+    return baseLayout(
+      `Welcome to BAAPOO MART, ${ownerName}!`,
+      `
+        <p>Dear <strong>${ownerName}</strong>,</p>
+        <p>Warm greetings from BAAPOO MART! Thank you for joining us as a merchant partner with <strong>${storeName}</strong>.</p>
+        <p>We are thrilled to welcome your store to our Indian marketplace community. Your vendor onboarding application has been received and is currently under review by our Super Admin team.</p>
+        <div style="background-color:#fff8ee;border:1px solid #ffe0b2;border-radius:6px;padding:16px;margin:20px 0;">
+          <p style="margin:0 0 6px 0;"><strong>Store Details:</strong></p>
+          <p style="margin:0 0 4px 0;">🏪 Store Name: <strong>${storeName}</strong></p>
+          <p style="margin:0 0 4px 0;">📧 Registered Email: <strong>${vendor?.email || user?.email || ''}</strong></p>
+          ${user?.referralCode ? `<p style="margin:0;">🔗 Vendor Referral Code: <strong class="highlight">${user.referralCode}</strong></p>` : ''}
+        </div>
+        <p>Once your documents are verified, you will be able to activate your subscription plan, list products, and fulfill orders seamlessly.</p>
+        <a href="${clientUrl}/vendor/login" class="button">Go to Vendor Portal</a>
+      `
+    );
+  },
+
+  vendorSubscriptionInvoice: ({ user, vendor, subscription, invoice, clientUrl = 'http://localhost:5173' }) => {
+    const ownerName = user?.name || invoice?.vendorSnapshot?.ownerName || vendor?.storeName || 'Vendor Partner';
+    const storeName = vendor?.storeName || invoice?.vendorSnapshot?.storeName || 'Your Store';
+    const planName = invoice?.planSnapshot?.name || subscription?.planNameSnapshot || 'Vendor Subscription Plan';
+    const startDt = invoice?.subscriptionDates?.startDate || subscription?.startDate || new Date();
+    const endDt = invoice?.subscriptionDates?.expiryDate || subscription?.expiryDate || subscription?.endDate;
+    const pricing = invoice?.pricing || {};
+    const finalAmt = Number(pricing.finalAmount ?? subscription?.planPriceSnapshot ?? 0).toFixed(2);
+    const taxableAmt = Number(pricing.taxableAmount ?? finalAmt).toFixed(2);
+    const totalTax = Number(pricing.totalTax ?? 0).toFixed(2);
+
+    return baseLayout(
+      'Vendor Subscription Invoice',
+      `
+        <p>Dear <strong>${ownerName}</strong> (${storeName}),</p>
+        <p>Congratulations! Your vendor subscription plan (<strong>${planName}</strong>) is now <span class="highlight">ACTIVE</span>.</p>
+        <p>Your official GST Subscription Invoice (<strong>#${invoice?.invoiceNumber || 'N/A'}</strong>) is generated and attached to this email as a PDF.</p>
+        <table class="order-table">
+          <thead>
+            <tr>
+              <th>Vendor Subscription Summary</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Invoice Number</td>
+              <td><strong>${invoice?.invoiceNumber || 'N/A'}</strong></td>
+            </tr>
+            <tr>
+              <td>Plan Name</td>
+              <td>${planName}</td>
+            </tr>
+            <tr>
+              <td>Validity Period</td>
+              <td>${new Date(startDt).toLocaleDateString('en-IN')} – ${endDt ? new Date(endDt).toLocaleDateString('en-IN') : 'Active'}</td>
+            </tr>
+            <tr>
+              <td>Taxable Amount</td>
+              <td>₹${taxableAmt}</td>
+            </tr>
+            <tr>
+              <td>GST (${pricing.taxRate || 18}%)</td>
+              <td>₹${totalTax}</td>
+            </tr>
+            <tr>
+              <td><strong>Total Amount Paid</strong></td>
+              <td><strong class="highlight">₹${finalAmt}</strong></td>
+            </tr>
+            <tr>
+              <td>Transaction Reference</td>
+              <td>${invoice?.transactionId || subscription?.transactionId || 'PAID'}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top:20px;">For billing questions, reply to <a href="mailto:baapoomart.sales@gmail.com">baapoomart.sales@gmail.com</a>.</p>
+        <a href="${clientUrl}/vendor/subscription/history" class="button">View Subscription & Invoices</a>
+      `
+    );
+  },
+
+  vendorNewOrder: ({ vendor, suborder, order, clientUrl = 'http://localhost:5173' }) => {
+    const storeName = vendor?.storeName || suborder?.vendorNameSnapshot || 'Vendor Partner';
+    const orderRef = suborder?.subOrderNumber || suborder?.publicSuborderId || order?.orderNumber || 'Order';
+    const addr = order?.deliveryAddressSnapshot || order?.shippingAddress || {};
+    const destLabel = [addr.city, addr.state, addr.postalCode || addr.zip].filter(Boolean).join(', ');
+    const items = suborder?.items || [];
+
+    return baseLayout(
+      `New Order Received! #${orderRef}`,
+      `
+        <p>Dear <strong>${storeName}</strong>,</p>
+        <p><strong>Great news — you have got a new order on BAAPOO MART!</strong></p>
+        <p>Customer order <strong>#${orderRef}</strong> has been confirmed and is ready for you to process, pack, and dispatch.</p>
+        <table class="order-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Qty</th>
+              <th>Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((item) => `
+              <tr>
+                <td>${item.productNameSnapshot || item.name || 'Item'}</td>
+                <td>${item.quantity || 1}</td>
+                <td>₹${Number(item.lineTotal || (Number(item.price || 0) * Number(item.quantity || 1))).toFixed(2)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div style="background-color:#f6f9fc;border:1px solid #e6ebf1;border-radius:6px;padding:15px;margin-top:18px;">
+          <p style="margin:0 0 6px 0;"><strong>Order Subtotal:</strong> ₹${Number(suborder?.itemsSubtotal ?? suborder?.subtotal ?? 0).toFixed(2)}</p>
+          <p style="margin:0 0 6px 0;"><strong>Your Net Vendor Earning:</strong> <span class="highlight">₹${Number(suborder?.vendorEarning ?? 0).toFixed(2)}</span></p>
+          ${destLabel ? `<p style="margin:0;"><strong>Delivery Destination:</strong> ${destLabel}</p>` : ''}
+        </div>
+        <p style="margin-top:16px;">Please log in to your Vendor Portal to accept, pack, and schedule Delhivery pickup for this order.</p>
+        <a href="${clientUrl}/vendor/orders/${suborder?._id || ''}" class="button">View & Fulfill Order</a>
+      `
+    );
+  }
 };

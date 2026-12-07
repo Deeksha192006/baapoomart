@@ -110,6 +110,10 @@ export const subscribe = asyncWrapper(async (req, res) => {
     planSnapshot: plan.toObject()
   });
 
+  customerSubscriptionInvoiceService.generateAndEmailSubscriptionInvoice(subscription._id).catch((err) => {
+    console.warn('[customerPremiumController.subscribe] Background invoice & email warning:', err.message);
+  });
+
   return res.status(200).json(new ApiResponse(200, { subscription, mode: 'MOCK' }, 'Subscription activated successfully'));
 });
 
@@ -169,6 +173,10 @@ export const verifyPayment = asyncWrapper(async (req, res) => {
     transactionId: txId,
     paymentId: txId,
     planSnapshot: plan.toObject()
+  });
+
+  customerSubscriptionInvoiceService.generateAndEmailSubscriptionInvoice(subscription._id).catch((err) => {
+    console.warn('[customerPremiumController.verifyPayment] Background invoice & email warning:', err.message);
   });
 
   return res.status(200).json(

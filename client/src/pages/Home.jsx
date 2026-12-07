@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import api from '../services/api';
+import api, { getAccessToken } from '../services/api';
 import {
   ShoppingBag,
   Coins,
@@ -106,6 +106,10 @@ export const Home = () => {
   };
 
   const fetchWishlist = async () => {
+    if (!isAuthenticated || !getAccessToken()) {
+      setWishlistProductIds([]);
+      return;
+    }
     try {
       const res = await api.get('/wishlist');
       if (res.data?.success && res.data.data?.wishlist) {
@@ -162,7 +166,7 @@ export const Home = () => {
   );
 
   return (
-    <div className="relative min-h-screen space-y-16 pb-24 text-[#222222] bg-[#FFFFFF] overflow-hidden">
+    <div className="relative min-h-screen space-y-8 sm:space-y-12 pb-16 text-[#222222] bg-[#FFFFFF] overflow-x-clip">
       {/* Engineered Subtle Dot Grid Background */}
       <div
         className="fixed inset-0 pointer-events-none z-0 opacity-40"
@@ -183,11 +187,11 @@ export const Home = () => {
       {/* ========================================================================= */}
       {/* 2. PROMOTIONAL OFFERS & FLASH DEALS BANNER                                */}
       {/* ========================================================================= */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6">
         <motion.div
           whileHover={{ scale: 1.005 }}
           transition={{ duration: 0.3 }}
-          className="bg-gradient-to-r from-red-50 via-orange-50/70 to-amber-50 rounded-3xl p-6 sm:p-8 border border-[#ED1C2E]/20 shadow-sm relative overflow-hidden"
+          className="bg-gradient-to-r from-red-50 via-orange-50/70 to-amber-50 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 border border-[#ED1C2E]/20 shadow-sm relative overflow-hidden"
         >
           <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative z-10">
             <div className="space-y-2 text-center md:text-left">
@@ -237,8 +241,8 @@ export const Home = () => {
       {/* ========================================================================= */}
       {/* 3. CATEGORY SECTION                                                       */}
       {/* ========================================================================= */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
-        <div className="flex items-center justify-between">
+      <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 space-y-4 sm:space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
               <Layers className="w-5 h-5 text-[#30358F]" />
@@ -257,7 +261,7 @@ export const Home = () => {
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
           {CATEGORY_CARDS.map((cat, idx) => {
             const Icon = cat.icon;
             return (
@@ -294,8 +298,8 @@ export const Home = () => {
       {/* ========================================================================= */}
       {/* 4. INDIAN PRODUCTS / MADE IN INDIA SECTION                                */}
       {/* ========================================================================= */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl bg-gradient-to-br from-[#30358F]/5 via-orange-50/40 to-red-50/30 border border-[#30358F]/20 p-6 sm:p-10 space-y-8">
+      <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6">
+        <div className="rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#30358F]/5 via-orange-50/40 to-red-50/30 border border-[#30358F]/20 p-4 sm:p-6 lg:p-8 space-y-6">
           {/* Section Header with BAAPOO MART Mission */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-[#30358F]/15 pb-6">
             <div className="space-y-2">
@@ -322,7 +326,7 @@ export const Home = () => {
 
           {/* Indian Products Grid */}
           {loadingProducts ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 animate-pulse">
                   <div className="aspect-square bg-slate-100 rounded-xl w-full" />
@@ -332,7 +336,7 @@ export const Home = () => {
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
               {displayIndianProducts.slice(0, 4).map((prod) => (
                 <ProductCard
                   key={prod._id}
@@ -350,7 +354,7 @@ export const Home = () => {
       {/* 5. FEATURED PRODUCTS WITH REUSABLE PRODUCT CARDS                           */}
       {/* ========================================================================= */}
       {showcase?.showTopSellingProducts !== false && (
-        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
             <div>
               <div className="flex items-center gap-2">
@@ -363,7 +367,7 @@ export const Home = () => {
             </div>
 
             {/* Filter Pills */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {[
                 { id: 'all', label: 'All Items' },
                 { id: 'deals', label: 'Discount Deals' },
@@ -386,7 +390,7 @@ export const Home = () => {
 
           {/* Product Cards Grid with Animations */}
           {loadingProducts ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
                 <div key={i} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 animate-pulse">
                   <div className="aspect-square bg-slate-100 rounded-xl w-full" />
@@ -406,7 +410,7 @@ export const Home = () => {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
               {filteredProducts.map((prod) => (
                 <ProductCard
                   key={prod._id}
@@ -424,8 +428,8 @@ export const Home = () => {
       {/* 6. BEST SELLERS & TRENDING SECTION                                        */}
       {/* ========================================================================= */}
       {bestSellers.length > 0 && (
-        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
-          <div className="flex items-center justify-between">
+        <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-[#F7941D]" />
               <h2 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight">
@@ -438,7 +442,7 @@ export const Home = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {bestSellers.map((prod) => (
               <ProductCard
                 key={`bestseller-${prod._id}`}
@@ -455,8 +459,8 @@ export const Home = () => {
       {/* 7. TOP VERIFIED SELLERS (SUPER ADMIN CONTROLLED)                          */}
       {/* ========================================================================= */}
       {showcase?.showTopSellers !== false && showcase?.topVendors?.length > 0 && (
-        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-          <div className="flex items-center justify-between">
+        <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Store className="w-5 h-5 text-[#30358F]" />
               <h2 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight">
@@ -512,10 +516,10 @@ export const Home = () => {
       {/* ========================================================================= */}
       {/* 8. REWARDS & MEMBERSHIP CALLOUT                                           */}
       {/* ========================================================================= */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6">
         <motion.div
           whileHover={{ y: -2 }}
-          className="rounded-3xl bg-gradient-to-r from-red-50 via-orange-50/60 to-amber-50 text-[#222222] p-6 sm:p-10 border border-[#ED1C2E]/20 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6"
+          className="rounded-2xl sm:rounded-3xl bg-gradient-to-r from-red-50 via-orange-50/60 to-amber-50 text-[#222222] p-4 sm:p-6 lg:p-8 border border-[#ED1C2E]/20 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6"
         >
           <div className="space-y-2 max-w-xl text-center md:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white text-[#ED1C2E] text-xs font-bold uppercase tracking-wider border border-red-200 shadow-2xs">
@@ -544,13 +548,13 @@ export const Home = () => {
       {/* ========================================================================= */}
       {/* 9. WHY BAAPOO MART: FOUR TRUST PILLARS                                    */}
       {/* ========================================================================= */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-xl mx-auto mb-8 space-y-1">
+      <section className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6">
+        <div className="text-center max-w-xl mx-auto mb-6 sm:mb-8 space-y-1">
           <h3 className="text-xl sm:text-2xl font-black text-[#222222]">Why India Trusts BAAPOO MART</h3>
           <p className="text-xs text-slate-500">Dedicated to transparent, secure, and community-empowered Indian commerce</p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           <motion.div
             whileHover={{ y: -4 }}
             className="bg-white border border-slate-200/90 p-6 rounded-2xl shadow-xs hover:shadow-md transition-all space-y-2.5"

@@ -638,9 +638,9 @@ export const checkoutCustomerSubscription = async (req, res, next) => {
       planSnapshot: plan.toObject()
     });
 
-    // Auto-generate customer subscription invoice with 18% GST breakdown
-    customerSubscriptionInvoiceService.generateSubscriptionInvoice(subscription._id).catch((err) => {
-      console.warn('[checkoutCustomerSubscription] Background invoice generation warning:', err.message);
+    // Auto-generate customer subscription invoice with 18% GST breakdown and email it from baapoomart.sales@gmail.com
+    customerSubscriptionInvoiceService.generateAndEmailSubscriptionInvoice(subscription._id).catch((err) => {
+      console.warn('[checkoutCustomerSubscription] Background invoice & email warning:', err.message);
     });
 
     // Credit promotional bonus coins if configured

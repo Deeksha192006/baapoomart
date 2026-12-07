@@ -4,6 +4,7 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
 // Check product eligibility for Return, Replacement, Cancellation
 export const checkEligibility = asyncWrapper(async (req, res) => {
@@ -68,9 +69,14 @@ export const getMyRequests = asyncWrapper(async (req, res) => {
 export const getVendorRequests = asyncWrapper(async (req, res) => {
   const { page = 1, limit = 20, status = '', requestType = '', search = '' } = req.query;
 
-  // Resolve vendor record for current user
-  const vendor = await Vendor.findOne({ userId: req.user._id });
+  // Resolve vendor record for current user (supports Admin preview)
+  const vendor = await resolveVendorForRequest(req);
   if (!vendor) {
+    if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+      return res.status(200).json(
+        new ApiResponse(200, { requests: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } }, 'Vendor return requests retrieved')
+      );
+    }
     throw new ApiError(404, 'Vendor profile not found for this account', ERROR_CODES.NOT_FOUND);
   }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import api from '../services/api';
+import { useSelector } from 'react-redux';
+import api, { getAccessToken } from '../services/api';
 import {
   ShoppingBag,
   Coins,
@@ -25,6 +26,7 @@ import ProductCard from '../components/ProductCard';
 export const ProductDetail = () => {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useSelector((state) => state.auth);
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -56,6 +58,7 @@ export const ProductDetail = () => {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewSuccessMsg, setReviewSuccessMsg] = useState('');
   const [reviewErrorMsg, setReviewErrorMsg] = useState('');
+  const [cartError, setCartError] = useState('');
 
   useEffect(() => {
     fetchProduct();
@@ -63,6 +66,10 @@ export const ProductDetail = () => {
   }, [slug]);
 
   const checkWishlist = async () => {
+    if (!isAuthenticated || !getAccessToken()) {
+      setIsWishlisted(false);
+      return;
+    }
     try {
       const res = await api.get('/wishlist');
       if (res.data?.success && res.data.data.wishlist && product?._id) {
@@ -116,13 +123,15 @@ export const ProductDetail = () => {
           .catch(() => {});
       }
 
-      // Check wishlist for this product
-      api.get('/wishlist').then((wRes) => {
-        if (wRes.data?.success && wRes.data.data.wishlist) {
-          const pIds = wRes.data.data.wishlist.products.map((p) => p._id);
-          setIsWishlisted(pIds.includes(prod._id));
-        }
-      }).catch(() => {});
+      // Check wishlist for this product when signed in
+      if (isAuthenticated && getAccessToken()) {
+        api.get('/wishlist').then((wRes) => {
+          if (wRes.data?.success && wRes.data.data.wishlist) {
+            const pIds = wRes.data.data.wishlist.products.map((p) => p._id);
+            setIsWishlisted(pIds.includes(prod._id));
+          }
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -185,6 +194,7 @@ export const ProductDetail = () => {
 
   const handleAddToCart = async () => {
     setAdding(true);
+    setCartError('');
     try {
       await api.post('/cart/add', {
         productId: product._id,
@@ -194,29 +204,41 @@ export const ProductDetail = () => {
       setAdded(true);
       setTimeout(() => setAdded(false), 3000);
     } catch (err) {
-      console.error(err);
       if (err.response?.status === 401) {
         navigate('/login');
+        return;
       }
+      setCartError(err.response?.data?.message || 'Unable to add item to cart.');
     } finally {
       setAdding(false);
     }
   };
 
   const handleBuyNow = async () => {
+    setCartError('');
+    if (!isAuthenticated) {
+      navigate(`/login?redirect=${encodeURIComponent(`/products/${slug}`)}`);
+      return;
+    }
     setBuyingNow(true);
     try {
-      await api.post('/cart/add', {
+      const buyNowItem = {
         productId: product._id,
+        variantSku: selectedVariantSku || '',
         quantity,
-        variantSku: selectedVariantSku || undefined,
-      });
-      navigate('/checkout');
+        price: Number(details.sellingPrice),
+        product: {
+          _id: product._id,
+          name: details.name || product.name,
+          images: details.images?.length ? details.images : product.images,
+          mrp: details.mrp || product.mrp,
+          stock: details.stock,
+        },
+      };
+      sessionStorage.setItem('fk_buy_now_item', JSON.stringify(buyNowItem));
+      navigate('/checkout?buyNow=1', { state: { buyNowItem } });
     } catch (err) {
-      console.error(err);
-      if (err.response?.status === 401) {
-        navigate('/login?redirect=/checkout');
-      }
+      setCartError('Unable to proceed to checkout.');
     } finally {
       setBuyingNow(false);
     }
@@ -267,7 +289,7 @@ export const ProductDetail = () => {
 
   if (!product) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-20 text-center space-y-4">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-16 text-center space-y-4">
         <div className="text-xl font-black text-[#222222]">Product Not Found</div>
         <p className="text-xs text-slate-500">The product you are looking for is unavailable or has been removed.</p>
         <Link
@@ -293,9 +315,9 @@ export const ProductDetail = () => {
     : (product.discountValue || 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10 bg-[#FFFFFF] min-h-screen">
+    <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-7 space-y-6 sm:space-y-8 bg-[#FFFFFF] min-h-screen">
       {/* Breadcrumb / Back button */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           onClick={() => navigate(-1)}
           className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#ED1C2E] font-bold transition-colors"
@@ -311,7 +333,7 @@ export const ProductDetail = () => {
       </div>
 
       {/* Main product card */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 bg-white border border-slate-200/90 p-6 sm:p-10 rounded-3xl shadow-xs">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 bg-white border border-slate-200/90 p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl shadow-xs">
         {/* Left Column: Image Gallery (5 cols) */}
         <div className="lg:col-span-5 space-y-4">
           {/* Main Large Image */}
@@ -381,7 +403,12 @@ export const ProductDetail = () => {
               </span>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-200">
                 <Store className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Seller: {product.vendorId?.storeName || 'Verified Indian Merchant'}</span>
+                <span>
+                  Seller:{' '}
+                  {product.sourceType === 'SUPER_ADMIN' || !product.vendorId
+                    ? 'BAAPOO MART Direct'
+                    : product.vendorId?.storeName || 'Verified Indian Merchant'}
+                </span>
               </div>
             </div>
 
@@ -410,28 +437,43 @@ export const ProductDetail = () => {
             </div>
 
             {/* Price display */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-[#F7F7F9] border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex flex-col">
-                {hasDiscount && (
-                  <span className="text-sm sm:text-base text-slate-400 line-through font-medium leading-none mb-1">
-                    ₹{Number(details.mrp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                )}
-                <span className="text-3xl sm:text-4xl font-black text-[#222222] leading-tight">
-                  ₹{Number(details.sellingPrice).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              {hasDiscount && (
-                <div className="flex items-center gap-2">
-                  <span className="px-3 py-1 rounded-lg bg-[#F7941D] text-white text-xs font-black uppercase tracking-wider shadow-xs">
-                    {discountPct}% OFF
-                  </span>
-                  <span className="text-xs font-bold text-emerald-700">
-                    Save ₹{(details.mrp - details.sellingPrice).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
+            {(() => {
+              const unitSelling = Number(details.sellingPrice) || 0;
+              const unitMrp = Number(details.mrp) || 0;
+              const totalSelling = unitSelling * quantity;
+              const totalMrp = unitMrp * quantity;
+              const totalSavings = (unitMrp - unitSelling) * quantity;
+
+              return (
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#F7F7F9] border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex flex-col">
+                    {hasDiscount && (
+                      <span className="text-sm sm:text-base text-slate-400 line-through font-medium leading-none mb-1">
+                        ₹{totalMrp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    )}
+                    <span className="text-3xl sm:text-4xl font-black text-[#222222] leading-tight">
+                      ₹{totalSelling.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    {quantity > 1 && (
+                      <span className="text-xs font-semibold text-slate-500 mt-1">
+                        ₹{unitSelling.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / unit × {quantity} units
+                      </span>
+                    )}
+                  </div>
+                  {hasDiscount && (
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-1 rounded-lg bg-[#F7941D] text-white text-xs font-black uppercase tracking-wider shadow-xs">
+                        {discountPct}% OFF
+                      </span>
+                      <span className="text-xs font-bold text-emerald-700">
+                        Save ₹{totalSavings.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })()}
 
             {/* Description */}
             <div className="space-y-1">
@@ -505,6 +547,18 @@ export const ProductDetail = () => {
 
           {/* Action Buttons: Add to Cart (Red) & Buy Now (Navy Blue) */}
           <div className="space-y-4 pt-4 border-t border-slate-200/80">
+            {cartError && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center justify-between gap-2">
+                <span>{cartError}</span>
+                <button
+                  type="button"
+                  onClick={() => navigate('/cart')}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 shrink-0"
+                >
+                  View Cart
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {/* Primary Red: Add to Cart */}
               <button

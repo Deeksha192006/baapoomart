@@ -150,7 +150,7 @@ export const PortalSidebar = ({
               <img
                 src="/images/baapoo-mart-logo.png"
                 alt="BAAPOO MART"
-                className="w-9 h-9 object-contain drop-shadow-2xs hover:scale-105 transition-transform"
+                className={`${collapsed ? 'h-11 w-auto' : 'h-16 sm:h-[72px] w-auto'} max-w-full object-contain drop-shadow-2xs hover:scale-105 transition-transform`}
               />
             </Link>
             {!collapsed && (

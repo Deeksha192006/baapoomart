@@ -312,34 +312,6 @@ export const paymentService = {
       order.paymentId = razorpayPaymentId;
       await order.save(sessionOption());
 
-      try {
-        await notificationService.createNotification({
-          userId: payment.userId,
-          title: 'Payment Successful',
-          message: `Your payment of ₹${Number(payment.amount).toFixed(2)} for Order #${order.orderNumber} was processed successfully.`,
-          type: 'PAYMENT_SUCCESS',
-          link: `/account/orders/${order._id}`
-        }, { dedupeKey: `${payment._id}:PAYMENT_SUCCESS` });
-
-        await notificationService.createNotification({
-          userId: order.userId,
-          title: 'Order Confirmed',
-          message: `Your order #${order.orderNumber} has been confirmed and is being processed.`,
-          type: 'ORDER_CONFIRMED',
-          link: `/account/orders/${order._id}`
-        }, { dedupeKey: `${order._id}:ORDER_CONFIRMED` });
-
-        const { emailService } = await import('./emailService.js');
-        await emailService.sendPaymentReceipt(payment, order);
-        await emailService.sendOrderConfirmation(order);
-        // Automatically generate official BAAPOO MART tax invoices
-        import('./invoiceService.js')
-          .then(({ invoiceService }) => invoiceService.generateInvoicesForOrder(order._id))
-          .catch((invErr) => console.error('[InvoiceService] Automatic invoice generation notice:', invErr.message));
-      } catch (err) {
-        console.error('Order payment success notifications/emails failed:', err);
-      }
-
       const { VendorOrder } = await import('../models/VendorOrder.js');
       const { Product } = await import('../models/Product.js');
       const { Vendor } = await import('../models/Vendor.js');
@@ -353,44 +325,91 @@ export const paymentService = {
       }
 
       const orderShippingTotal = Number(order.shippingTotal || order.shippingFee || 0);
-      const nonAdminVendors = Object.keys(itemsByVendor).filter((id) => id !== 'SUPER_ADMIN');
-      const totalVendorCount = nonAdminVendors.length;
+      const totalParcelCount = Object.keys(itemsByVendor).length;
       let allocatedShippingSoFar = 0;
 
       let vendorIndex = 1;
+      let parcelIndex = 1;
+      const vendorOrdersToNotify = [];
       for (const [vendorId, vItems] of Object.entries(itemsByVendor)) {
         const vSubtotal = vItems.reduce((acc, i) => acc + i.price * i.quantity, 0);
+        const suborderShipping = totalParcelCount <= 1
+          ? orderShippingTotal
+          : (parcelIndex === totalParcelCount
+            ? Math.max(0, Math.round((orderShippingTotal - allocatedShippingSoFar) * 100) / 100)
+            : Math.round((orderShippingTotal / totalParcelCount) * 100) / 100);
+        allocatedShippingSoFar = Math.round((allocatedShippingSoFar + suborderShipping) * 100) / 100;
+        parcelIndex++;
 
         if (vendorId === 'SUPER_ADMIN') {
-          for (const item of vItems) {
-            const updatedProduct = await Product.findOneAndUpdate(
-              {
-                _id: item.productId,
-                stock: { $gte: item.quantity },
-                isDeleted: false,
-                status: { $in: ['APPROVED', 'ACTIVE'] },
-              },
-              {
-                $inc: { stock: -item.quantity, soldCount: item.quantity },
-              },
-              sessionOption({ new: true })
-            );
+          const existingSaSuborder = await withSession(
+            VendorOrder.findOne({ parentOrderId: order._id, $or: [{ sourceType: 'SUPER_ADMIN' }, { vendorId: null }] })
+          );
 
-            if (!updatedProduct) {
-              throw new ApiError(
-                400,
-                `Insufficient stock for product "${item.productNameSnapshot || item.name || 'item'}". It is sold out or has fewer than ${item.quantity} available.`,
-                ERROR_CODES.BAD_REQUEST
-              );
-            }
-
-            const { StockTransaction } = await import('../models/StockTransaction.js');
-            await StockTransaction.create([{
-              productId: item.productId,
-              orderId: order._id,
-              quantityChange: -item.quantity,
-              transactionType: 'PURCHASE'
+          let saSuborderId = existingSaSuborder ? existingSaSuborder._id : null;
+          if (!existingSaSuborder) {
+            const saSuborderNum = `${order.publicOrderId || order.orderNumber}-SA01`;
+            const saUnits = vItems.reduce((acc, i) => acc + (Number(i.quantity) || 1), 0);
+            const createdSa = await VendorOrder.create([{
+              publicSuborderId: saSuborderNum,
+              subOrderNumber: saSuborderNum,
+              parentOrderId: order._id,
+              vendorId: null,
+              sourceType: 'SUPER_ADMIN',
+              vendorNameSnapshot: 'BAAPOO MART Direct',
+              businessNameSnapshot: 'BAAPOO MART Official Store',
+              userId: order.userId,
+              items: vItems,
+              subtotal: vSubtotal,
+              itemsSubtotal: vSubtotal,
+              taxTotal: 0,
+              discountTotal: 0,
+              shippingTotal: suborderShipping,
+              grandTotal: vSubtotal,
+              commissionRate: 0,
+              eligibleItemCount: saUnits,
+              platformCommission: 0,
+              referrerVendorId: null,
+              referralCommissionRate: 0,
+              referralCommission: 0,
+              referralSettlementStatus: 'NONE',
+              vendorEarning: vSubtotal,
+              status: 'CONFIRMED',
+              settlementStatus: 'ELIGIBLE',
             }], createOption);
+            saSuborderId = createdSa[0]._id;
+
+            for (const item of vItems) {
+              const updatedProduct = await Product.findOneAndUpdate(
+                {
+                  _id: item.productId,
+                  stock: { $gte: item.quantity },
+                  isDeleted: false,
+                  status: { $in: ['APPROVED', 'ACTIVE'] },
+                },
+                {
+                  $inc: { stock: -item.quantity, soldCount: item.quantity },
+                },
+                sessionOption({ new: true })
+              );
+
+              if (!updatedProduct) {
+                throw new ApiError(
+                  400,
+                  `Insufficient stock for product "${item.productNameSnapshot || item.name || 'item'}". It is sold out or has fewer than ${item.quantity} available.`,
+                  ERROR_CODES.BAD_REQUEST
+                );
+              }
+
+              const { StockTransaction } = await import('../models/StockTransaction.js');
+              await StockTransaction.create([{
+                productId: item.productId,
+                orderId: order._id,
+                suborderId: saSuborderId,
+                quantityChange: -item.quantity,
+                transactionType: 'PURCHASE'
+              }], createOption);
+            }
           }
           continue;
         }
@@ -408,18 +427,39 @@ export const paymentService = {
           const directReferrerVendor = await platformCommissionService.getDirectReferrerVendor(vendorId, inTransaction ? session : null);
           const hasReferrer = Boolean(directReferrerVendor);
 
-          const { commissionRate, platformCommission, referralRate, referralCommission, vendorShare } = platformCommissionService.calculate(
-            vSubtotal,
-            vendorTotalUnits,
-            hasReferrer
-          );
+          // Use verified saved two-stage item breakdown from the order to avoid double calculation
+          const hasSavedBreakdown = Boolean(order.commissionSummary && order.commissionSummary.version === 2);
+          const fallbackCalc = hasSavedBreakdown
+            ? null
+            : platformCommissionService.calculateTwoStage(
+                vSubtotal,
+                order.items.reduce((acc, i) => acc + (Number(i.quantity) || 1), 0),
+                hasReferrer
+              );
 
-          const suborderShipping = totalVendorCount <= 1
-            ? orderShippingTotal
-            : (vendorIndex === totalVendorCount
-              ? Math.max(0, Math.round((orderShippingTotal - allocatedShippingSoFar) * 100) / 100)
-              : Math.round((orderShippingTotal / totalVendorCount) * 100) / 100);
-          allocatedShippingSoFar = Math.round((allocatedShippingSoFar + suborderShipping) * 100) / 100;
+          const platformFeeAmount = hasSavedBreakdown
+            ? Number(vItems.reduce((acc, i) => acc + (Number(i.platformFeeAmount) || 0), 0).toFixed(2))
+            : fallbackCalc.platformFeeAmount;
+          const remainingAfterPlatformFee = hasSavedBreakdown
+            ? Number(vItems.reduce((acc, i) => acc + (Number(i.remainingAfterPlatformFee) || 0), 0).toFixed(2))
+            : fallbackCalc.remainingAfterPlatformFee;
+          const productCommissionRate = hasSavedBreakdown
+            ? (order.commissionSummary.productCommissionRate || 0)
+            : fallbackCalc.productCommissionRate;
+          const productCommissionAmount = hasSavedBreakdown
+            ? Number(vItems.reduce((acc, i) => acc + (Number(i.productCommissionAmount) || 0), 0).toFixed(2))
+            : fallbackCalc.productCommissionAmount;
+          const platformCommission = hasSavedBreakdown
+            ? Number(vItems.reduce((acc, i) => acc + (Number(i.platformCommission) || 0), 0).toFixed(2))
+            : fallbackCalc.totalSuperAdminCommission;
+          const referralRate = hasReferrer ? 3 : 0;
+          const referralCommission = hasSavedBreakdown
+            ? Number(vItems.reduce((acc, i) => acc + (Number(i.referralCommission) || 0), 0).toFixed(2))
+            : fallbackCalc.referralCommission;
+          const vendorShare = hasSavedBreakdown
+            ? Number(vItems.reduce((acc, i) => acc + (Number(i.vendorShare) || 0), 0).toFixed(2))
+            : fallbackCalc.sellerNetEarnings;
+          const commissionRate = 5 + productCommissionRate;
 
           const newSuborders = await VendorOrder.create([{
             publicSuborderId: suborderNum,
@@ -437,6 +477,11 @@ export const paymentService = {
             shippingTotal: suborderShipping,
             grandTotal: vSubtotal,
             commissionRate,
+            platformFeeRate: 5,
+            platformFeeAmount,
+            remainingAfterPlatformFee,
+            productCommissionRate,
+            productCommissionAmount,
             eligibleItemCount: vendorTotalUnits,
             platformCommission,
             referrerVendorId: directReferrerVendor ? directReferrerVendor._id : null,
@@ -449,6 +494,7 @@ export const paymentService = {
           }], createOption);
           const newSuborder = newSuborders[0];
           suborderId = newSuborder._id;
+          vendorOrdersToNotify.push({ vendor, suborder: newSuborder });
           
           for (const item of vItems) {
             const updatedProduct = await Product.findOneAndUpdate(
@@ -456,7 +502,7 @@ export const paymentService = {
                 _id: item.productId,
                 stock: { $gte: item.quantity },
                 isDeleted: false,
-                status: 'APPROVED',
+                status: { $in: ['APPROVED', 'ACTIVE'] },
               },
               {
                 $inc: { stock: -item.quantity },
@@ -501,21 +547,23 @@ export const paymentService = {
         });
       }
 
-      const cart = await withSession(Cart.findOne({ userId: order.userId }));
-      if (cart) {
-        const orderedProductIds = order.items
-          .map((i) => (i.productId?._id ? i.productId._id.toString() : (i.productId ? i.productId.toString() : '')))
-          .filter(Boolean);
+      if (!order.isBuyNow) {
+        const cart = await withSession(Cart.findOne({ userId: order.userId }));
+        if (cart) {
+          const orderedProductIds = order.items
+            .map((i) => (i.productId?._id ? i.productId._id.toString() : (i.productId ? i.productId.toString() : '')))
+            .filter(Boolean);
 
-        cart.items = cart.items.filter((item) => {
-          const pId = item.productId?._id ? item.productId._id.toString() : (item.productId ? item.productId.toString() : '');
-          return !pId || !orderedProductIds.includes(pId);
-        });
-        cart.couponCode = '';
-        cart.discountAmount = 0;
-        cart.fairCoinsUsed = 0;
-        cart.coinDiscountAmount = 0;
-        await cart.save(sessionOption());
+          cart.items = cart.items.filter((item) => {
+            const pId = item.productId?._id ? item.productId._id.toString() : (item.productId ? item.productId.toString() : '');
+            return !pId || !orderedProductIds.includes(pId);
+          });
+          cart.couponCode = '';
+          cart.discountAmount = 0;
+          cart.fairCoinsUsed = 0;
+          cart.coinDiscountAmount = 0;
+          await cart.save(sessionOption());
+        }
       }
 
       await fairCoinService.processPurchaseReward(order.userId, order._id, order.orderNumber, order.items);
@@ -524,6 +572,41 @@ export const paymentService = {
       if (inTransaction && session) {
         await session.commitTransaction();
         session.endSession();
+      }
+
+      try {
+        await notificationService.createNotification({
+          userId: payment.userId,
+          title: 'Payment Successful',
+          message: `Your payment of ₹${Number(payment.amount).toFixed(2)} for Order #${order.orderNumber} was processed successfully.`,
+          type: 'PAYMENT_SUCCESS',
+          link: `/account/orders/${order._id}`
+        }, { dedupeKey: `${payment._id}:PAYMENT_SUCCESS` });
+
+        await notificationService.createNotification({
+          userId: order.userId,
+          title: 'Order Confirmed',
+          message: `Your order #${order.orderNumber} has been confirmed and is being processed.`,
+          type: 'ORDER_CONFIRMED',
+          link: `/account/orders/${order._id}`
+        }, { dedupeKey: `${order._id}:ORDER_CONFIRMED` });
+
+        const { emailService } = await import('./emailService.js');
+        await emailService.sendPaymentReceipt(payment, order);
+        await emailService.sendOrderConfirmation(order);
+        // Automatically generate official BAAPOO MART tax invoices
+        import('./invoiceService.js')
+          .then(({ invoiceService }) => invoiceService.generateInvoicesForOrder(order._id))
+          .catch((invErr) => console.error('[InvoiceService] Automatic invoice generation notice:', invErr.message));
+
+        // Notify each vendor via email that they received a new order
+        for (const { vendor: notifVendor, suborder: notifSuborder } of vendorOrdersToNotify) {
+          emailService.sendVendorNewOrder({ vendor: notifVendor, suborder: notifSuborder, order }).catch((err) => {
+            console.warn('[paymentService] Vendor new order email failed:', err.message);
+          });
+        }
+      } catch (err) {
+        console.error('Order payment success notifications/emails failed:', err);
       }
 
       return payment;

@@ -5,6 +5,7 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
 export const registerVendor = asyncWrapper(async (req, res) => {
   const vendor = await vendorService.registerVendor(req.user._id, req.body);
@@ -18,8 +19,20 @@ export const payVendorActivationFee = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorProfile = asyncWrapper(async (req, res) => {
-  const profile = await vendorService.getVendorProfile(req.user._id);
-  return res.status(200).json(new ApiResponse(200, profile, 'Vendor profile retrieved'));
+  try {
+    const profile = await vendorService.getVendorProfile(req.user._id);
+    return res.status(200).json(new ApiResponse(200, profile, 'Vendor profile retrieved'));
+  } catch (err) {
+    if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+      const previewVendor = await resolveVendorForRequest(req);
+      if (previewVendor) {
+        const profile = await vendorService.getVendorProfile(previewVendor.userId);
+        return res.status(200).json(new ApiResponse(200, profile, 'Vendor profile retrieved'));
+      }
+      return res.status(200).json(new ApiResponse(200, { vendor: null, business: null, location: null, kyc: null, bank: null }, 'Vendor profile retrieved'));
+    }
+    throw err;
+  }
 });
 
 export const updateVendorProfile = asyncWrapper(async (req, res) => {
@@ -39,8 +52,20 @@ export const updateVendorBank = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorStatusHistory = asyncWrapper(async (req, res) => {
-  const history = await vendorService.getVendorStatusHistory(req.user._id);
-  return res.status(200).json(new ApiResponse(200, { history }, 'Vendor status history retrieved'));
+  try {
+    const history = await vendorService.getVendorStatusHistory(req.user._id);
+    return res.status(200).json(new ApiResponse(200, { history }, 'Vendor status history retrieved'));
+  } catch (err) {
+    if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+      const previewVendor = await resolveVendorForRequest(req);
+      if (previewVendor) {
+        const history = await vendorService.getVendorStatusHistory(previewVendor.userId);
+        return res.status(200).json(new ApiResponse(200, { history }, 'Vendor status history retrieved'));
+      }
+      return res.status(200).json(new ApiResponse(200, { history: [] }, 'Vendor status history retrieved'));
+    }
+    throw err;
+  }
 });
 
 export const getVendorDashboard = asyncWrapper(async (req, res) => {
@@ -179,24 +204,35 @@ export const requestWithdrawal = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorOrders = asyncWrapper(async (req, res) => {
-  const vendorProfile = await vendorService.getVendorProfile(req.user._id);
+  let vendor = await Vendor.findOne({ userId: req.user._id });
+  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN')) {
+    vendor = await Vendor.findOne();
+  }
+  if (!vendor) {
+    return res.status(200).json(new ApiResponse(200, { orders: [] }, 'No vendor orders found'));
+  }
   const { VendorOrder } = await import('../models/VendorOrder.js');
-  
-  // Implement basic querying - in a real app this would move to a service method
-  const orders = await VendorOrder.find({ vendorId: vendorProfile.vendor._id })
+
+  const orders = await VendorOrder.find({ vendorId: vendor._id })
     .populate('userId', 'name email phone')
     .sort({ createdAt: -1 });
-    
+
   return res.status(200).json(new ApiResponse(200, { orders }, 'Vendor orders retrieved'));
 });
 
 export const getVendorOrderById = asyncWrapper(async (req, res) => {
-  const vendorProfile = await vendorService.getVendorProfile(req.user._id);
+  let vendor = await Vendor.findOne({ userId: req.user._id });
+  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN')) {
+    vendor = await Vendor.findOne();
+  }
+  if (!vendor) {
+    throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
+  }
   const { VendorOrder } = await import('../models/VendorOrder.js');
-  
-  const order = await VendorOrder.findOne({ 
-    _id: req.params.id, 
-    vendorId: vendorProfile.vendor._id 
+
+  const order = await VendorOrder.findOne({
+    _id: req.params.id,
+    vendorId: vendor._id
   }).populate('userId', 'name email phone');
   
   if (!order) {

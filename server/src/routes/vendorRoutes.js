@@ -65,17 +65,17 @@ router.delete('/products/:id', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), dele
 router.post('/products/:id/status', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), changeVendorProductStatus);
 
 // Vendor Orders Dashboard
-router.get('/orders/stats', authorize('VENDOR'), getVendorDashboardStats);
+router.get('/orders/stats', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), getVendorDashboardStats);
 
 // Vendor Orders
 router.get('/orders', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), getVendorOrders);
 router.get('/orders/:id', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), getVendorOrderById);
 
 // Vendor Order Processing Flow (Module 9)
-router.post('/orders/:id/accept', authorize('VENDOR'), acceptOrder);
-router.post('/orders/:id/process', authorize('VENDOR'), processOrder);
-router.post('/orders/:id/pack', authorize('VENDOR'), packOrder);
-router.post('/orders/:id/ready-to-ship', authorize('VENDOR'), markReadyToShip);
+router.post('/orders/:id/accept', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), acceptOrder);
+router.post('/orders/:id/process', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), processOrder);
+router.post('/orders/:id/pack', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), packOrder);
+router.post('/orders/:id/ready-to-ship', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), markReadyToShip);
 router.post('/orders/:id/ship', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), shipOrder);
 router.post('/orders/:id/deliver', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), deliverOrder);
 

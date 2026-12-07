@@ -20,7 +20,13 @@ const shipmentSchema = new mongoose.Schema(
     vendorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Vendor',
-      required: true,
+      default: null,
+      index: true,
+    },
+    sourceType: {
+      type: String,
+      enum: ['VENDOR', 'SUPER_ADMIN'],
+      default: 'VENDOR',
       index: true,
     },
     parentOrderId: {

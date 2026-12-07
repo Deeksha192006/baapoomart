@@ -12,8 +12,8 @@ const fulfillmentSchema = new mongoose.Schema(
   {
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
     vendorOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'VendorOrder', required: true, index: true, unique: true },
-    sourceType: { type: String, enum: ['VENDOR', 'SHOP', 'WAREHOUSE', 'HUB'], required: true },
-    sourceId: { type: mongoose.Schema.Types.ObjectId, required: true }, // refers to Vendor, Shop, or Hub/Warehouse depending on sourceType
+    sourceType: { type: String, enum: ['VENDOR', 'SHOP', 'WAREHOUSE', 'HUB', 'SUPER_ADMIN'], required: true },
+    sourceId: { type: mongoose.Schema.Types.ObjectId, default: null }, // refers to Vendor, Shop, or Hub/Warehouse depending on sourceType
     hubId: { type: mongoose.Schema.Types.ObjectId, ref: 'FulfillmentHub', index: true },
     status: {
       type: String,

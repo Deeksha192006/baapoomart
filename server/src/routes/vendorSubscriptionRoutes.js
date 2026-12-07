@@ -20,9 +20,9 @@ const router = express.Router();
 // Public: View active vendor subscription plans
 router.get('/plans', getActiveVendorPlans);
 
-// Protected: Vendor only
+// Protected: Vendor & Admin preview
 router.use(authenticate);
-router.use(authorize('VENDOR'));
+router.use(authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'));
 
 // Vendor current subscription
 router.get('/', getCurrentVendorSubscription);

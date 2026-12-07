@@ -58,7 +58,7 @@ export const HeroSection = ({ banners: initialBanners }) => {
   );
 
   return (
-    <section className="relative z-10 w-full overflow-hidden -mt-4 sm:-mt-6">
+    <section className="relative z-10 w-full overflow-hidden">
       <div
         className="relative w-full overflow-hidden bg-slate-900 group"
         onMouseEnter={() => setIsPaused(true)}
@@ -72,7 +72,7 @@ export const HeroSection = ({ banners: initialBanners }) => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.4 }}
-              className="relative w-full h-[52vh] sm:h-[62vh] lg:h-[75vh] min-h-[360px] sm:min-h-[460px] lg:min-h-[580px] flex items-center overflow-hidden"
+              className="relative w-full h-[44vh] sm:h-[58vh] lg:h-[70vh] min-h-[300px] sm:min-h-[420px] lg:min-h-[540px] flex items-center overflow-hidden"
             >
               {/* Full-Screen Promotional Image */}
               {activeBanner.buttonDestinationUrl && !hasOverlayContent ? (
@@ -110,7 +110,7 @@ export const HeroSection = ({ banners: initialBanners }) => {
                   {/* Subtle dark gradient overlay for text readability */}
                   <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-transparent max-w-3xl pointer-events-none z-10" />
 
-                  <div className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 flex items-center">
+                  <div className="relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 flex items-center">
                     <div className="max-w-xl space-y-3 sm:space-y-4 text-white">
                       {/* Badge / Internal Title */}
                       {activeBanner.title && (
@@ -153,12 +153,12 @@ export const HeroSection = ({ banners: initialBanners }) => {
             </motion.div>
           ) : (
             /* Fallback Full-Screen Landscape Banner (when no active banners exist in DB) */
-            <div className="relative w-full h-[52vh] sm:h-[62vh] lg:h-[75vh] min-h-[360px] sm:min-h-[460px] lg:min-h-[580px] flex items-center overflow-hidden bg-gradient-to-r from-[#30358F] via-[#252972] to-[#ED1C2E]">
+            <div className="relative w-full h-[44vh] sm:h-[58vh] lg:h-[70vh] min-h-[300px] sm:min-h-[420px] lg:min-h-[540px] flex items-center overflow-hidden bg-gradient-to-r from-[#30358F] via-[#252972] to-[#ED1C2E]">
               {/* Decorative Brand Ambient Shapes */}
               <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-white/5 rounded-full blur-3xl pointer-events-none" />
               <div className="absolute -bottom-20 -left-20 w-[400px] h-[400px] bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
 
-              <div className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 flex items-center">
+              <div className="relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 flex items-center">
                 <div className="max-w-2xl space-y-4 text-white">
                   <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/20 backdrop-blur-md text-white text-[10px] sm:text-xs font-black uppercase tracking-wider border border-white/20">
                     <span className="w-2 h-2 rounded-full bg-[#ED1C2E] animate-pulse" />

@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { Vendor } from '../models/Vendor.js';
-import { VendorBusiness } from '../models/VendorBusiness.js';
+import { VendorBusiness, VENDOR_SPECIAL_CATEGORIES } from '../models/VendorBusiness.js';
 import { VendorAddress } from '../models/VendorAddress.js';
 import { VendorDocument } from '../models/VendorDocument.js';
 import { VendorBankAccount } from '../models/VendorBankAccount.js';
@@ -17,6 +17,8 @@ import { ERROR_CODES } from '../constants/responseCodes.js';
 import { ROLES, USER_STATUS } from '../constants/roles.js';
 import { legalDocumentService } from './legalDocumentService.js';
 import { LEGAL_DOCUMENT_TYPES } from '../models/LegalDocument.js';
+import { emailService } from './emailService.js';
+import { whatsappService } from './whatsappService.js';
 
 export const franchiseVendorService = {
   /**
@@ -959,6 +961,15 @@ export const franchiseVendorService = {
    * PUBLIC ENDPOINT: Validate Invitation Token without consuming it
    */
   async validateInvitationToken(rawToken) {
+    const cleanSpecialCat = String(specialProductCategory || '').trim();
+    const specialCatLabel = VENDOR_SPECIAL_CATEGORIES[cleanSpecialCat] || '';
+    if (cleanSpecialCat && !specialCatLabel) {
+      throw new ApiError(400, 'Invalid Special Product Category selected.', ERROR_CODES.BAD_REQUEST);
+    }
+    if (cleanSpecialCat && !String(specialCategoryProofUpload || '').trim()) {
+      throw new ApiError(400, `Supporting proof document is required for ${specialCatLabel}.`, ERROR_CODES.BAD_REQUEST);
+    }
+
     if (!rawToken || typeof rawToken !== 'string') {
       throw new ApiError(400, 'Invitation token is missing or malformed.', ERROR_CODES.BAD_REQUEST);
     }
@@ -1150,6 +1161,8 @@ export const franchiseVendorService = {
       whatsappNumber,
       storeName,
       businessType = '',
+      specialProductCategory = '',
+      specialCategoryProofUpload = '',
       gstNumber = '',
       panNumber = '',
       description = '',
@@ -1174,6 +1187,15 @@ export const franchiseVendorService = {
     const resolvedDocNumber = identityDocumentNumber || documentNumber;
     const resolvedIdUpload = identityDocumentUpload || identityDocument;
     const resolvedPanUpload = panDocumentUpload || panDocument;
+
+    const cleanSpecialCat = String(specialProductCategory || '').trim();
+    const specialCatLabel = VENDOR_SPECIAL_CATEGORIES[cleanSpecialCat] || '';
+    if (cleanSpecialCat && !specialCatLabel) {
+      throw new ApiError(400, 'Invalid Special Product Category selected.', ERROR_CODES.BAD_REQUEST);
+    }
+    if (cleanSpecialCat && !String(specialCategoryProofUpload || '').trim()) {
+      throw new ApiError(400, `Supporting proof document is required for ${specialCatLabel}.`, ERROR_CODES.BAD_REQUEST);
+    }
 
     if (!rawToken || typeof rawToken !== 'string') {
       throw new ApiError(400, 'Invitation token is missing or malformed.', ERROR_CODES.BAD_REQUEST);
@@ -1304,6 +1326,8 @@ export const franchiseVendorService = {
       {
         storeName: vendor.storeName,
         businessType: businessType || 'FRANCHISE',
+        specialProductCategory: cleanSpecialCat,
+        specialProductCategoryLabel: specialCatLabel,
         gstNumber: gstNumber || '',
         panNumber: panNumber || '',
         description: description || `Franchise Store: ${vendor.storeName}`,
@@ -1354,6 +1378,13 @@ export const franchiseVendorService = {
         ? String(resolvedPanUpload)
         : '';
 
+    const specialProofString =
+      typeof specialCategoryProofUpload === 'object' && specialCategoryProofUpload !== null
+        ? specialCategoryProofUpload.fileData || specialCategoryProofUpload.url || specialCategoryProofUpload.fileUrl || JSON.stringify(specialCategoryProofUpload)
+        : specialCategoryProofUpload
+        ? String(specialCategoryProofUpload)
+        : '';
+
     await VendorDocument.findOneAndUpdate(
       { vendorId: vendor._id },
       {
@@ -1363,6 +1394,8 @@ export const franchiseVendorService = {
         panDocumentUpload: panDocString,
         identityDocumentStatus: 'PENDING',
         panDocumentStatus: panDocString ? 'PENDING' : 'NOT_SUBMITTED',
+        specialCategoryProofUpload: cleanSpecialCat ? specialProofString : '',
+        specialCategoryProofStatus: cleanSpecialCat ? 'PENDING' : 'NOT_REQUIRED',
       },
       { upsert: true, new: true }
     );
@@ -1379,9 +1412,14 @@ export const franchiseVendorService = {
       ipAddress,
     });
 
+    // Send Welcome Mail Greeting + WhatsApp Greeting to the new vendor
+    await emailService.sendVendorWelcome({ user, vendor });
+    const waResult = await whatsappService.sendVendorWelcomeGreeting({ user, vendor });
+
     return {
       success: true,
       message: 'Application and KYC documents submitted successfully! Your application is under review by the Super Admin.',
+      whatsappGreetingUrl: waResult?.clickToChatUrl || '',
       vendor: {
         id: vendor._id,
         storeName: vendor.storeName,
@@ -1583,6 +1621,17 @@ export const franchiseVendorService = {
                   fileUrl: kyc.panDocumentUpload,
                 }
               : null,
+            kyc.specialCategoryProofUpload
+              ? {
+                  name: business?.specialProductCategoryLabel
+                    ? `${business.specialProductCategoryLabel} Proof`
+                    : 'Special Category Proof',
+                  type: 'Special Category Proof',
+                  docKey: 'specialCategory',
+                  status: kyc.specialCategoryProofStatus || 'PENDING',
+                  fileUrl: kyc.specialCategoryProofUpload,
+                }
+              : null,
           ].filter(Boolean),
         }
       : null;
@@ -1629,6 +1678,27 @@ export const franchiseVendorService = {
     if (reviewNotes) vendor.applicationReviewNotes = reviewNotes.trim();
 
     if (finalDecision === 'APPROVE') {
+      const [businessDoc, kycDoc] = await Promise.all([
+        VendorBusiness.findOne({ vendorId: vendor._id }),
+        VendorDocument.findOne({ vendorId: vendor._id }),
+      ]);
+      if (businessDoc?.specialProductCategory) {
+        if (!kycDoc?.specialCategoryProofUpload) {
+          throw new ApiError(
+            400,
+            'Cannot approve application: Special Product Category proof was not submitted.',
+            ERROR_CODES.BAD_REQUEST
+          );
+        }
+        if (kycDoc.specialCategoryProofStatus !== 'VERIFIED') {
+          throw new ApiError(
+            400,
+            `Cannot approve application: Please verify the "${businessDoc.specialProductCategoryLabel || businessDoc.specialProductCategory}" proof document first.`,
+            ERROR_CODES.BAD_REQUEST
+          );
+        }
+      }
+
       vendor.applicationStatus = 'APPROVED';
       vendor.status = 'APPROVED';
       vendor.activationStatus = 'ACTIVE';

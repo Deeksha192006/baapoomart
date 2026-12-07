@@ -42,80 +42,85 @@ export const VendorFinance = () => {
   }
 
   const settlements = statement?.settlements || [];
+  const summaryData = statement || {};
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-6 max-w-7xl mx-auto"
+      className="space-y-5 sm:space-y-6 w-full"
     >
       <div>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Financial Dashboard</h1>
+        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Vendor Wallet & Financial Dashboard</h1>
         <p className="text-sm text-slate-600 mt-1">
-          Track sales earnings, 5% platform fees, account ledger transactions, and automated payout distributions
+          View how much you have earned in your wallet, 5% platform fees, and automatic 15-day payouts (no Super Admin approval or manual request needed)
         </p>
       </div>
 
       {/* Summary KPI Cards */}
-      {statement && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* 1. Gross Sales */}
-          <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
-                <TrendingUp className="w-5 h-5" />
-              </div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Gross Sales</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 1. Gross Sales */}
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
+              <TrendingUp className="w-5 h-5" />
             </div>
-            <h3 className="text-2xl font-black text-slate-900">
-              ₹{(statement.sales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </h3>
-            <span className="text-[11px] text-slate-400 mt-1 block">Total customer order value</span>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Gross Sales</p>
           </div>
-
-          {/* 2. Platform Fee (5%) */}
-          <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
-                <Percent className="w-5 h-5" />
-              </div>
-              <p className="text-xs font-bold text-rose-700 uppercase tracking-wider">Platform Fee (5%)</p>
-            </div>
-            <h3 className="text-2xl font-black text-rose-600">
-              ₹{(statement.commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </h3>
-            <span className="text-[11px] text-slate-400 mt-1 block">5% platform fee collected</span>
-          </div>
-
-          {/* 3. Distributed Earnings (95%) */}
-          <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Distributed (95%)</p>
-            </div>
-            <h3 className="text-2xl font-black text-emerald-600">
-              ₹{(statement.payouts || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </h3>
-            <span className="text-[11px] text-slate-400 mt-1 block">Net order earnings credited</span>
-          </div>
-
-          {/* 4. Available Balance */}
-          <div className="bg-white border-2 border-blue-600/30 p-5 rounded-2xl shadow-xs relative overflow-hidden bg-gradient-to-br from-blue-50/50 to-white">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs">
-                <IndianRupee className="w-5 h-5" />
-              </div>
-              <p className="text-xs font-bold text-blue-700 uppercase tracking-wider">Available Balance</p>
-            </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-blue-600">
-              ₹{(statement.closingBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </h3>
-            <span className="text-[11px] text-blue-600/80 mt-1 block font-medium">Ready for withdrawal</span>
-          </div>
+          <h3 className="text-2xl font-black text-slate-900">
+            ₹{(summaryData.sales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </h3>
+          <span className="text-[11px] text-slate-400 mt-1 block">Total customer order value</span>
         </div>
-      )}
+
+        {/* 2. Platform Fee (5%) */}
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
+              <Percent className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-bold text-rose-700 uppercase tracking-wider">Platform Fee (5%)</p>
+          </div>
+          <h3 className="text-2xl font-black text-rose-600">
+            ₹{(summaryData.commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </h3>
+          <span className="text-[11px] text-slate-400 mt-1 block">5% platform fee deducted</span>
+        </div>
+
+        {/* 3. Total Earned in Wallet (95%) */}
+        <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Total Earned (95%)</p>
+          </div>
+          <h3 className="text-2xl font-black text-emerald-600">
+            ₹{(summaryData.totalEarned ?? summaryData.payouts ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </h3>
+          <span className="text-[11px] text-slate-500 mt-1 block">
+            Auto-transferred: ₹{(summaryData.payouts || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </span>
+        </div>
+
+        {/* 4. Current Wallet Balance */}
+        <div className="bg-white border-2 border-blue-600/30 p-5 rounded-2xl shadow-xs relative overflow-hidden bg-gradient-to-br from-blue-50/50 to-white">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs">
+              <IndianRupee className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-bold text-blue-700 uppercase tracking-wider">In Wallet Now</p>
+          </div>
+          <h3 className="text-2xl sm:text-3xl font-black text-blue-600">
+            ₹{(summaryData.walletBalance ?? summaryData.closingBalance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </h3>
+          <span className="text-[11px] text-blue-700/90 mt-1 block font-semibold">
+            {summaryData.nextAutoPayoutDate
+              ? `Auto-payout scheduled: ${new Date(summaryData.nextAutoPayoutDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+              : 'Auto-transfers every 15 days • No request needed'}
+          </span>
+        </div>
+      </div>
 
       {/* Payout Distributions & Settlements Table */}
       <div className="bg-white border border-slate-200/80 rounded-3xl overflow-hidden shadow-xs">
@@ -124,14 +129,14 @@ export const VendorFinance = () => {
             <div>
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Building className="w-4 h-4 text-blue-600" />
-                <span>Vendor Payout Distributions & Settlements</span>
+                <span>Automated 15-Day Wallet Payouts & Settlements</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Breakdown of 95% net payouts credited directly to your store balance after 5% platform fee deduction
+                Your 95% net earnings stay visible in your wallet and automatically transfer every 15 days after delivery — no manual request or Super Admin approval needed
               </p>
             </div>
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto">
-              Automated Immediate Distribution Active
+              15-Day Automated Payout Active
             </span>
           </div>
 

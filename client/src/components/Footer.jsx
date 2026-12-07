@@ -18,8 +18,8 @@ export const Footer = () => {
   return (
     <footer className="bg-white border-t border-slate-200 text-slate-600 text-xs mt-auto">
       {/* 1. Value Badges Bar */}
-      <div className="bg-[#F7F7F9] border-b border-slate-200/80 py-6 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 text-center md:text-left">
+      <div className="bg-[#F7F7F9] border-b border-slate-200/80 py-5 px-3 sm:px-5 lg:px-6">
+        <div className="max-w-[1600px] mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 text-left">
           <div className="flex items-center gap-3 p-3 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
             <div className="w-10 h-10 rounded-xl bg-red-50 text-[#ED1C2E] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
@@ -63,8 +63,8 @@ export const Footer = () => {
       </div>
 
       {/* 2. Main Footer Links Directory */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-8 lg:gap-12">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-8 sm:py-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-6 lg:gap-10">
           {/* Brand Info */}
           <div className="md:col-span-2 space-y-4">
             <BrandLogo size="lg" showTagline={false} />

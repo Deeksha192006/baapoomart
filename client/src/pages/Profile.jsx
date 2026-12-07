@@ -29,9 +29,9 @@ export const Profile = () => {
         setError(null);
         await dispatch(fetchCurrentUser()).unwrap();
         
-        const kycRes = await api.get('/shopkeeper/kyc').catch(() => ({ data: { data: null } }));
+        const kycRes = await api.get('/kyc/my').catch(() => ({ data: { data: null } }));
         if (kycRes.data?.data) {
-          setKycStatus(kycRes.data.data.status);
+          setKycStatus(kycRes.data.data.kyc?.status || kycRes.data.data.status);
         }
       } catch (err) {
         console.error('Failed to load profile details:', err);

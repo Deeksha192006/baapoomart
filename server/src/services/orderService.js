@@ -22,7 +22,7 @@ import { ERROR_CODES } from '../constants/responseCodes.js';
 import { platformCommissionService } from './platformCommissionService.js';
 
 export const orderService = {
-  async createOrder(userId, { shippingAddressId, shippingAddress, paymentMethod = 'RAZORPAY', fairCoinsToRedeem = 0, selectedItemKeys = [] }) {
+  async createOrder(userId, { shippingAddressId, shippingAddress, paymentMethod = 'RAZORPAY', fairCoinsToRedeem = 0, selectedItemKeys = [], buyNowItem = null }) {
     // Reject Cash on Delivery — only online payments (UPI / NetBanking / Cards via Razorpay) are permitted
     if (String(paymentMethod || 'RAZORPAY').toUpperCase() === 'COD') {
       throw new ApiError(
@@ -58,30 +58,57 @@ export const orderService = {
       }
     }
 
-    // 1. Get raw cart
-    const cart = await Cart.findOne({ userId }).populate('items.productId');
-    if (!cart || cart.items.length === 0) {
-      throw new ApiError(400, 'Your cart is empty', ERROR_CODES.BAD_REQUEST);
-    }
+    const isBuyNow = Boolean(buyNowItem?.productId);
+    let cart = null;
+    let itemsToProcess = [];
 
-    const getProductIdStr = (item) => {
-      if (!item || !item.productId) return '';
-      if (typeof item.productId === 'object') {
-        return item.productId._id ? item.productId._id.toString() : (item.productId.id ? item.productId.id.toString() : '');
+    if (isBuyNow) {
+      const directQty = Number(buyNowItem.quantity || 1);
+      if (!Number.isInteger(directQty) || directQty < 1) {
+        throw new ApiError(400, 'Invalid quantity for Buy Now order.', ERROR_CODES.BAD_REQUEST);
       }
-      return String(item.productId);
-    };
+      const directProd = await Product.findById(buyNowItem.productId).populate('vendorId');
+      if (!directProd || !['APPROVED', 'ACTIVE'].includes(directProd.status)) {
+        throw new ApiError(400, 'Product is no longer available', ERROR_CODES.BAD_REQUEST);
+      }
+      const directPricing = priceService.getEffectiveProductPrice(directProd, buyNowItem.variantSku || '');
+      if (directPricing.stock < directQty) {
+        throw new ApiError(400, `Insufficient stock. Only ${directPricing.stock} available.`, ERROR_CODES.BAD_REQUEST);
+      }
+      itemsToProcess = [
+        {
+          productId: directProd,
+          variantSku: buyNowItem.variantSku || '',
+          quantity: directQty,
+          price: directPricing.sellingPrice,
+        },
+      ];
+    } else {
+      // 1. Get raw cart
+      cart = await Cart.findOne({ userId }).populate('items.productId');
+      if (!cart || cart.items.length === 0) {
+        throw new ApiError(400, 'Your cart is empty', ERROR_CODES.BAD_REQUEST);
+      }
 
-    // Filter items based on selectedItemKeys if provided
-    let itemsToProcess = cart.items;
-    if (Array.isArray(selectedItemKeys) && selectedItemKeys.length > 0) {
-      itemsToProcess = cart.items.filter((item) => {
-        const pId = getProductIdStr(item);
-        const key = `${pId}-${item.variantSku || ''}`;
-        return selectedItemKeys.includes(key) || (pId && selectedItemKeys.includes(pId));
-      });
-      if (itemsToProcess.length === 0) {
-        throw new ApiError(400, 'No selected items found in your cart to checkout', ERROR_CODES.BAD_REQUEST);
+      const getProductIdStr = (item) => {
+        if (!item || !item.productId) return '';
+        if (typeof item.productId === 'object') {
+          return item.productId._id ? item.productId._id.toString() : (item.productId.id ? item.productId.id.toString() : '');
+        }
+        return String(item.productId);
+      };
+
+      // Filter items based on selectedItemKeys if provided
+      itemsToProcess = cart.items;
+      if (Array.isArray(selectedItemKeys) && selectedItemKeys.length > 0) {
+        itemsToProcess = cart.items.filter((item) => {
+          const pId = getProductIdStr(item);
+          const key = `${pId}-${item.variantSku || ''}`;
+          return selectedItemKeys.includes(key) || (pId && selectedItemKeys.includes(pId));
+        });
+        if (itemsToProcess.length === 0) {
+          throw new ApiError(400, 'No selected items found in your cart to checkout', ERROR_CODES.BAD_REQUEST);
+        }
       }
     }
 
@@ -166,11 +193,6 @@ export const orderService = {
         const vendorIdStr = isSuperAdminProduct ? 'SUPER_ADMIN' : (prod.vendorId?._id?.toString() || prod.vendorId?.toString() || 'SUPER_ADMIN');
         const vendorData = prod.vendorId;
 
-        const isVendorProduct = !isSuperAdminProduct && Boolean(prod.vendorId);
-        const commissionRate = isVendorProduct ? 5 : 0;
-        const platformCommission = isVendorProduct ? Number((lineTotal * 0.05).toFixed(2)) : 0;
-        const vendorShare = isVendorProduct ? Number((lineTotal - platformCommission).toFixed(2)) : lineTotal;
-
         const orderItem = {
           productId: prod._id,
           vendorId: isSuperAdminProduct ? null : (prod.vendorId?._id || prod.vendorId),
@@ -183,9 +205,14 @@ export const orderService = {
           taxSnapshot: prod.taxRate || 0,
           discountSnapshot: pricing.discountAmount || 0,
           lineTotal,
-          commissionRate,
-          platformCommission,
-          vendorShare,
+          commissionRate: 5,
+          platformFeeRate: 5,
+          platformFeeAmount: 0,
+          remainingAfterPlatformFee: lineTotal,
+          productCommissionRate: 5,
+          productCommissionAmount: 0,
+          platformCommission: 0,
+          vendorShare: lineTotal,
           settlementStatus: 'PENDING_DELIVERY',
           variantSku: item.variantSku,
           image: prod.images?.[0] || '',
@@ -207,29 +234,48 @@ export const orderService = {
         itemsByVendor[vendorIdStr].vendorSubtotal += lineTotal;
       }
 
-      // Calculate fixed 5% platform commission per eligible product line (+ 3% direct vendor referral if applicable)
-      for (const [vId, vGroup] of Object.entries(itemsByVendor)) {
+      // Two-stage order commission calculation:
+      // Stage 1: Fixed 5% Platform Fee on total order sales
+      // Stage 2: (Total Number of Products * 5%) on remaining amount after platform fee
+      const hasReferrerByVendor = {};
+      for (const vId of Object.keys(itemsByVendor)) {
         if (vId === 'SUPER_ADMIN') continue;
         const directReferrerVendor = await platformCommissionService.getDirectReferrerVendor(vId, session);
-        const hasReferrer = Boolean(directReferrerVendor);
-        vGroup.items.forEach((item) => {
-          const lineCalc = platformCommissionService.calculateLine(item.unitPrice || item.price, item.quantity || 1, hasReferrer);
-          item.commissionRate = 5;
-          item.platformCommission = lineCalc.platformCommission;
-          item.referrerVendorId = directReferrerVendor ? directReferrerVendor._id : null;
-          item.referralCommissionRate = lineCalc.referralRate;
-          item.referralCommission = lineCalc.referralCommission;
-          item.vendorShare = lineCalc.vendorProceeds;
-          if (hasReferrer) {
-            item.referralSettlementStatus = 'PENDING_DELIVERY';
-          }
-        });
+        if (directReferrerVendor) {
+          hasReferrerByVendor[vId] = directReferrerVendor;
+        }
       }
+
+      const { summary: orderCommissionSummary, itemBreakdowns } = platformCommissionService.calculateOrderCommission(
+        items,
+        hasReferrerByVendor
+      );
+
+      items.forEach((item, idx) => {
+        const b = itemBreakdowns[idx];
+        if (!b) return;
+        const vId = item.vendorId ? item.vendorId.toString() : null;
+        const refV = vId ? hasReferrerByVendor[vId] : null;
+        item.platformFeeRate = b.platformFeeRate;
+        item.platformFeeAmount = b.platformFeeAmount;
+        item.remainingAfterPlatformFee = b.remainingAfterPlatformFee;
+        item.productCommissionRate = b.productCommissionRate;
+        item.productCommissionAmount = b.productCommissionAmount;
+        item.commissionRate = b.commissionRate;
+        item.platformCommission = b.platformCommission;
+        item.vendorShare = b.vendorShare;
+        item.referrerVendorId = refV ? refV._id : null;
+        item.referralCommissionRate = b.referralRate;
+        item.referralCommission = b.referralCommission;
+        if (refV) {
+          item.referralSettlementStatus = 'PENDING_DELIVERY';
+        }
+      });
 
       // 4. Handle Coupon discount verification
       let discountTotal = 0;
       let targetCouponId = null;
-      if (cart.couponCode) {
+      if (!isBuyNow && cart?.couponCode) {
         const validation = await couponService.validateCoupon({
           code: cart.couponCode,
           userId,
@@ -283,6 +329,9 @@ export const orderService = {
             if (vId && vId !== 'SUPER_ADMIN') {
               const vAddr = await VendorShippingAddress.findOne({ vendorId: vId, isDefault: true, status: 'ACTIVE' });
               if (vAddr?.pincode) originPin = vAddr.pincode;
+            } else if (vId === 'SUPER_ADMIN') {
+              const saAddr = await VendorShippingAddress.findOne({ sourceType: 'SUPER_ADMIN', status: 'ACTIVE' }).sort({ isDefault: -1, createdAt: -1 });
+              if (saAddr?.pincode) originPin = saAddr.pincode;
             }
 
             let vendorWeightKg = 0;
@@ -354,9 +403,11 @@ export const orderService = {
         paymentMethod,
         paymentStatus: 'PENDING',
         orderStatus: paymentMethod === 'COD' ? 'CONFIRMED' : 'PENDING',
-        couponCode: cart.couponCode || '',
+        couponCode: !isBuyNow && cart?.couponCode ? cart.couponCode : '',
+        isBuyNow,
         customerAttributionId,
         attributedShopId, // backward compat
+        commissionSummary: orderCommissionSummary,
       }], createOption);
 
       const masterOrder = parentOrder[0];
@@ -378,13 +429,49 @@ export const orderService = {
         }
 
         let vendorIndex = 1;
-        const nonAdminVendorIds = Object.keys(itemsByVendor).filter((id) => id !== 'SUPER_ADMIN');
-        const totalVendorCount = nonAdminVendorIds.length;
+        const parcelKeys = Object.keys(itemsByVendor);
+        const totalParcelCount = parcelKeys.length;
         let allocatedShippingSoFar = 0;
 
-        // Split Multi-Vendor Sub-Orders
+        // Split Multi-Vendor (and Super Admin Direct) Sub-Orders
         for (const [vId, vData] of Object.entries(itemsByVendor)) {
           if (vId === 'SUPER_ADMIN') {
+            const saSuborderNum = `${publicOrderId}-SA01`;
+            const saShipping = shippingByVendor[vId] !== undefined
+              ? shippingByVendor[vId]
+              : (totalParcelCount <= 1
+                ? shippingTotal
+                : Math.max(0, Math.round((shippingTotal / totalParcelCount) * 100) / 100));
+            allocatedShippingSoFar = Math.round((allocatedShippingSoFar + saShipping) * 100) / 100;
+
+            const saSubOrder = await VendorOrder.create([{
+              publicSuborderId: saSuborderNum,
+              subOrderNumber: saSuborderNum,
+              parentOrderId: masterOrder._id,
+              vendorId: null,
+              sourceType: 'SUPER_ADMIN',
+              vendorNameSnapshot: 'BAAPOO MART Direct',
+              businessNameSnapshot: 'BAAPOO MART Official Store',
+              userId,
+              items: vData.items,
+              subtotal: vData.vendorSubtotal,
+              itemsSubtotal: vData.vendorSubtotal,
+              taxTotal: 0,
+              discountTotal: 0,
+              shippingTotal: saShipping,
+              grandTotal: vData.vendorSubtotal,
+              commissionRate: 0,
+              eligibleItemCount: vData.items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0),
+              platformCommission: 0,
+              referrerVendorId: null,
+              referralCommissionRate: 0,
+              referralCommission: 0,
+              referralSettlementStatus: 'NONE',
+              vendorEarning: vData.vendorSubtotal,
+              status: 'CONFIRMED',
+              settlementStatus: 'ELIGIBLE',
+            }], createOption);
+
             for (const item of vData.items) {
               const updatedProduct = await Product.findOneAndUpdate(
                 {
@@ -410,6 +497,7 @@ export const orderService = {
               await StockTransaction.create([{
                 productId: item.productId,
                 orderId: masterOrder._id,
+                suborderId: saSubOrder[0]._id,
                 quantityChange: -item.quantity,
                 transactionType: 'PURCHASE'
               }], createOption);
@@ -417,25 +505,28 @@ export const orderService = {
             continue;
           }
           
-          const directReferrerVendor = await platformCommissionService.getDirectReferrerVendor(vId, session);
+          const directReferrerVendor = hasReferrerByVendor[vId] || null;
           const hasReferrer = Boolean(directReferrerVendor);
           const vendorTotalUnits = vData.items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
-          const { platformCommission, referralRate, referralCommission, vendorShare } = platformCommissionService.calculate(
-            vData.vendorSubtotal,
-            vendorTotalUnits,
-            hasReferrer
-          );
-          const commissionRate = 5;
-          const vendorEarning = vendorShare;
-          
+          const platformFeeAmount = Number(vData.items.reduce((sum, item) => sum + (Number(item.platformFeeAmount) || 0), 0).toFixed(2));
+          const remainingAfterPlatformFee = Number(vData.items.reduce((sum, item) => sum + (Number(item.remainingAfterPlatformFee) || 0), 0).toFixed(2));
+          const productCommissionRate = orderCommissionSummary.productCommissionRate;
+          const productCommissionAmount = Number(vData.items.reduce((sum, item) => sum + (Number(item.productCommissionAmount) || 0), 0).toFixed(2));
+          const platformCommission = Number(vData.items.reduce((sum, item) => sum + (Number(item.platformCommission) || 0), 0).toFixed(2));
+          const referralRate = hasReferrer ? 3 : 0;
+          const referralCommission = Number(vData.items.reduce((sum, item) => sum + (Number(item.referralCommission) || 0), 0).toFixed(2));
+          const vendorEarning = Number(vData.items.reduce((sum, item) => sum + (Number(item.vendorShare) || 0), 0).toFixed(2));
+          const commissionRate = 5 + productCommissionRate;
+
           const suborderNum = `${publicOrderId}-V${String(vendorIndex).padStart(2, '0')}`;
+          const nonAdminTotalCount = parcelKeys.filter((id) => id !== 'SUPER_ADMIN').length;
           const suborderShipping = shippingByVendor[vId] !== undefined
             ? shippingByVendor[vId]
-            : (totalVendorCount <= 1
+            : (nonAdminTotalCount <= 1 && totalParcelCount <= 1
               ? shippingTotal
-              : (vendorIndex === totalVendorCount
+              : (vendorIndex === nonAdminTotalCount
                 ? Math.max(0, Math.round((shippingTotal - allocatedShippingSoFar) * 100) / 100)
-                : Math.round((shippingTotal / totalVendorCount) * 100) / 100));
+                : Math.round((shippingTotal / Math.max(1, totalParcelCount)) * 100) / 100));
           allocatedShippingSoFar = Math.round((allocatedShippingSoFar + suborderShipping) * 100) / 100;
 
           const subOrder = await VendorOrder.create([{
@@ -454,6 +545,11 @@ export const orderService = {
             shippingTotal: suborderShipping,
             grandTotal: vData.vendorSubtotal,
             commissionRate,
+            platformFeeRate: 5,
+            platformFeeAmount,
+            remainingAfterPlatformFee,
+            productCommissionRate,
+            productCommissionAmount,
             eligibleItemCount: vendorTotalUnits,
             platformCommission,
             referrerVendorId: directReferrerVendor ? directReferrerVendor._id : null,
@@ -474,7 +570,7 @@ export const orderService = {
                 _id: item.productId,
                 stock: { $gte: item.quantity },
                 isDeleted: false,
-                status: 'APPROVED',
+                status: { $in: ['APPROVED', 'ACTIVE'] },
               },
               {
                 $inc: { stock: -item.quantity },
@@ -538,7 +634,12 @@ export const orderService = {
         setTimeout(async () => {
           try {
             const { fulfillmentService } = await import('./fulfillmentService.js');
+            const { emailService } = await import('./emailService.js');
             await fulfillmentService.createFulfillmentForOrder(masterOrder._id);
+            const createdSuborders = await VendorOrder.find({ parentOrderId: masterOrder._id, vendorId: { $ne: null } }).lean();
+            for (const so of createdSuborders) {
+              await emailService.sendVendorNewOrder({ suborder: so, order: masterOrder });
+            }
             await fairCoinService.processPurchaseReward(userId, masterOrder._id, masterOrder.orderNumber, masterOrder.items || items);
             await mlmRewardService.processPurchaseCommission(userId, masterOrder._id, grandTotal);
           } catch (e) {

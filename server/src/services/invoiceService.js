@@ -70,12 +70,17 @@ export const invoiceService = {
       for (let i = 0; i < suborders.length; i++) {
         const suborder = suborders[i];
 
-        // Fetch vendor & GST registration details
-        const vendor = await Vendor.findById(suborder.vendorId);
-        const vendorBusiness = await VendorBusiness.findOne({ vendorId: suborder.vendorId });
+        const isSuperAdminSuborder = !suborder.vendorId || suborder.sourceType === 'SUPER_ADMIN';
+        // Fetch vendor & GST registration details (or platform branding for Super Admin direct)
+        const vendor = isSuperAdminSuborder ? null : await Vendor.findById(suborder.vendorId);
+        const vendorBusiness = isSuperAdminSuborder ? null : await VendorBusiness.findOne({ vendorId: suborder.vendorId });
 
-        const isGstRegistered = vendorBusiness?.gstStatus === 'VERIFIED' && !!vendorBusiness.gstNumber;
-        const sellerState = vendor?.address?.state || brandingSnapshot.registeredAddress || '';
+        const isGstRegistered = isSuperAdminSuborder
+          ? !!brandingSnapshot.gstin
+          : (vendorBusiness?.gstStatus === 'VERIFIED' && !!vendorBusiness.gstNumber);
+        const sellerState = isSuperAdminSuborder
+          ? (brandingSnapshot.registeredAddress || '')
+          : (vendor?.address?.state || brandingSnapshot.registeredAddress || '');
         const buyerState = buyerAddress.state || '';
         const isInterState = taxCalculatorService.isInterState(sellerState, buyerState);
 
@@ -130,19 +135,19 @@ export const invoiceService = {
           orderNumber: order.orderNumber,
           suborderId: suborder._id,
           subOrderNumber: suborder.subOrderNumber || suborder.publicSuborderId,
-          vendorId: vendor?._id || suborder.vendorId,
+          vendorId: vendor?._id || suborder.vendorId || null,
           customerId: order.userId?._id || order.userId,
           brandingSnapshot,
           sellerSnapshot: {
-            vendorId: vendor?._id || suborder.vendorId,
-            storeName: vendor?.storeName || suborder.vendorNameSnapshot || 'Marketplace Seller',
-            legalBusinessName: vendorBusiness?.businessType || vendor?.storeName || '',
-            businessType: vendorBusiness?.businessType || '',
-            gstin: isGstRegistered ? vendorBusiness.gstNumber : '',
-            pan: vendorBusiness?.panNumber || '',
-            email: vendor?.email || '',
-            phone: vendor?.phone || '',
-            address: vendor?.address || {},
+            vendorId: vendor?._id || suborder.vendorId || null,
+            storeName: isSuperAdminSuborder ? 'BAAPOO MART Direct' : (vendor?.storeName || suborder.vendorNameSnapshot || 'Marketplace Seller'),
+            legalBusinessName: isSuperAdminSuborder ? (brandingSnapshot.legalName || 'BAAPOO MART Digital Commerce Pvt. Ltd.') : (vendorBusiness?.businessType || vendor?.storeName || ''),
+            businessType: isSuperAdminSuborder ? 'Platform Direct Store' : (vendorBusiness?.businessType || ''),
+            gstin: isGstRegistered ? (isSuperAdminSuborder ? brandingSnapshot.gstin : vendorBusiness.gstNumber) : '',
+            pan: isSuperAdminSuborder ? (brandingSnapshot.pan || '') : (vendorBusiness?.panNumber || ''),
+            email: isSuperAdminSuborder ? (brandingSnapshot.supportEmail || '') : (vendor?.email || ''),
+            phone: isSuperAdminSuborder ? (brandingSnapshot.supportPhone || '') : (vendor?.phone || ''),
+            address: isSuperAdminSuborder ? { street: brandingSnapshot.registeredAddress || '' } : (vendor?.address || {}),
           },
           buyerSnapshot,
           items: calculatedItems,

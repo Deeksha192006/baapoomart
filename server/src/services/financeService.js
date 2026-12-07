@@ -4,7 +4,7 @@ import { platformCommissionService } from './platformCommissionService.js';
 export const financeService = {
   /**
    * Processes the financial allocation for a master order using the fixed 5% platform commission system
-   * and enforces a 7-day holding period starting from verified delivery before settlement payout.
+   * and enforces a 15-day holding period starting from verified delivery before automatic direct payout.
    */
   async allocateOrderFinances(orderId, sessionArg = null) {
     await platformCommissionService.recordOrderCommission(orderId, sessionArg);

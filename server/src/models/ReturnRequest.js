@@ -61,7 +61,7 @@ const returnRequestSchema = new mongoose.Schema(
     vendorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Vendor',
-      required: true,
+      default: null,
       index: true,
     },
     customerId: {

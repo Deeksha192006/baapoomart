@@ -32,8 +32,8 @@ export const AuthLayoutWrapper = () => {
       />
 
       {/* 1. Header with Official Logo */}
-      <header className="relative z-10 w-full border-b border-slate-200/90 bg-white/95 backdrop-blur-md py-3.5 px-4 sm:px-8">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
+      <header className="relative z-10 w-full border-b border-slate-200/90 bg-white/95 backdrop-blur-md py-2.5 px-3 sm:px-6 lg:px-8">
+        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BrandLogo size="md" />
             <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-[#30358F]/10 text-[#30358F] text-[10px] font-black uppercase tracking-wider">
@@ -60,8 +60,8 @@ export const AuthLayoutWrapper = () => {
       </main>
 
       {/* 3. Minimal Footer */}
-      <footer className="relative z-10 w-full border-t border-slate-200/80 bg-white/90 py-4 px-4 sm:px-8 text-center text-xs text-slate-500">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <footer className="relative z-10 w-full border-t border-slate-200/80 bg-white/90 py-4 px-3 sm:px-6 lg:px-8 text-center text-xs text-slate-500">
+        <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="font-semibold">© {new Date().getFullYear()} BAAPOO MART • BUY INDIAN • BUILD INDIA. All Rights Reserved.</p>
           <div className="flex items-center gap-4 text-[11px] font-bold text-slate-400">
             <Link to="/" className="hover:text-[#ED1C2E] transition">Terms of Service</Link>

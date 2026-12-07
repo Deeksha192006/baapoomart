@@ -25,8 +25,10 @@ import {
   Package,
   Users,
   Lock,
+  Loader2,
 } from 'lucide-react';
 import api from '../../services/api';
+import { CommissionExcelViewerModal } from '../../components/admin/CommissionExcelViewerModal';
 
 const DATE_RANGES = [
   { label: 'Today', value: 'TODAY' },
@@ -111,6 +113,13 @@ export const SuperAdminCommissions = () => {
   const [loading, setLoading] = useState(true);
   const [actionSuccess, setActionSuccess] = useState('');
   const [actionError, setActionError] = useState('');
+
+  // Excel Viewer & Authenticated Export state
+  const [excelViewerOpen, setExcelViewerOpen] = useState(false);
+  const [excelWorkbookData, setExcelWorkbookData] = useState(null);
+  const [excelViewerLoading, setExcelViewerLoading] = useState(false);
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
 
   // Fetch overview KPI cards
   const fetchOverview = async () => {
@@ -334,13 +343,123 @@ export const SuperAdminCommissions = () => {
     }
   };
 
-  const handleExportReferralsCsv = () => {
-    const params = new URLSearchParams({ range: dateRange });
+  const buildCommissionExportParams = () => {
+    const params = {
+      range: dateRange,
+      search,
+      vendorId: vendorFilter,
+      productName: productFilter,
+      orderId: orderIdFilter,
+      paymentStatus: paymentStatusFilter,
+      deliveryStatus: deliveryStatusFilter,
+      settlementStatus: settlementStatusFilter,
+    };
     if (dateRange === 'CUSTOM') {
-      if (startDate) params.append('startDate', startDate);
-      if (endDate) params.append('endDate', endDate);
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
     }
-    window.open(`/api/super-admin/referral-commissions/export?${params.toString()}`, '_blank');
+    return params;
+  };
+
+  const triggerBlobDownload = (blobData, filename, mimeType) => {
+    const blob = new Blob([blobData], { type: mimeType });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleExportReferralsCsv = async () => {
+    try {
+      setActionError('');
+      setDownloadingCsv(true);
+      const params = { range: dateRange };
+      if (dateRange === 'CUSTOM') {
+        if (startDate) params.startDate = startDate;
+        if (endDate) params.endDate = endDate;
+      }
+      const res = await api.get('/super-admin/referral-commissions/export', {
+        params,
+        responseType: 'blob',
+      });
+      triggerBlobDownload(
+        res.data,
+        `baapoo_vendor_referral_commissions_${dateRange.toLowerCase()}.csv`,
+        'text/csv;charset=utf-8;'
+      );
+      setActionSuccess('Referral commissions CSV downloaded successfully.');
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Failed to export referral commissions CSV.');
+    } finally {
+      setDownloadingCsv(false);
+    }
+  };
+
+  // CSV Export (Authenticated Blob Download)
+  const handleExportCsv = async () => {
+    try {
+      setActionError('');
+      setDownloadingCsv(true);
+      const res = await api.get('/admin/commissions/export', {
+        params: buildCommissionExportParams(),
+        responseType: 'blob',
+      });
+      triggerBlobDownload(
+        res.data,
+        `baapoo_mart_commissions_${dateRange.toLowerCase()}.csv`,
+        'text/csv;charset=utf-8;'
+      );
+      setActionSuccess('Commission report CSV downloaded successfully.');
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Failed to export commissions CSV.');
+    } finally {
+      setDownloadingCsv(false);
+    }
+  };
+
+  // Excel Workbook Download (.xls with live formulas across 6 worksheets)
+  const handleDownloadExcel = async () => {
+    try {
+      setActionError('');
+      setDownloadingExcel(true);
+      const res = await api.get('/admin/commissions/export-excel', {
+        params: buildCommissionExportParams(),
+        responseType: 'blob',
+      });
+      triggerBlobDownload(
+        res.data,
+        `baapoo_mart_commissions_${dateRange.toLowerCase()}.xls`,
+        'application/vnd.ms-excel;charset=utf-8;'
+      );
+      setActionSuccess('Multi-sheet Excel commission workbook downloaded successfully.');
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Failed to download Excel commission workbook.');
+    } finally {
+      setDownloadingExcel(false);
+    }
+  };
+
+  // View Excel Workbook directly in browser without downloading
+  const handleOpenExcelViewer = async () => {
+    try {
+      setActionError('');
+      setExcelViewerOpen(true);
+      setExcelViewerLoading(true);
+      const res = await api.get('/admin/commissions/workbook', {
+        params: buildCommissionExportParams(),
+      });
+      if (res.data?.data) {
+        setExcelWorkbookData(res.data.data);
+      }
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Failed to load Excel workbook preview.');
+    } finally {
+      setExcelViewerLoading(false);
+    }
   };
 
   const handleSearchSubmit = (e) => {
@@ -349,15 +468,7 @@ export const SuperAdminCommissions = () => {
     fetchTransactions();
   };
 
-  // CSV Export
-  const handleExportCsv = () => {
-    const params = new URLSearchParams({ range: dateRange });
-    if (dateRange === 'CUSTOM') {
-      if (startDate) params.append('startDate', startDate);
-      if (endDate) params.append('endDate', endDate);
-    }
-    window.open(`/api/admin/commissions/export?${params.toString()}`, '_blank');
-  };
+
 
   // Approve settlement -> PROCESSING
   const handleApproveSettlement = async (settlementId) => {
@@ -426,9 +537,9 @@ export const SuperAdminCommissions = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-5 sm:space-y-6 w-full pb-10">
       {/* Header & Date Range Toolbar */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#ED1C2E] to-[#F7941D] text-white flex items-center justify-center font-bold shadow-md shadow-red-500/20">
@@ -485,11 +596,40 @@ export const SuperAdminCommissions = () => {
           )}
 
           <button
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors shadow-xs"
+            type="button"
+            onClick={handleOpenExcelViewer}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition-colors shadow-xs"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            Export CSV
+            <Eye className="w-3.5 h-3.5 text-indigo-600" />
+            View Excel
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            disabled={downloadingExcel}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors shadow-xs disabled:opacity-60"
+          >
+            {downloadingExcel ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+            ) : (
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            )}
+            {downloadingExcel ? 'Preparing Excel...' : 'Download Excel'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={downloadingCsv}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors shadow-xs disabled:opacity-60"
+          >
+            {downloadingCsv ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+            )}
+            {downloadingCsv ? 'Exporting...' : 'Export CSV'}
           </button>
         </div>
       </div>
@@ -578,7 +718,7 @@ export const SuperAdminCommissions = () => {
             ₹{Number(metrics.pendingVendorProceeds || metrics.commissionPendingDelivery || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           <span className="text-[11px] text-amber-600/90 mt-1 block font-medium">
-            Pending delivery & 7-day holding period
+            Pending delivery & 15-day holding period
           </span>
         </div>
 
@@ -596,7 +736,7 @@ export const SuperAdminCommissions = () => {
             ₹{Number(metrics.amountEligibleForPayout || metrics.totalVendorPayables || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           <span className="text-[11px] text-blue-600/90 mt-1 block font-medium">
-            7-day holding satisfied, ready for disbursement
+            15-day holding satisfied, ready for disbursement
           </span>
         </div>
 
@@ -1257,7 +1397,7 @@ export const SuperAdminCommissions = () => {
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-purple-700 uppercase tracking-wider">
-                  In 7-Day Hold Lock
+                  In 15-Day Hold Lock
                 </span>
                 <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
                   <Lock className="w-4 h-4" />
@@ -1267,7 +1407,7 @@ export const SuperAdminCommissions = () => {
                 ₹{Number(refOverview.onHold7Days || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
               <span className="text-[11px] text-purple-600/80 mt-1 block">
-                Delivered orders within 7-day lock
+                Delivered orders within 15-day lock
               </span>
             </div>
 
@@ -1361,7 +1501,7 @@ export const SuperAdminCommissions = () => {
                     <th className="py-3 px-4 text-center">Rate</th>
                     <th className="py-3 px-4 text-right font-bold text-emerald-700">3% Commission (₹)</th>
                     <th className="py-3 px-4">Delivered Date</th>
-                    <th className="py-3 px-4">7-Day Hold Release Date</th>
+                    <th className="py-3 px-4">15-Day Hold Release Date</th>
                     <th className="py-3 px-4 text-center">Status</th>
                     <th className="py-3 px-4 text-center">Action / Payout Reference</th>
                   </tr>
@@ -1424,7 +1564,7 @@ export const SuperAdminCommissions = () => {
                             </span>
                           ) : tx.isLockedInHold ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
-                              <Lock className="w-3 h-3" /> 7-Day Hold Active
+                              <Lock className="w-3 h-3" /> 15-Day Hold Active
                             </span>
                           ) : tx.canPayout ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
@@ -1474,7 +1614,7 @@ export const SuperAdminCommissions = () => {
 
             <div className="p-4 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
               <span>Showing <strong>{refTransactions.length}</strong> of <strong>{refPagination.total}</strong> referral transactions.</span>
-              <span className="text-slate-400">Referral commissions unlock automatically 7 days after customer delivery.</span>
+              <span className="text-slate-400">Referral commissions unlock automatically 15 days after customer delivery.</span>
             </div>
           </div>
         </div>
@@ -1625,7 +1765,7 @@ export const SuperAdminCommissions = () => {
               </div>
 
               <div className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                Notice: The 7-day holding period has elapsed. Confirming this release marks the referral commission as <strong>PAID</strong>, writes to the vendor ledger, and seals the audit record.
+                Notice: The 15-day holding period has elapsed. Confirming this release marks the referral commission as <strong>PAID</strong>, writes to the vendor ledger, and seals the audit record.
               </div>
             </div>
 
@@ -1649,6 +1789,17 @@ export const SuperAdminCommissions = () => {
           </div>
         </div>
       )}
+      {/* In-App Excel Workbook Viewer Modal (No Download Required) */}
+      <CommissionExcelViewerModal
+        open={excelViewerOpen}
+        onClose={() => setExcelViewerOpen(false)}
+        workbook={excelWorkbookData}
+        loading={excelViewerLoading}
+        onDownloadExcel={handleDownloadExcel}
+        onDownloadCsv={handleExportCsv}
+        downloadingExcel={downloadingExcel}
+        downloadingCsv={downloadingCsv}
+      />
     </div>
   );
 };

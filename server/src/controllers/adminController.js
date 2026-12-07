@@ -178,8 +178,8 @@ export const getVendors = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorById = asyncWrapper(async (req, res) => {
-  const vendor = await adminService.getVendorById(req.params.id);
-  return res.status(200).json(new ApiResponse(200, { vendor }, 'Vendor details retrieved'));
+  const vendorDetails = await adminService.getVendorById(req.params.id);
+  return res.status(200).json(new ApiResponse(200, vendorDetails, 'Vendor details retrieved'));
 });
 
 export const updateVendorStatus = asyncWrapper(async (req, res) => {

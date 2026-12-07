@@ -53,9 +53,24 @@ export const superAdminService = {
     return res.data;
   },
 
+  exportSalesExcel: async (params = {}) => {
+    const res = await api.get('/admin/sales/export-excel', { params, responseType: 'blob' });
+    return res.data;
+  },
+
+  getSalesCommissionWorkbook: async (params = {}) => {
+    const res = await api.get('/admin/sales/workbook', { params });
+    return res.data?.data;
+  },
+
   // Product Management & Selling
   getProducts: async (params = {}) => {
     const res = await api.get('/super-admin/products', { params });
+    return res.data?.data;
+  },
+
+  getProductById: async (id) => {
+    const res = await api.get(`/super-admin/products/${id}`);
     return res.data?.data;
   },
 
@@ -86,6 +101,16 @@ export const superAdminService = {
 
   getAdminOrders: async (params = {}) => {
     const res = await api.get('/super-admin/admin-orders', { params });
+    return res.data?.data;
+  },
+
+  getAdminOrderDetail: async (id) => {
+    const res = await api.get(`/super-admin/admin-orders/${id}`);
+    return res.data?.data;
+  },
+
+  updateAdminOrderStatus: async (id, action) => {
+    const res = await api.post(`/super-admin/admin-orders/${id}/${action}`, {});
     return res.data?.data;
   },
 
@@ -394,6 +419,16 @@ export const superAdminService = {
   },
   getFairCoinsOrders: async (params = {}) => {
     const res = await api.get('/super-admin/fair-coins/orders', { params });
+    return res.data?.data;
+  },
+
+  // Spin Wheel Manager
+  getSpinWheelConfig: async () => {
+    const res = await api.get('/super-admin/spin-wheel');
+    return res.data?.data;
+  },
+  updateSpinWheelConfig: async (data) => {
+    const res = await api.put('/super-admin/spin-wheel', data);
     return res.data?.data;
   },
 };

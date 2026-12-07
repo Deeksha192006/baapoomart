@@ -187,10 +187,15 @@ export const shippingService = {
    * @param {string} vendorId - Vendor _id
    * @param {object} options - { courierCompanyId? (preferred courier), forceRecreate? }
    */
-  async createShipment(suborderId, vendorId, options = {}) {
-    // Validate suborder
-    const suborder = await VendorOrder.findOne({ _id: suborderId, vendorId });
+  async createShipment(suborderId, vendorId = null, options = {}) {
+    // Validate suborder (supports both vendor suborders and Super Admin direct suborders)
+    const suborderQuery = vendorId
+      ? { _id: suborderId, vendorId }
+      : { _id: suborderId, $or: [{ vendorId: null }, { sourceType: 'SUPER_ADMIN' }] };
+    const suborder = await VendorOrder.findOne(suborderQuery);
     if (!suborder) throw new ApiError(404, 'Suborder not found', ERROR_CODES.NOT_FOUND);
+    const resolvedVendorId = suborder.vendorId || null;
+    const isSuperAdminSuborder = !resolvedVendorId || suborder.sourceType === 'SUPER_ADMIN';
 
     // Idempotency: prevent duplicate shipments
     const existingShipment = await Shipment.findOne({ suborderId });
@@ -223,11 +228,14 @@ export const shippingService = {
       );
     }
 
-    // Get vendor pickup address
-    const originAddress = await shiprocketPickupService.getDefaultPickupAddress(vendorId);
+    // Get vendor or Super Admin HQ pickup address
+    const originAddress = await shiprocketPickupService.getDefaultPickupAddress(
+      resolvedVendorId,
+      isSuperAdminSuborder ? 'SUPER_ADMIN' : 'VENDOR'
+    );
 
-    // Ensure Shiprocket pickup location is registered
-    const pickupLocationName = await shiprocketPickupService.ensurePickupLocation(vendorId, originAddress);
+    // Ensure Delhivery/Shiprocket pickup location is registered
+    const pickupLocationName = await shiprocketPickupService.ensurePickupLocation(resolvedVendorId, originAddress);
 
     // Calculate package dimensions and weight
     const { totalKg, missingWeight } = await calculateShipmentWeight(suborder.items);
@@ -268,7 +276,8 @@ export const shippingService = {
     if (!shipment) {
       shipment = await Shipment.create({
         suborderId,
-        vendorId,
+        vendorId: resolvedVendorId,
+        sourceType: isSuperAdminSuborder ? 'SUPER_ADMIN' : 'VENDOR',
         parentOrderId: masterOrder._id,
         courierProvider: 'DELHIVERY',
         courierName: 'Delhivery Express',
@@ -325,7 +334,7 @@ export const shippingService = {
       } catch (firstErr) {
         const msg = String(firstErr.message || '').toLowerCase();
         if (msg.includes('warehouse') || msg.includes('pickup') || msg.includes('clientwarehouse')) {
-          const syncedLocation = await shiprocketPickupService.ensurePickupLocation(vendorId, originAddress, true);
+          const syncedLocation = await shiprocketPickupService.ensurePickupLocation(resolvedVendorId, originAddress, true);
           orderPayload.pickupLocation = syncedLocation;
           shipment.pickupLocationName = syncedLocation;
           srResult = await activeCourier.createOrder(orderPayload);
@@ -393,8 +402,9 @@ export const shippingService = {
   // 3. AWB ASSIGNMENT
   // ────────────────────────────────────────────────────────────────────────────
 
-  async assignAWB(shipmentId, vendorId, courierCompanyId = 1) {
-    const shipment = await Shipment.findOne({ _id: shipmentId, vendorId });
+  async assignAWB(shipmentId, vendorId = null, courierCompanyId = 1) {
+    const query = vendorId ? { _id: shipmentId, vendorId } : { _id: shipmentId };
+    const shipment = await Shipment.findOne(query);
     if (!shipment) throw new ApiError(404, 'Shipment not found', ERROR_CODES.NOT_FOUND);
 
     if (shipment.awbNumber && !/^[0-9a-fA-F]{24}$/.test(shipment.awbNumber)) {
@@ -407,7 +417,7 @@ export const shippingService = {
       shipment.awbNumber = '';
       shipment.delhiveryWaybill = '';
       await shipment.save();
-      return this.createShipment(shipment.suborderId, vendorId, { courierCompanyId });
+      return this.createShipment(shipment.suborderId, shipment.vendorId || null, { courierCompanyId });
     }
 
     try {
@@ -466,8 +476,9 @@ export const shippingService = {
   // 4. PICKUP SCHEDULING
   // ────────────────────────────────────────────────────────────────────────────
 
-  async requestPickup(shipmentId, vendorId, pickupDate) {
-    const shipment = await Shipment.findOne({ _id: shipmentId, vendorId });
+  async requestPickup(shipmentId, vendorId = null, pickupDate) {
+    const query = vendorId ? { _id: shipmentId, vendorId } : { _id: shipmentId };
+    const shipment = await Shipment.findOne(query);
     if (!shipment) throw new ApiError(404, 'Shipment not found', ERROR_CODES.NOT_FOUND);
 
     // If pickup is already scheduled, return cleanly without throwing error
@@ -485,7 +496,7 @@ export const shippingService = {
 
     // Ensure the shipment is actually manifested in Delhivery with a valid AWB before requesting pickup
     if (shipment.status === 'DRAFT' || !shipment.awbNumber || /^[0-9a-fA-F]{24}$/.test(shipment.awbNumber)) {
-      const manifested = await this.createShipment(shipment.suborderId, vendorId, {});
+      const manifested = await this.createShipment(shipment.suborderId, shipment.vendorId || null, {});
       shipment.awbNumber = manifested.awbNumber;
       shipment.delhiveryWaybill = manifested.delhiveryWaybill;
       shipment.status = manifested.status;
@@ -604,7 +615,7 @@ export const shippingService = {
     if (requestingRole === 'VENDOR') {
       const { Vendor } = await import('../models/Vendor.js');
       const vendor = await Vendor.findOne({ userId: requestingUserId });
-      if (!vendor || shipment.vendorId.toString() !== vendor._id.toString()) {
+      if (!vendor || !shipment.vendorId || shipment.vendorId.toString() !== vendor._id.toString()) {
         throw new ApiError(403, 'Access denied: This shipment belongs to another vendor', ERROR_CODES.FORBIDDEN);
       }
     }

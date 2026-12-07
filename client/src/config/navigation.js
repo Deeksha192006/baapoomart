@@ -172,7 +172,7 @@ export const vendorNavGroups = [
       { name: 'Subscription Invoices', path: '/vendor/subscription/history', icon: Receipt, highlight: true },
       { name: 'Daily Sales Report', path: '/vendor/daily-sales', icon: BarChart3, highlight: true },
       { name: 'Sales & Earnings', path: '/vendor/earnings', icon: TrendingUp },
-      { name: 'Earnings & Ledger', path: '/vendor/finance', icon: TrendingUp },
+      { name: 'Wallet & Earnings', path: '/vendor/finance', icon: TrendingUp },
     ],
   },
   {
@@ -229,6 +229,7 @@ export const superAdminNavGroups = [
       { name: 'Product Categories', path: '/super-admin/categories', icon: Tag },
       { name: 'Inventory', path: '/super-admin/inventory', icon: Boxes },
       { name: 'Super Admin Orders', path: '/super-admin/admin-orders', icon: ShoppingBag },
+      { name: 'Pickup Locations', path: '/super-admin/pickup-addresses', icon: MapPin },
     ],
   },
   {
@@ -255,14 +256,13 @@ export const superAdminNavGroups = [
     ],
   },
   {
-    group: 'FINANCE & SETTLEMENTS',
+    group: 'FINANCE & PAYOUTS',
     items: [
       { name: 'Invoices & GST Billing', path: '/super-admin/invoices', icon: FileText, highlight: true },
       { name: 'Fair Coins Management', path: '/super-admin/fair-coins', icon: Coins, highlight: true },
       { name: 'Sales Report', path: '/super-admin/sales-report', icon: BarChart3 },
       { name: 'Financial Ledger', path: '/super-admin/ledger', icon: Receipt },
       { name: 'Daily Sales Report', path: '/super-admin/payments', icon: BarChart3, highlight: true },
-      { name: 'Settlements', path: '/super-admin/settlements', icon: ArrowDownCircle },
       { name: 'Vendor Payouts', path: '/super-admin/payouts', icon: ArrowDownCircle },
       { name: 'Platform Commission Management', path: '/super-admin/commissions', icon: Percent, highlight: true },
       { name: 'VIP Pass Plans', path: '/super-admin/subscriptions', icon: Crown },

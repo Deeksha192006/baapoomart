@@ -117,6 +117,8 @@ import {
   getSalesOrderDetails,
   getCustomerPurchaseHistory,
   exportSalesCsv,
+  getSalesCommissionWorkbook,
+  exportSalesExcel,
 } from '../controllers/salesAnalyticsController.js';
 import adminOfflineBillRoutes from './adminOfflineBillRoutes.js';
 import adminAttributionRoutes from './adminAttributionRoutes.js';
@@ -143,6 +145,8 @@ import {
   approveAdminSettlement,
   processAdminSettlementPayout,
   exportAdminCommissionsCsv,
+  getAdminCommissionWorkbook,
+  exportAdminCommissionsExcel,
 } from '../controllers/platformCommissionController.js';
 
 const router = express.Router();
@@ -289,6 +293,8 @@ router.get('/sales/trends', getSalesTrends);
 router.get('/sales/orders/:orderId', getSalesOrderDetails);
 router.get('/sales/customers/:customerId/history', getCustomerPurchaseHistory);
 router.get('/sales/export', exportSalesCsv);
+router.get('/sales/export-excel', exportSalesExcel);
+router.get('/sales/workbook', getSalesCommissionWorkbook);
 
 // Vendor Subscription Plan Management
 router.get('/vendor-subscription-plans', getAdminVendorSubscriptionPlans);
@@ -306,6 +312,8 @@ router.get('/commissions/overview', getAdminCommissionOverview);
 router.get('/commissions/vendors', getAdminVendorCommissionsSummary);
 router.get('/commissions/products', getAdminProductCommissionsSummary);
 router.get('/commissions/export', exportAdminCommissionsCsv);
+router.get('/commissions/export-excel', exportAdminCommissionsExcel);
+router.get('/commissions/workbook', getAdminCommissionWorkbook);
 router.get('/commissions', getAdminCommissionTransactions);
 router.get('/platform-settlements', getAdminSettlements);
 router.post('/platform-settlements/:id/approve', approveAdminSettlement);

@@ -53,7 +53,7 @@ export const Wishlist = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 bg-[#FFFFFF] min-h-screen">
+    <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-7 bg-[#FFFFFF] min-h-screen">
       <div className="bg-white border border-slate-200/90 rounded-3xl p-6 md:p-8 shadow-xs">
         <div className="border-b border-slate-100 pb-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

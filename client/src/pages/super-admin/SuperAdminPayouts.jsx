@@ -34,9 +34,6 @@ export const SuperAdminPayouts = () => {
   const [summary, setSummary] = useState({});
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [processingId, setProcessingId] = useState(null);
-  const [actionModal, setActionModal] = useState(null); // { type: 'APPROVE' | 'REJECT', payout }
-  const [adminNotes, setAdminNotes] = useState('');
   const [batchRunning, setBatchRunning] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -54,7 +51,7 @@ export const SuperAdminPayouts = () => {
       }
     } catch (err) {
       console.error('Failed to load payouts:', err);
-      setErrorMsg(err.response?.data?.message || 'Failed to retrieve vendor payout requests');
+      setErrorMsg(err.response?.data?.message || 'Failed to retrieve automated vendor settlements');
     } finally {
       setLoading(false);
     }
@@ -64,63 +61,21 @@ export const SuperAdminPayouts = () => {
     loadPayouts(statusFilter);
   }, [statusFilter]);
 
-  const handleApprove = async () => {
-    if (!actionModal?.payout) return;
-    try {
-      setProcessingId(actionModal.payout._id);
-      setErrorMsg('');
-      await superAdminService.approvePayoutRequest(actionModal.payout._id, { adminNotes });
-      setSuccessMsg(`Payout of ₹${actionModal.payout.amount.toLocaleString('en-IN')} approved and disbursed.`);
-      setActionModal(null);
-      setAdminNotes('');
-      loadPayouts(statusFilter);
-      setTimeout(() => setSuccessMsg(''), 4000);
-    } catch (err) {
-      console.error('Approve payout error:', err);
-      setErrorMsg(err.response?.data?.message || 'Failed to approve payout');
-    } finally {
-      setProcessingId(null);
-    }
-  };
-
-  const handleReject = async () => {
-    if (!actionModal?.payout) return;
-    if (!adminNotes.trim()) {
-      setErrorMsg('A rejection reason is required');
-      return;
-    }
-    try {
-      setProcessingId(actionModal.payout._id);
-      setErrorMsg('');
-      await superAdminService.rejectPayoutRequest(actionModal.payout._id, { adminNotes });
-      setSuccessMsg(`Payout of ₹${actionModal.payout.amount.toLocaleString('en-IN')} rejected. Funds returned to vendor balance.`);
-      setActionModal(null);
-      setAdminNotes('');
-      loadPayouts(statusFilter);
-      setTimeout(() => setSuccessMsg(''), 4000);
-    } catch (err) {
-      console.error('Reject payout error:', err);
-      setErrorMsg(err.response?.data?.message || 'Failed to reject payout');
-    } finally {
-      setProcessingId(null);
-    }
-  };
-
-  const handleRunSevenDayBatch = async () => {
+  const handleRunFifteenDayBatch = async () => {
     try {
       setBatchRunning(true);
       setErrorMsg('');
       const res = await superAdminService.processSevenDayBatch();
       setSuccessMsg(
         res?.processedCount > 0
-          ? `7-Day split completed: ₹${(res.totalAmount || 0).toLocaleString('en-IN')} queued across ${res.processedCount} vendor(s).`
-          : res?.message || 'No matured 7-day settlements ready for split yet.'
+          ? `15-Day automatic payout completed: ₹${(res.totalAmount || 0).toLocaleString('en-IN')} settled across ${res.processedCount} vendor(s).`
+          : res?.message || 'No matured 15-day settlements ready for automatic payout yet.'
       );
       loadPayouts(statusFilter);
       setTimeout(() => setSuccessMsg(''), 5000);
     } catch (err) {
-      console.error('7-day batch error:', err);
-      setErrorMsg(err.response?.data?.message || 'Failed to process 7-day settlement batch');
+      console.error('15-day batch error:', err);
+      setErrorMsg(err.response?.data?.message || 'Failed to process 15-day automatic payout batch');
     } finally {
       setBatchRunning(false);
     }
@@ -154,22 +109,22 @@ export const SuperAdminPayouts = () => {
       >
         <div>
           <div className="flex items-center gap-2 text-xs font-extrabold text-blue-600 uppercase tracking-wider mb-1">
-            <ArrowDownCircle className="w-4 h-4" /> Financial Settlements
+            <ArrowDownCircle className="w-4 h-4" /> Automated 15-Day Financial Settlements
           </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Vendor Payouts & Withdrawals</h1>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Automated Vendor Payouts (15-Day Cycle)</h1>
           <p className="text-xs text-slate-500">
-            Review and disburse withdrawal requests from marketplace vendors with automatic ledger reconciliation.
+            Vendor earnings settle automatically once every 15 days after delivery — no vendor withdrawal requests or Super Admin approvals required.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
-            onClick={handleRunSevenDayBatch}
+            onClick={handleRunFifteenDayBatch}
             disabled={batchRunning}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-sm transition"
           >
             <Clock className={`w-3.5 h-3.5 ${batchRunning ? 'animate-spin' : ''}`} />
-            <span>{batchRunning ? 'Splitting...' : 'Run 7-Day Split Batch'}</span>
+            <span>{batchRunning ? 'Running Auto-Payout...' : 'Run 15-Day Auto-Payout Batch'}</span>
           </button>
           <button
             onClick={() => loadPayouts(statusFilter)}
@@ -212,13 +167,13 @@ export const SuperAdminPayouts = () => {
           className="bg-white border border-slate-200/80 p-5 rounded-3xl shadow-sm"
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">Pending Review</span>
+            <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">15-Day Scheduled</span>
             <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
               <Clock className="w-4 h-4" />
             </div>
           </div>
           <p className="text-2xl font-black text-slate-900 font-mono">{pendingCount}</p>
-          <p className="text-xs text-slate-500 mt-1 font-medium">₹{pendingAmount.toLocaleString('en-IN')} queued</p>
+          <p className="text-xs text-slate-500 mt-1 font-medium">₹{pendingAmount.toLocaleString('en-IN')} auto-settling</p>
         </motion.div>
 
         <motion.div
@@ -315,7 +270,7 @@ export const SuperAdminPayouts = () => {
                 <th className="py-3.5 px-5">Payout Account</th>
                 <th className="py-3.5 px-5">Status</th>
                 <th className="py-3.5 px-5">Date</th>
-                <th className="py-3.5 px-5 text-right">Actions</th>
+                <th className="py-3.5 px-5 text-right">Settlement Info</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -380,10 +335,10 @@ export const SuperAdminPayouts = () => {
                               ? 'bg-emerald-100 text-emerald-800'
                               : p.status === 'REJECTED'
                               ? 'bg-rose-100 text-rose-800'
-                              : 'bg-amber-100 text-amber-800 animate-pulse'
+                              : 'bg-amber-100 text-amber-800'
                           }`}
                         >
-                          {p.status}
+                          {p.status === 'APPROVED' ? 'AUTO PAID' : p.status === 'PENDING' ? '15-DAY HOLD' : p.status}
                         </span>
                       </td>
 
@@ -393,26 +348,9 @@ export const SuperAdminPayouts = () => {
                       </td>
 
                       <td className="py-4 px-5 text-right">
-                        {p.status === 'PENDING' ? (
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              onClick={() => { setActionModal({ type: 'APPROVE', payout: p }); setAdminNotes(''); }}
-                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => { setActionModal({ type: 'REJECT', payout: p }); setAdminNotes(''); }}
-                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs rounded-xl transition"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 italic">
-                            {p.adminNotes || 'Completed'}
-                          </span>
-                        )}
+                        <span className="text-[11px] text-slate-500">
+                          {p.adminNotes || (p.status === 'APPROVED' ? 'Auto-settled (15-day cycle)' : 'Scheduled for 15-day auto-payout')}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -422,95 +360,6 @@ export const SuperAdminPayouts = () => {
           </table>
         </div>
       </motion.div>
-
-      {/* Animated Approve / Reject Modal */}
-      <AnimatePresence>
-        {actionModal && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="bg-white border border-slate-200 w-full max-w-md rounded-3xl p-6 shadow-2xl relative"
-            >
-              <button
-                onClick={() => setActionModal(null)}
-                className="absolute top-5 right-5 p-1 text-slate-400 hover:text-slate-700 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <h2 className="text-base font-black text-slate-900 mb-1">
-                {actionModal.type === 'APPROVE' ? 'Disburse Payout Settlement' : 'Reject Payout Request'}
-              </h2>
-              <p className="text-xs text-slate-500 mb-4">
-                Store: <span className="text-blue-600 font-bold">{actionModal.payout.vendorId?.storeName}</span> • Amount:{' '}
-                <span className="text-slate-900 font-black font-mono">₹{actionModal.payout.amount?.toLocaleString('en-IN')}</span>
-              </p>
-
-              <div className="space-y-4">
-                {actionModal.type === 'APPROVE' ? (
-                  <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-800">
-                    Approving this request will immediately record a <strong>PAYOUT</strong> debit on the Vendor Ledger and deduct from the vendor's pending balance.
-                  </div>
-                ) : (
-                  <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800">
-                    Rejecting this request will immediately restore the ₹{actionModal.payout.amount?.toLocaleString('en-IN')} back to the vendor's active balance.
-                  </div>
-                )}
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    {actionModal.type === 'APPROVE' ? 'Payment Reference / Bank UTR' : 'Rejection Reason *'}
-                  </label>
-                  <textarea
-                    rows="3"
-                    required={actionModal.type === 'REJECT'}
-                    value={adminNotes}
-                    onChange={(e) => setAdminNotes(e.target.value)}
-                    placeholder={
-                      actionModal.type === 'APPROVE'
-                        ? 'e.g. Bank UTR / NEFT reference number #12345678'
-                        : 'Please specify reason (e.g. Bank details invalid or KYC mismatch)'
-                    }
-                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-                  />
-                </div>
-
-                <div className="pt-4 border-t border-slate-100 flex justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setActionModal(null)}
-                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
-                  >
-                    Cancel
-                  </button>
-                  {actionModal.type === 'APPROVE' ? (
-                    <button
-                      type="button"
-                      disabled={Boolean(processingId)}
-                      onClick={handleApprove}
-                      className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-500/20 transition"
-                    >
-                      Confirm & Disburse
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={Boolean(processingId) || !adminNotes.trim()}
-                      onClick={handleReject}
-                      className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-md shadow-rose-500/20 transition disabled:opacity-50"
-                    >
-                      Reject Request
-                    </button>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 };

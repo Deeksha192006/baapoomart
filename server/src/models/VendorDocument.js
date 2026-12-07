@@ -20,6 +20,14 @@ const vendorDocumentSchema = new mongoose.Schema(
     businessProofUpload: { type: String },
     businessProofStatus: { type: String, enum: ['PENDING', 'VERIFIED', 'REJECTED'], default: 'PENDING' },
     businessProofReason: { type: String },
+
+    specialCategoryProofUpload: { type: String, default: '' },
+    specialCategoryProofStatus: {
+      type: String,
+      enum: ['NOT_REQUIRED', 'PENDING', 'VERIFIED', 'REJECTED'],
+      default: 'NOT_REQUIRED',
+    },
+    specialCategoryProofReason: { type: String, default: '' },
   },
   { timestamps: true }
 );

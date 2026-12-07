@@ -31,6 +31,7 @@ export const customerRegistrationSchema = z
     password: z.string().min(6, 'Password must be at least 6 characters'),
     confirmPassword: z.string().optional(),
     phone: z.string().trim().optional().nullable().or(z.literal('')),
+    whatsappNumber: z.string().trim().optional().nullable().or(z.literal('')),
     mobileNumber: z.string().trim().optional().nullable().or(z.literal('')),
     referralCode: z.string().trim().optional().nullable().or(z.literal('')),
     shopQrToken: z.string().trim().optional().nullable().or(z.literal('')),
@@ -77,12 +78,19 @@ export const vendorRegistrationSchema = z
     lastName: z.string().max(50).trim().optional(),
     email: z.string().email('Invalid email address').toLowerCase().trim(),
     phone: z.string().trim().optional().nullable().or(z.literal('')),
+    whatsappNumber: z.string().trim().optional().nullable().or(z.literal('')),
     mobileNumber: z.string().trim().optional().nullable().or(z.literal('')),
     password: z.string().min(6, 'Password must be at least 6 characters'),
     confirmPassword: z.string().optional(),
     storeName: z.string().min(2, 'Store name must be at least 2 characters').trim().optional(),
     businessName: z.string().min(2, 'Business name must be at least 2 characters').trim().optional(),
     businessType: z.string().trim().optional(),
+    specialProductCategory: z
+      .enum(['', 'FARMER_PRODUCER_ORGANIZATION', 'WOMEN_SELF_HELP_GROUP', 'MAKE_IN_INDIA', 'STARTUP_INDIA'])
+      .optional()
+      .nullable()
+      .or(z.literal('')),
+    specialCategoryProofUpload: z.string().optional().nullable().or(z.literal('')),
     businessDescription: z.string().trim().optional(),
     description: z.string().trim().optional(),
     gstNumber: z.string().trim().optional().nullable().or(z.literal('')),
@@ -134,6 +142,13 @@ export const vendorRegistrationSchema = z
         code: z.ZodIssueCode.custom,
         message: 'Name is required',
         path: ['name'],
+      });
+    }
+    if (data.specialProductCategory && !String(data.specialCategoryProofUpload || '').trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Proof document upload is required when a Special Product Category is selected.',
+        path: ['specialCategoryProofUpload'],
       });
     }
   });

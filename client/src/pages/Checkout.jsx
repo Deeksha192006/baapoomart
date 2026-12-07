@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion } from 'framer-motion';
-import api from '../services/api';
+import api, { getAccessToken } from '../services/api';
 import { updateCoinBalance } from '../store/authSlice';
 import {
   ShieldCheck,
@@ -13,6 +13,7 @@ import {
   ArrowRight,
   MapPin,
   Plus,
+  Minus,
   ShoppingBag,
   Coins,
   Tag,
@@ -25,7 +26,7 @@ export const Checkout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { user } = useSelector((state) => state.auth);
+  const { user, isAuthenticated } = useSelector((state) => state.auth);
 
   const initialCoins = Number(location.state?.coinsToUse) || 0;
   const [coinsToUse, setCoinsToUse] = useState(initialCoins);
@@ -34,13 +35,33 @@ export const Checkout = () => {
   const [maxCoinsPerPurchase, setMaxCoinsPerPurchase] = useState(100);
   const [coinAlert, setCoinAlert] = useState('');
   const selectedItemKeys = location.state?.selectedItemKeys || null;
+  const searchParams = new URLSearchParams(location.search);
+  const isBuyNowUrl = searchParams.get('buyNow') === '1';
+
+  const [buyNowItem, setBuyNowItem] = useState(() => {
+    if (location.state?.buyNowItem) return location.state.buyNowItem;
+    if (isBuyNowUrl) {
+      try {
+        const stored = sessionStorage.getItem('fk_buy_now_item');
+        return stored ? JSON.parse(stored) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  });
+  const isBuyNowMode = Boolean(buyNowItem?.productId);
 
   // Cart & Pricing State
   const [cart, setCart] = useState(null);
   const [cartLoading, setCartLoading] = useState(true);
+  const [updatingQtyKey, setUpdatingQtyKey] = useState('');
 
-  // Filter items selected by user from Cart
+  // Filter items selected by user from Cart (or single direct Buy Now item)
   const checkoutItems = React.useMemo(() => {
+    if (isBuyNowMode && buyNowItem) {
+      return [buyNowItem];
+    }
     if (!cart || !cart.items) return [];
     if (!selectedItemKeys || !Array.isArray(selectedItemKeys) || selectedItemKeys.length === 0) {
       return cart.items;
@@ -50,7 +71,7 @@ export const Checkout = () => {
       const key = `${pId}-${item.variantSku || ''}`;
       return selectedItemKeys.includes(key) || selectedItemKeys.includes(pId);
     });
-  }, [cart, selectedItemKeys]);
+  }, [isBuyNowMode, buyNowItem, cart, selectedItemKeys]);
 
   // Address State
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -76,14 +97,22 @@ export const Checkout = () => {
   const [shippingCarrierName, setShippingCarrierName] = useState('Delhivery Surface');
   const [isCalculatingShipping, setIsCalculatingShipping] = useState(false);
 
-  const fetchShippingRate = async (pincode) => {
+  const fetchShippingRate = async (pincode, customBuyNow = buyNowItem) => {
     if (!pincode || String(pincode).trim().length !== 6) return;
     setIsCalculatingShipping(true);
     try {
-      const res = await api.post('/shipping/checkout-quote', {
+      const quotePayload = {
         deliveryPincode: String(pincode).trim(),
         selectedItemKeys: selectedItemKeys || [],
-      });
+      };
+      if (customBuyNow?.productId) {
+        quotePayload.buyNowItem = {
+          productId: customBuyNow.productId,
+          variantSku: customBuyNow.variantSku || '',
+          quantity: customBuyNow.quantity,
+        };
+      }
+      const res = await api.post('/shipping/checkout-quote', quotePayload);
       const data = res.data?.data;
       if (data?.shippingFee !== undefined) {
         setShippingFee(Number(data.shippingFee) || 45);
@@ -113,8 +142,13 @@ export const Checkout = () => {
   };
 
   useEffect(() => {
+    if (!isAuthenticated || !getAccessToken()) {
+      setCartLoading(false);
+      navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`);
+      return;
+    }
     fetchCartAndAddresses();
-  }, []);
+  }, [isAuthenticated]);
 
   const fetchCartAndAddresses = async () => {
     setCartLoading(true);
@@ -264,6 +298,9 @@ export const Checkout = () => {
         }
       });
 
+      if (isBuyNowMode) {
+        sessionStorage.removeItem('fk_buy_now_item');
+      }
       alert('Payment verified and order placed successfully.');
       navigate('/account/orders');
     } catch (err) {
@@ -292,8 +329,17 @@ export const Checkout = () => {
       const orderPayload = {
         paymentMethod: 'RAZORPAY',
         fairCoinsToRedeem: coinsToUse,
-        selectedItemKeys: selectedItemKeys || checkoutItems.map((i) => `${i.productId?._id}-${i.variantSku || ''}`),
       };
+      if (isBuyNowMode && buyNowItem) {
+        orderPayload.buyNowItem = {
+          productId: buyNowItem.productId,
+          variantSku: buyNowItem.variantSku || '',
+          quantity: buyNowItem.quantity,
+        };
+      } else {
+        orderPayload.selectedItemKeys =
+          selectedItemKeys || checkoutItems.map((i) => `${i.productId?._id}-${i.variantSku || ''}`);
+      }
 
       if (!useNewAddress && selectedAddressId) {
         orderPayload.shippingAddressId = selectedAddressId;
@@ -382,9 +428,46 @@ export const Checkout = () => {
     return checkoutItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
   };
 
+  const handleCheckoutQuantityChange = async (item, newQty) => {
+    const maxStock = Number(item.productId?.stock ?? item.product?.stock ?? 99);
+    const clampedQty = Math.max(1, Math.min(maxStock, newQty));
+    if (clampedQty === item.quantity) return;
+
+    if (isBuyNowMode && buyNowItem) {
+      const updated = { ...buyNowItem, quantity: clampedQty };
+      setBuyNowItem(updated);
+      sessionStorage.setItem('fk_buy_now_item', JSON.stringify(updated));
+      if (address.zip?.trim().length === 6) {
+        fetchShippingRate(address.zip, updated);
+      }
+      return;
+    }
+
+    const pId = item.productId?._id ? item.productId._id.toString() : String(item.productId || '');
+    const key = `${pId}-${item.variantSku || ''}`;
+    setUpdatingQtyKey(key);
+    try {
+      const res = await api.put('/cart/update', {
+        productId: pId,
+        variantSku: item.variantSku || '',
+        quantity: clampedQty,
+      });
+      if (res.data?.data?.cart) {
+        setCart(res.data.data.cart);
+        if (address.zip?.trim().length === 6) {
+          fetchShippingRate(address.zip, null);
+        }
+      }
+    } catch (err) {
+      setErrorMessage(err.response?.data?.message || 'Unable to update item quantity');
+    } finally {
+      setUpdatingQtyKey('');
+    }
+  };
+
   const coinsPerRupee = location.state?.coinsPerRupee || cart?.coinsPerRupee || 10;
   const subtotal = calculateSubtotal();
-  const couponDiscount = cart?.discountAmount || 0;
+  const couponDiscount = isBuyNowMode ? 0 : (cart?.discountAmount || 0);
   const coinDiscount = Math.floor(coinsToUse / (coinsPerRupee || 10));
   const grandTotal = Math.max(0, subtotal + shippingFee - couponDiscount - coinDiscount);
 
@@ -397,7 +480,7 @@ export const Checkout = () => {
     );
   }
 
-  if (!cart || !cart.items || cart.items.length === 0) {
+  if (checkoutItems.length === 0) {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-5">
         <div className="w-16 h-16 rounded-3xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto border border-blue-100 shadow-sm">
@@ -420,7 +503,7 @@ export const Checkout = () => {
     <motion.div
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
-      className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 bg-[#FFFFFF] min-h-screen"
+      className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-8 space-y-6 bg-[#FFFFFF] min-h-screen"
     >
       <div>
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#30358F]/10 border border-[#30358F]/20 text-[#30358F] text-xs font-black uppercase tracking-wider mb-2">
@@ -438,11 +521,11 @@ export const Checkout = () => {
         </div>
       )}
 
-      <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+      <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-6 items-start">
         {/* Left 2 Cols: Address & Payment Gateway Selection */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-5">
           {/* Section 1: Delivery Address */}
-          <div className="bg-white border border-slate-200/90 p-6 sm:p-7 rounded-3xl shadow-xs space-y-5">
+          <div className="bg-white border border-slate-200/90 p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xs space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h3 className="font-black text-base text-[#222222] flex items-center gap-2">
                 <Truck className="w-5 h-5 text-[#30358F]" />
@@ -523,7 +606,7 @@ export const Checkout = () => {
                   onChange={handleChange}
                   className="w-full bg-slate-50 border border-slate-200 text-sm text-slate-900 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-600 focus:bg-white transition-all font-medium"
                 />
-                <div className="grid grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <input
                     type="text"
                     name="city"
@@ -587,31 +670,67 @@ export const Checkout = () => {
 
         {/* Right 1 Col: Order Review & Total Summary */}
         <div className="bg-white border border-slate-200/90 p-6 sm:p-7 rounded-3xl shadow-xs space-y-6 sticky top-24">
-          <h3 className="font-black text-base text-[#222222] border-b border-slate-100 pb-4">Order Summary</h3>
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            <h3 className="font-black text-base text-[#222222]">Order Summary</h3>
+            {isBuyNowMode && (
+              <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-[#30358F] border border-indigo-200 text-[10px] font-black uppercase tracking-wider">
+                Direct Buy Now
+              </span>
+            )}
+          </div>
 
           {/* Item Thumbnails & Quantities */}
-          <div className="space-y-3.5 max-h-60 overflow-y-auto pr-1">
-            {checkoutItems.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-3 text-sm">
-                <img
-                  src={item.productId?.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100'}
-                  alt={item.productId?.name}
-                  className="w-12 h-12 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-[#222222] truncate">{item.productId?.name}</p>
-                  <div className="text-slate-500 text-xs">
-                    {item.productId?.mrp && Number(item.productId.mrp) > Number(item.price) && (
-                      <span className="text-slate-400 line-through block text-[11px] leading-none mb-0.5">
-                        MRP: ₹{Number(item.productId.mrp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    )}
-                    <span>Qty: {item.quantity} × ₹{Number(item.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          <div className="space-y-3.5 max-h-64 overflow-y-auto pr-1">
+            {checkoutItems.map((item, idx) => {
+              const prod = item.product || item.productId;
+              const pId = prod?._id ? prod._id.toString() : String(item.productId || '');
+              const rowKey = `${pId}-${item.variantSku || ''}`;
+              const maxStock = Number(prod?.stock ?? 99);
+              return (
+                <div key={idx} className="flex items-center gap-3 text-sm">
+                  <img
+                    src={prod?.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100'}
+                    alt={prod?.name}
+                    className="w-12 h-12 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-[#222222] truncate">{prod?.name}</p>
+                    <div className="text-slate-500 text-xs space-y-1">
+                      {prod?.mrp && Number(prod.mrp) > Number(item.price) && (
+                        <span className="text-slate-400 line-through block text-[11px] leading-none">
+                          MRP: ₹{Number(prod.mrp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => handleCheckoutQuantityChange(item, item.quantity - 1)}
+                            disabled={item.quantity <= 1 || updatingQtyKey === rowKey}
+                            className="px-1.5 py-0.5 hover:bg-slate-200 text-slate-700 disabled:opacity-40"
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="px-2 font-black text-[#222222] text-xs">{item.quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCheckoutQuantityChange(item, item.quantity + 1)}
+                            disabled={item.quantity >= maxStock || updatingQtyKey === rowKey}
+                            className="px-1.5 py-0.5 hover:bg-slate-200 text-slate-700 disabled:opacity-40"
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <span>× ₹{Number(item.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      </div>
+                    </div>
                   </div>
+                  <span className="font-black text-[#222222]">₹{Number(item.price * item.quantity).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
-                <span className="font-black text-[#222222]">₹{Number(item.price * item.quantity).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Fair Coins Redemption Section */}

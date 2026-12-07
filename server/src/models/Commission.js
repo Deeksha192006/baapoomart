@@ -29,6 +29,13 @@ const commissionSchema = new mongoose.Schema(
     vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null },
     ruleSnapshotId: { type: mongoose.Schema.Types.ObjectId, ref: 'CommissionRule', default: null }, // Or NetworkCommissionRule
     orderAmount: { type: Number, required: true },
+    totalProductsCount: { type: Number, default: 1 },
+    platformFeeRate: { type: Number, default: 5 },
+    platformFeeAmount: { type: Number, default: 0 },
+    remainingAfterPlatformFee: { type: Number, default: 0 },
+    productCommissionRate: { type: Number, default: 5 },
+    productCommissionAmount: { type: Number, default: 0 },
+    sellerNetEarnings: { type: Number, default: 0 },
     commissionPercentage: { type: Number, required: true },
     commissionAmount: { type: Number, required: true },
     status: { type: String, enum: ['PENDING', 'PAID', 'CANCELLED'], default: 'PENDING' },

@@ -182,6 +182,11 @@ export const AdminVendorList = () => {
                       <div className="font-bold text-slate-900 text-base">{v.storeName}</div>
                       <div className="text-slate-500 text-xs">{v.userId?.email || v.email}</div>
                       <div className="text-slate-400 font-mono text-xs mt-0.5">{v.phone}</div>
+                      {v.business?.specialProductCategoryLabel && (
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          {v.business.specialProductCategoryLabel}
+                        </span>
+                      )}
                     </td>
                     <td className="px-5 py-4">
                       {v.location ? (

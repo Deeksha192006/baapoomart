@@ -138,18 +138,50 @@ export const vendorSubscriptionService = {
     payment.subscriptionId = subscription._id;
     await payment.save();
 
-    // Mark vendor as paid and approved
+    // Mark vendor as paid and approved + generate & email GST PDF invoice
     try {
       const { Vendor } = await import('../models/Vendor.js');
-      await Vendor.findByIdAndUpdate(vendorId, {
-        isPaid: true,
-        paymentStatus: 'PAID',
-        status: 'APPROVED',
-        paidAmount: order.amount,
-        paymentDate: new Date(),
-        subscriptionId: subscription._id,
-        subscriptionPlan: order.planId?.name || '',
-        subscriptionExpiry: endDate,
+      const { VendorSubscription } = await import('../models/VendorSubscription.js');
+      const { vendorSubscriptionInvoiceService } = await import('./vendorSubscriptionInvoiceService.js');
+
+      const updatedVendor = await Vendor.findByIdAndUpdate(
+        vendorId,
+        {
+          isPaid: true,
+          paymentStatus: 'PAID',
+          status: 'APPROVED',
+          paidAmount: order.amount,
+          paymentDate: new Date(),
+          subscriptionId: subscription._id,
+          subscriptionPlan: order.planId?.name || '',
+          subscriptionExpiry: endDate,
+        },
+        { new: true }
+      );
+
+      const vSub = await VendorSubscription.create({
+        vendorId,
+        userId: updatedVendor?.userId || null,
+        planId: order.planId._id,
+        planNameSnapshot: order.planId?.name || 'Vendor Subscription',
+        planPriceSnapshot: order.amount,
+        durationSnapshot: {
+          durationValue: cycle === 'MONTHLY' ? 1 : cycle === 'QUARTERLY' ? 3 : cycle.includes('HALF') ? 6 : 1,
+          durationUnit: cycle.includes('YEAR') || cycle === 'ANNUAL' ? 'years' : 'months',
+          planType: order.billingCycle || 'MONTHLY',
+        },
+        startDate,
+        expiryDate: endDate,
+        endDate,
+        paymentStatus: 'Paid',
+        subscriptionStatus: 'Active',
+        status: 'ACTIVE',
+        transactionId: payment.transactionId,
+        paymentId: payment._id,
+      });
+
+      vendorSubscriptionInvoiceService.generateAndEmailSubscriptionInvoice(vSub._id).catch((invErr) => {
+        console.warn('[vendorSubscriptionService] Background invoice email warning:', invErr.message);
       });
     } catch (vErr) {
       console.warn('[vendorSubscriptionService] Vendor sync error:', vErr.message);

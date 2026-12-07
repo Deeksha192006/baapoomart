@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User.js';
 import { Vendor } from '../models/Vendor.js';
-import { VendorBusiness } from '../models/VendorBusiness.js';
+import { VendorBusiness, VENDOR_SPECIAL_CATEGORIES } from '../models/VendorBusiness.js';
 import { VendorAddress } from '../models/VendorAddress.js';
 import { VendorDocument } from '../models/VendorDocument.js';
 import { VendorBankAccount } from '../models/VendorBankAccount.js';
@@ -14,28 +14,44 @@ import { ROLES } from '../constants/roles.js';
 import { mlmRewardService } from './mlmRewardService.js';
 import { legalDocumentService } from './legalDocumentService.js';
 import { LEGAL_DOCUMENT_TYPES } from '../models/LegalDocument.js';
+import { emailService } from './emailService.js';
+import { whatsappService } from './whatsappService.js';
 
 export const vendorOnboardingService = {
   async register(reqBody) {
     const { 
-      name, email, phone, password, referralCode,
-      storeName, description, businessType, gstNumber, panNumber,
+      name, email, phone, whatsappNumber, password, referralCode,
+      storeName, description, businessType, specialProductCategory = '', specialCategoryProofUpload = '', gstNumber, panNumber,
       state, district, talukArea, pincode, fullAddress, associatedShopkeeper,
       identityDocumentType, identityDocumentNumber, identityDocumentUpload, panDocumentUpload,
       accountHolderName, bankName, accountNumber, ifscCode,
       termsAccepted, termsVersion
     } = reqBody;
 
+    const cleanSpecialCat = String(specialProductCategory || '').trim();
+    const specialCatLabel = VENDOR_SPECIAL_CATEGORIES[cleanSpecialCat] || '';
+    if (cleanSpecialCat && !specialCatLabel) {
+      throw new ApiError(400, 'Invalid Special Product Category selected.', ERROR_CODES.BAD_REQUEST);
+    }
+    if (cleanSpecialCat && !String(specialCategoryProofUpload || '').trim()) {
+      throw new ApiError(400, `Supporting proof document is required for ${specialCatLabel}.`, ERROR_CODES.BAD_REQUEST);
+    }
+
     if (!termsAccepted) {
       throw new ApiError(400, 'You must read and agree to the Vendor Terms & Conditions and Privacy Policy.', ERROR_CODES.BAD_REQUEST);
     }
 
+    const normalizedEmail = String(email || '').toLowerCase().trim();
+    const cleanPhone = String(phone || '').trim();
     const existingUser = await User.findOne({
-      $or: [{ email: email.toLowerCase() }, ...(phone ? [{ phone }] : [])],
+      $or: [{ email: normalizedEmail }, ...(cleanPhone ? [{ phone: cleanPhone }] : [])],
     });
 
     if (existingUser) {
-      throw new ApiError(400, 'Email or Phone is already registered', ERROR_CODES.CONFLICT);
+      if (existingUser.email === normalizedEmail) {
+        throw new ApiError(400, `Email (${normalizedEmail}) is already registered`, ERROR_CODES.CONFLICT);
+      }
+      throw new ApiError(400, `Phone number (${cleanPhone}) is already registered`, ERROR_CODES.CONFLICT);
     }
 
     // Resolve sponsor if referral code provided
@@ -119,12 +135,16 @@ export const vendorOnboardingService = {
 
       const referrerVendor = referrer ? await Vendor.findOne({ userId: referrer._id }) : null;
 
+      const cleanWhatsappRaw = String(whatsappNumber || phone || '').replace(/[^0-9]/g, '');
+      const formattedWhatsapp = cleanWhatsappRaw.length === 10 ? `91${cleanWhatsappRaw}` : cleanWhatsappRaw;
+
       vendor = new Vendor({
         userId: user._id,
         storeName: storeName || name + " Store",
         slug,
         email: email.toLowerCase(),
         phone: phone || '',
+        whatsappNumber: formattedWhatsapp || phone || '',
         status: 'UNDER_REVIEW',
         termsAccepted: true,
         termsAcceptedAt: new Date(),
@@ -136,7 +156,12 @@ export const vendorOnboardingService = {
       const business = new VendorBusiness({
         vendorId: vendor._id,
         storeName: storeName || name,
-        description, businessType, gstNumber, panNumber
+        description,
+        businessType,
+        specialProductCategory: cleanSpecialCat,
+        specialProductCategoryLabel: specialCatLabel,
+        gstNumber,
+        panNumber
       });
       await business.save();
 
@@ -152,7 +177,9 @@ export const vendorOnboardingService = {
         identityDocumentType: identityDocumentType || 'AADHAAR',
         identityDocumentNumber: identityDocumentNumber || 'N/A',
         identityDocumentUpload: identityDocumentUpload || 'pending_verification',
-        panDocumentUpload: panDocumentUpload || ''
+        panDocumentUpload: panDocumentUpload || '',
+        specialCategoryProofUpload: cleanSpecialCat ? String(specialCategoryProofUpload || '').trim() : '',
+        specialCategoryProofStatus: cleanSpecialCat ? 'PENDING' : 'NOT_REQUIRED',
       });
       await kyc.save();
 
@@ -165,11 +192,15 @@ export const vendorOnboardingService = {
       });
       await bank.save();
 
+      // Send Welcome Mail Greeting + WhatsApp Greeting to the new vendor
+      await emailService.sendVendorWelcome({ user, vendor });
+      const waResult = await whatsappService.sendVendorWelcomeGreeting({ user, vendor });
+
       const userResponse = user.toObject();
       delete userResponse.passwordHash;
       delete userResponse.refreshTokenHash;
 
-      return { user: userResponse, vendor };
+      return { user: userResponse, vendor, whatsappGreetingUrl: waResult?.clickToChatUrl || '' };
     } catch (err) {
       if (user?._id) {
         try {

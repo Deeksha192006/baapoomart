@@ -22,7 +22,7 @@ const EMPTY_FORM = {
   isDefault: false,
 };
 
-export default function VendorPickupAddressManager() {
+export default function VendorPickupAddressManager({ basePath = '/shipping/vendor/addresses' }) {
   const [addresses, setAddresses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -40,7 +40,7 @@ export default function VendorPickupAddressManager() {
     try {
       setLoading(true);
       setError(null);
-      const res = await api.get('/shipping/vendor/addresses');
+      const res = await api.get(basePath);
       if (res.data?.success) {
         setAddresses(res.data.data.addresses || []);
       }
@@ -115,9 +115,9 @@ export default function VendorPickupAddressManager() {
     setSubmitting(true);
     try {
       if (editingId) {
-        await api.put(`/shipping/vendor/addresses/${editingId}`, payload);
+        await api.put(`${basePath}/${editingId}`, payload);
       } else {
-        await api.post('/shipping/vendor/addresses', payload);
+        await api.post(basePath, payload);
       }
       setShowForm(false);
       setEditingId(null);
@@ -132,7 +132,7 @@ export default function VendorPickupAddressManager() {
   const handleDelete = async (id) => {
     if (!window.confirm('Deactivate this pickup address?')) return;
     try {
-      await api.delete(`/shipping/vendor/addresses/${id}`);
+      await api.delete(`${basePath}/${id}`);
       await fetchAddresses();
     } catch (e) {
       alert(e.response?.data?.message || 'Failed to delete address');
@@ -272,7 +272,7 @@ export default function VendorPickupAddressManager() {
                   <button
                     onClick={async () => {
                       try {
-                        const res = await api.post(`/shipping/vendor/addresses/${addr._id}/register`);
+                        const res = await api.post(`${basePath}/${addr._id}/register`);
                         alert(res.data?.message || 'Registered with Delhivery successfully!');
                         fetchAddresses();
                       } catch (err) {
@@ -290,7 +290,7 @@ export default function VendorPickupAddressManager() {
                     <button
                       onClick={async () => {
                         try {
-                          await api.put(`/shipping/vendor/addresses/${addr._id}`, { isDefault: true });
+                          await api.put(`${basePath}/${addr._id}`, { isDefault: true });
                           fetchAddresses();
                         } catch (err) {
                           alert('Failed to set address as default');

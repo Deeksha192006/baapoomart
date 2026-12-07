@@ -23,7 +23,7 @@ router.get(
 // Vendor: View own subscription invoices
 router.get(
   '/my-invoices',
-  authorize('VENDOR'),
+  authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'),
   vendorSubscriptionInvoiceController.getMySubscriptionInvoices
 );
 

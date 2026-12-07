@@ -58,12 +58,20 @@ export const SuperAdminProductForm = () => {
     price: 799,
     fairCoinPrice: 7990,
     discountValue: 20,
+    taxRate: 5,
+    hsnCode: '',
     stock: 50,
     minStockLevel: 5,
     sku: '',
     weight: 0.5,
+    weightUnit: 'KG',
+    length: 10,
+    width: 10,
+    height: 10,
+    dimensionUnit: 'CM',
     availableSizes: 'M, L, XL',
     availableColors: 'Black, Blue, White',
+    isFeatured: false,
     status: 'APPROVED',
   });
 
@@ -92,10 +100,16 @@ export const SuperAdminProductForm = () => {
         setFormData((prev) => ({ ...prev, categoryId: catList[0]._id }));
       }
 
-      // If Edit mode, load product details
+      // If Edit mode, load product details directly by ID
       if (isEdit) {
-        const prodRes = await superAdminService.getProducts({ search: id });
-        const prod = prodRes?.products?.find((p) => p._id === id || p.sku === id);
+        let prod = null;
+        try {
+          const singleRes = await superAdminService.getProductById(id);
+          prod = singleRes?.product || singleRes;
+        } catch (_) {
+          const prodRes = await superAdminService.getProducts({ search: id });
+          prod = prodRes?.products?.find((p) => p._id === id || p.sku === id);
+        }
         if (prod) {
           setFormData({
             sourceType: prod.sourceType || 'SUPER_ADMIN',
@@ -111,12 +125,20 @@ export const SuperAdminProductForm = () => {
             price: prod.price || 0,
             fairCoinPrice: prod.fairCoinPrice || (prod.price * rate),
             discountValue: prod.discountValue || 0,
+            taxRate: prod.taxRate ?? 5,
+            hsnCode: prod.hsnCode || '',
             stock: prod.stock || 0,
             minStockLevel: prod.minStockLevel || prod.lowStockThreshold || 5,
             sku: prod.sku || '',
-            weight: prod.weight || 0,
+            weight: prod.weight || 0.5,
+            weightUnit: prod.weightUnit || 'KG',
+            length: prod.length || 10,
+            width: prod.width || 10,
+            height: prod.height || 10,
+            dimensionUnit: prod.dimensionUnit || 'CM',
             availableSizes: Array.isArray(prod.availableSizes) ? prod.availableSizes.join(', ') : '',
             availableColors: Array.isArray(prod.availableColors) ? prod.availableColors.join(', ') : '',
+            isFeatured: Boolean(prod.isFeatured),
             status: prod.status || 'APPROVED',
           });
         }
@@ -529,6 +551,97 @@ export const SuperAdminProductForm = () => {
                 <option value="APPROVED">Active & Published</option>
                 <option value="INACTIVE">Inactive (Hidden)</option>
               </select>
+            </div>
+
+            <div>
+              <label className="block text-slate-700 font-bold mb-1">GST / Tax Rate (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="28"
+                value={formData.taxRate}
+                onChange={(e) => setFormData({ ...formData, taxRate: Number(e.target.value) })}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-mono font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-700 font-bold mb-1">HSN Code</label>
+              <input
+                type="text"
+                placeholder="e.g. 6109"
+                value={formData.hsnCode}
+                onChange={(e) => setFormData({ ...formData, hsnCode: e.target.value })}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-700 font-bold mb-1">Shipping Weight & Unit *</label>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.05"
+                  value={formData.weight}
+                  onChange={(e) => setFormData({ ...formData, weight: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-mono font-bold"
+                />
+                <select
+                  value={formData.weightUnit}
+                  onChange={(e) => setFormData({ ...formData, weightUnit: e.target.value })}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2.5 text-slate-900 font-bold"
+                >
+                  <option value="KG">KG</option>
+                  <option value="GRAM">GRAM</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="sm:col-span-2 md:col-span-3 grid grid-cols-3 gap-3 pt-1">
+              <div>
+                <label className="block text-slate-700 font-bold mb-1">Length ({formData.dimensionUnit})</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={formData.length}
+                  onChange={(e) => setFormData({ ...formData, length: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-700 font-bold mb-1">Width ({formData.dimensionUnit})</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={formData.width}
+                  onChange={(e) => setFormData({ ...formData, width: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-700 font-bold mb-1">Height ({formData.dimensionUnit})</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={formData.height}
+                  onChange={(e) => setFormData({ ...formData, height: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="sm:col-span-2 md:col-span-3 flex items-center gap-2 pt-1">
+              <input
+                type="checkbox"
+                id="sa-featured-checkbox"
+                checked={formData.isFeatured}
+                onChange={(e) => setFormData({ ...formData, isFeatured: e.target.checked })}
+                className="w-4 h-4 text-blue-600 rounded"
+              />
+              <label htmlFor="sa-featured-checkbox" className="text-slate-800 font-bold cursor-pointer">
+                Highlight as Featured Product on Customer Storefront
+              </label>
             </div>
           </div>
         </motion.div>

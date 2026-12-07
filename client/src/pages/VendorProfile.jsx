@@ -188,6 +188,12 @@ export const VendorProfile = () => {
                   <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">Business Type</p>
                   <p className="text-base font-bold text-slate-900 mt-0.5">{business?.businessType || 'General Merchant'}</p>
                 </div>
+                <div className="col-span-2 pt-1">
+                  <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">Special Product Category</p>
+                  <p className="text-sm font-bold text-indigo-700 mt-0.5">
+                    {business?.specialProductCategoryLabel || business?.specialProductCategory || 'None / Not Applicable'}
+                  </p>
+                </div>
                 <div className="col-span-2 pt-2">
                   <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">Description</p>
                   <p className="text-sm text-slate-700 mt-1 leading-relaxed">
@@ -338,6 +344,42 @@ export const VendorProfile = () => {
               <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
                 <span className="text-xs text-slate-700 font-bold">Business Proof</span>
                 <span>{renderStatus(kyc?.businessProofStatus)}</span>
+              </div>
+              <div
+                className={`p-3 rounded-xl border space-y-2 ${
+                  business?.specialProductCategory || kyc?.specialCategoryProofUpload
+                    ? 'bg-indigo-50/60 border-indigo-200/80'
+                    : 'bg-slate-50 border-slate-100'
+                }`}
+              >
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-xs text-slate-700 font-bold">
+                    {business?.specialProductCategoryLabel
+                      ? `${business.specialProductCategoryLabel} Proof`
+                      : 'Special Category Proof (Optional)'}
+                  </span>
+                  {business?.specialProductCategory || kyc?.specialCategoryProofUpload ? (
+                    <span>{renderStatus(kyc?.specialCategoryProofStatus)}</span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">
+                      NOT SELECTED
+                    </span>
+                  )}
+                </div>
+                {kyc?.specialCategoryProofUpload && (
+                  <a
+                    href={kyc.specialCategoryProofUpload}
+                    target="_blank"
+                    rel="noreferrer"
+                    download="special-category-proof"
+                    className="inline-block text-[11px] font-bold text-indigo-700 hover:underline"
+                  >
+                    View / Download Uploaded Proof
+                  </a>
+                )}
+                {kyc?.specialCategoryProofReason && (
+                  <p className="text-[11px] text-rose-600 italic">Reason: {kyc.specialCategoryProofReason}</p>
+                )}
               </div>
               <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
                 <span className="text-xs text-slate-700 font-bold flex items-center gap-1.5">

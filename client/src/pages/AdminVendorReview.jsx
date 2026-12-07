@@ -155,6 +155,9 @@ export const AdminVendorReview = () => {
   }
 
   const { vendor, business, location, kyc, bank, statusHistory } = vendorData;
+  const requiresSpecialCategoryVerification = Boolean(business?.specialProductCategory);
+  const isSpecialCategoryProofVerified =
+    !requiresSpecialCategoryVerification || kyc?.specialCategoryProofStatus === 'VERIFIED';
 
   const renderStatusBadge = (status) => {
     if (status === 'VERIFIED' || status === 'APPROVED') {
@@ -218,7 +221,13 @@ export const AdminVendorReview = () => {
           {vendor.status !== 'APPROVED' && (
             <button
               onClick={() => setShowStatusModal('APPROVED')}
-              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5"
+              disabled={!isSpecialCategoryProofVerified}
+              title={
+                !isSpecialCategoryProofVerified
+                  ? 'Verify the Special Category Proof document below before approving this vendor'
+                  : 'Approve Store'
+              }
+              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5"
             >
               <CheckCircle className="w-4 h-4" /> Approve Store
             </button>
@@ -261,6 +270,22 @@ export const AdminVendorReview = () => {
                 <p className="text-sm font-semibold text-slate-900 mt-0.5">
                   {vendor.userId?.email} / {vendor.phone}
                 </p>
+                {(vendor.whatsappNumber || vendor.phone) && (
+                  <a
+                    href={`https://wa.me/${(() => {
+                      const digits = String(vendor.whatsappNumber || vendor.phone).replace(/[^0-9]/g, '');
+                      return digits.length === 10 ? `91${digits}` : digits;
+                    })()}?text=${encodeURIComponent(
+                      `Dear ${vendor.userId?.name || vendor.storeName}, warm greetings from BAAPOO MART! Thank you for joining us as a vendor partner with "${vendor.storeName}".`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Send WhatsApp Greeting
+                  </a>
+                )}
               </div>
               <div>
                 <p className="text-xs text-slate-500 font-bold uppercase tracking-wider">Business Type</p>
@@ -270,8 +295,40 @@ export const AdminVendorReview = () => {
                 <p className="text-xs text-slate-500 font-bold uppercase tracking-wider">GST Registered</p>
                 <p className="text-sm font-semibold text-slate-900 mt-0.5">{business?.gstNumber || 'Not Registered'}</p>
               </div>
+              <div className="col-span-2 pt-2 border-t border-slate-100">
+                <p className="text-xs text-slate-500 font-bold uppercase tracking-wider">
+                  Special Product Category / Program Certification
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  {business?.specialProductCategory ? (
+                    <>
+                      <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
+                        {business.specialProductCategoryLabel || business.specialProductCategory}
+                      </span>
+                      {renderStatusBadge(kyc?.specialCategoryProofStatus || 'PENDING')}
+                    </>
+                  ) : (
+                    <span className="text-sm font-medium text-slate-500">None / Not Applicable (Standard Vendor)</span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
+
+          {!isSpecialCategoryProofVerified && vendor.status !== 'APPROVED' && (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3 text-xs text-amber-900">
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Action Required Before Processing Approval</p>
+                <p className="mt-0.5">
+                  This vendor selected{' '}
+                  <strong>{business?.specialProductCategoryLabel || business?.specialProductCategory}</strong>.
+                  Please open and verify their uploaded proof document under <strong>Document Verification</strong> below
+                  before approving this store.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Location */}
           <div className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-7 shadow-xs">
@@ -401,6 +458,64 @@ export const AdminVendorReview = () => {
                   Verify
                 </button>
               </div>
+            </div>
+
+            {/* Special Product Category Proof */}
+            <div
+              className={`flex flex-col sm:flex-row justify-between items-start sm:items-center p-4 rounded-2xl border gap-4 ${
+                business?.specialProductCategory || kyc?.specialCategoryProofUpload
+                  ? 'bg-indigo-50/60 border-indigo-200/80'
+                  : 'bg-slate-50 border-slate-200/70'
+              }`}
+            >
+              <div>
+                <div className="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                  <span>
+                    Special Category Proof{' '}
+                    {business?.specialProductCategory
+                      ? `(${business?.specialProductCategoryLabel || business?.specialProductCategory})`
+                      : '(Optional)'}
+                  </span>
+                  {business?.specialProductCategory || kyc?.specialCategoryProofUpload ? (
+                    renderStatusBadge(kyc?.specialCategoryProofStatus || 'PENDING')
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-bold border border-slate-200">
+                      NOT APPLICABLE
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-slate-600 mt-1">
+                  {kyc?.specialCategoryProofUpload
+                    ? 'Supporting proof submitted by vendor — verify before approving vendor.'
+                    : business?.specialProductCategory
+                      ? 'Category selected, awaiting proof document upload.'
+                      : 'Optional program certification not selected (FPO / Women SHG / Make in India / Startup India).'}
+                </div>
+                {kyc?.specialCategoryProofReason && (
+                  <div className="text-xs text-rose-600 mt-1 italic font-medium">
+                    Reason: {kyc.specialCategoryProofReason}
+                  </div>
+                )}
+              </div>
+              {(business?.specialProductCategory || kyc?.specialCategoryProofUpload) && (
+                <div className="flex gap-2">
+                  {kyc?.specialCategoryProofUpload && (
+                    <button
+                      type="button"
+                      onClick={() => openDocument(kyc.specialCategoryProofUpload)}
+                      className="px-3.5 py-1.5 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-xs cursor-pointer"
+                    >
+                      View Proof
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setShowDocReview('specialCategory')}
+                    className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
+                  >
+                    Verify
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

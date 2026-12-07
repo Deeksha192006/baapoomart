@@ -10,13 +10,37 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { parseDateRange } from './salesAnalyticsController.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
 // =========================================================================
 // 1. VENDOR: 3% DIRECT REFERRAL COMMISSION SUMMARY & REFERRED VENDORS
 // =========================================================================
 export const getVendorReferralSummary = asyncWrapper(async (req, res) => {
-  const vendor = await Vendor.findOne({ userId: req.user._id });
+  const vendor = await resolveVendorForRequest(req);
   if (!vendor) {
+    if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          {
+            metrics: {
+              referralCommissionRate: 3,
+              totalReferredVendorsCount: 0,
+              totalReferredSales: 0,
+              totalCommissionEarned: 0,
+              pendingDelivery: 0,
+              onHold7Days: 0,
+              eligibleForPayout: 0,
+              totalPaidOut: 0,
+              totalCancelled: 0,
+              availableBalance: 0,
+            },
+            referredVendors: [],
+          },
+          'Vendor direct referral commission summary retrieved successfully'
+        )
+      );
+    }
     throw new ApiError(404, 'Vendor profile not found');
   }
 
@@ -132,8 +156,17 @@ export const getVendorReferralSummary = asyncWrapper(async (req, res) => {
 // 2. VENDOR: 3% DIRECT REFERRAL TRANSACTIONS LIST
 // =========================================================================
 export const getVendorReferralTransactions = asyncWrapper(async (req, res) => {
-  const vendor = await Vendor.findOne({ userId: req.user._id });
+  const vendor = await resolveVendorForRequest(req);
   if (!vendor) {
+    if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          { transactions: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } },
+          'Vendor referral transactions retrieved'
+        )
+      );
+    }
     throw new ApiError(404, 'Vendor profile not found');
   }
 
@@ -432,7 +465,7 @@ export const exportAdminReferralCommissionsCsv = asyncWrapper(async (req, res) =
     .sort({ createdAt: -1 })
     .lean();
 
-  let csv = 'Referral Commission ID,Order Number,Suborder Number,Referrer Vendor,Selling Vendor,Sale Amount (INR),Referral Rate (%),Referral Commission (INR),Settlement Status,Delivered At,Eligible At (7-Day Holding),Paid At,Payout Reference\n';
+  let csv = '\uFEFFReferral Commission ID,Order Number,Suborder Number,Referrer Vendor,Selling Vendor,Sale Amount (INR),Referral Rate (%),Referral Commission (INR),Settlement Status,Delivered At,Eligible At (15-Day Holding),Paid At,Payout Reference\n';
 
   records.forEach((r) => {
     const row = [

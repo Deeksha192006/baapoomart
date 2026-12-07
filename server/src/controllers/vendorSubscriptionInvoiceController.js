@@ -3,6 +3,7 @@ import { Vendor } from '../models/Vendor.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
 export const vendorSubscriptionInvoiceController = {
   /**
@@ -10,8 +11,17 @@ export const vendorSubscriptionInvoiceController = {
    */
   async getMySubscriptionInvoices(req, res, next) {
     try {
-      const vendor = await Vendor.findOne({ userId: req.user._id });
+      const vendor = await resolveVendorForRequest(req);
       if (!vendor) {
+        if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+          return res.status(200).json(
+            new ApiResponse(
+              200,
+              { invoices: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } },
+              'Vendor subscription invoices retrieved successfully'
+            )
+          );
+        }
         throw new ApiError(404, 'Vendor account not found for this user', ERROR_CODES.NOT_FOUND);
       }
 

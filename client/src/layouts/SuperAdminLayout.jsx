@@ -54,29 +54,27 @@ export const SuperAdminLayout = () => {
       {/* 2. Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Minimal Mobile Header Control (Drawer Toggle Only - NOT a Navbar) */}
-        <div className="lg:hidden sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-2.5">
+        <div className="lg:hidden sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
-              className="p-1.5 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+              className="p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition shrink-0"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-indigo-950 text-white flex items-center justify-center font-bold text-xs">
-                <Crown className="w-3.5 h-3.5 text-amber-400" />
-              </div>
-              <span className="font-extrabold text-sm text-slate-900">{currentTitle}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <img src="/images/baapoo-mart-logo.png" alt="BAAPOO MART" className="h-12 sm:h-14 w-auto object-contain shrink-0" />
+              <span className="font-extrabold text-sm text-slate-900 truncate">{currentTitle}</span>
             </div>
           </div>
-          <span className="text-[10px] font-black text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full uppercase tracking-wider">
+          <span className="text-[10px] font-black text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
             HQ Privileged
           </span>
         </div>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-5 lg:p-6 max-w-[1680px] w-full mx-auto">
           <Outlet />
         </main>
       </div>

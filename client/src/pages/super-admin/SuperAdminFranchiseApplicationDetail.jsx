@@ -27,6 +27,7 @@ import {
   Check,
 } from 'lucide-react';
 import franchiseVendorService from '../../services/franchiseVendorService';
+import api from '../../services/api';
 
 export const SuperAdminFranchiseApplicationDetail = () => {
   const { id } = useParams();
@@ -163,6 +164,24 @@ export const SuperAdminFranchiseApplicationDetail = () => {
   }
 
   const { vendor, user, business, address, kyc, bank, activities } = data;
+  const requiresSpecialProof = Boolean(business?.specialProductCategory);
+  const isSpecialProofVerified = !requiresSpecialProof || kyc?.specialCategoryProofStatus === 'VERIFIED';
+
+  const handleVerifySpecialDoc = async (docStatus) => {
+    const reason =
+      docStatus === 'REJECTED' ? window.prompt('Enter rejection reason for this special category proof:') : '';
+    if (docStatus === 'REJECTED' && !reason?.trim()) return;
+    try {
+      await api.put(`/admin/vendors/${id}/documents/specialCategory/verify`, {
+        status: docStatus,
+        reason: reason || '',
+      });
+      showToast(`Special Category Proof marked ${docStatus}`, 'success');
+      loadApplication();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to update proof verification', 'error');
+    }
+  };
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -216,7 +235,13 @@ export const SuperAdminFranchiseApplicationDetail = () => {
 
           <button
             onClick={() => handleOpenReviewModal('APPROVE')}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5"
+            disabled={!isSpecialProofVerified}
+            title={
+              !isSpecialProofVerified
+                ? 'Verify Special Category Proof in Section 6 before approving'
+                : 'Approve & Activate Vendor'
+            }
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5"
           >
             <CheckCircle className="w-4 h-4" />
             Approve & Activate Vendor
@@ -382,6 +407,23 @@ export const SuperAdminFranchiseApplicationDetail = () => {
               <p className="font-semibold text-slate-900 mt-0.5">{business?.businessType || 'Retail'}</p>
             </div>
             <div className="col-span-2">
+              <p className="text-slate-400 font-medium">Special Product Category (Optional)</p>
+              <p className="font-semibold text-slate-900 mt-0.5">
+                {business?.specialProductCategory ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">
+                      {business.specialProductCategoryLabel || business.specialProductCategory}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold">
+                      Proof: {kyc?.specialCategoryProofStatus || 'PENDING'}
+                    </span>
+                  </span>
+                ) : (
+                  'None / Not Applicable'
+                )}
+              </p>
+            </div>
+            <div className="col-span-2">
               <p className="text-slate-400 font-medium">Store Description</p>
               <p className="font-medium text-slate-700 mt-0.5">
                 {business?.storeDescription || 'No description provided.'}
@@ -489,13 +531,31 @@ export const SuperAdminFranchiseApplicationDetail = () => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => openDocumentViewer(doc)}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold flex items-center gap-1.5 transition"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>View</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {doc.docKey === 'specialCategory' && doc.status !== 'VERIFIED' && (
+                      <>
+                        <button
+                          onClick={() => handleVerifySpecialDoc('VERIFIED')}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition"
+                        >
+                          Verify Proof
+                        </button>
+                        <button
+                          onClick={() => handleVerifySpecialDoc('REJECTED')}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    <button
+                      onClick={() => openDocumentViewer(doc)}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold flex items-center gap-1.5 transition"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>View</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

@@ -12,7 +12,8 @@ import './Territory.js';
 
 const vendorShippingAddressSchema = new mongoose.Schema(
   {
-    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', required: true, index: true },
+    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null, index: true },
+    sourceType: { type: String, enum: ['VENDOR', 'SUPER_ADMIN'], default: 'VENDOR', index: true },
     contactName: { type: String, required: true },
     businessName: { type: String, required: true },
     phone: { type: String, required: true },

@@ -69,4 +69,16 @@ export const env = {
   SHIPROCKET_PASSWORD: process.env.SHIPROCKET_PASSWORD || process.env.SHIPROCKET_API_KEY || '',
   SHIPROCKET_BASE_URL: process.env.SHIPROCKET_BASE_URL || 'https://apiv2.shiprocket.in/v1/external',
   SHIPROCKET_WEBHOOK_SECRET: process.env.SHIPROCKET_WEBHOOK_SECRET || process.env.SHIPROCKET_API_KEY || 'sr_webhook_demo',
+  // ── Email / SMTP Configuration ──────────────────────────────────────────────
+  SMTP_HOST: process.env.SMTP_HOST || 'smtp.gmail.com',
+  SMTP_PORT: Number(process.env.SMTP_PORT) || 587,
+  SMTP_SECURE: String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true',
+  SMTP_USER: process.env.SMTP_USER || 'baapoomart.sales@gmail.com',
+  SMTP_PASS: process.env.SMTP_PASS || '',
+  EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME || 'BAAPOO MART',
+  EMAIL_FROM_ADDRESS: process.env.EMAIL_FROM_ADDRESS || 'baapoomart.sales@gmail.com',
+  // ── WhatsApp Cloud API (Optional Automatic Messaging) ───────────────────────
+  WHATSAPP_ACCESS_TOKEN: process.env.WHATSAPP_ACCESS_TOKEN || '',
+  WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+  WHATSAPP_API_VERSION: process.env.WHATSAPP_API_VERSION || 'v20.0',
 };

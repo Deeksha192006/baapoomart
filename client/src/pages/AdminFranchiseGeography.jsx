@@ -71,7 +71,7 @@ export const AdminFranchiseGeography = () => {
         ...formData,
         pincodes: formData.pincodes.split(',').map(p => p.trim()).filter(Boolean)
       };
-      await api.post('/admin/territories', payload);
+      await api.post('/franchises/territories', payload);
       alert('Territory added successfully');
       setFormData({ type: 'STATE', name: '', code: '', parentTerritory: '', pincodes: '' });
       if (formData.type === 'STATE') fetchStates();

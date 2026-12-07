@@ -36,7 +36,7 @@ export const AuthLayout = ({
       <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* Main Centered Container */}
-      <div className="relative w-full max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-center gap-10 lg:gap-14 z-10 my-auto">
+      <div className="relative w-full max-w-[1440px] mx-auto flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-12 z-10 my-auto">
         {/* Left Column: Brand Hero Artwork & Badges */}
         <motion.div
           initial={{ opacity: 0, x: -25 }}
@@ -60,11 +60,11 @@ export const AuthLayout = ({
           {/* Central Logo Display */}
           <div className="relative w-full my-2">
             <div className="relative w-full rounded-3xl p-6 bg-gradient-to-br from-white via-[#F7F7F9] to-red-50/40 border border-slate-200/90 shadow-xl overflow-hidden flex flex-col items-center text-center">
-              <div className="py-4">
+              <div className="py-3">
                 <img
                   src="/images/baapoo-mart-logo.png"
                   alt="BAAPOO MART: BUY INDIAN • BUILD INDIA"
-                  className="max-h-48 w-auto object-contain drop-shadow-sm select-none"
+                  className="max-h-56 w-auto object-contain drop-shadow-sm select-none"
                 />
               </div>
 

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import api from '../services/api';
+import { useSelector } from 'react-redux';
+import api, { getAccessToken } from '../services/api';
 import { Search, Filter, ShoppingBag, Coins, Star, ArrowUpDown, Heart, X, Check, ArrowRight, Flag } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ProductCard from '../components/ProductCard';
 
 export const Products = () => {
+  const { isAuthenticated } = useSelector((state) => state.auth);
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -30,10 +32,13 @@ export const Products = () => {
   const [sort, setSort] = useState(searchParams.get('sort') || 'newest');
 
   useEffect(() => {
-    fetchWishlist();
     fetchCategories();
     fetchBrands();
   }, []);
+
+  useEffect(() => {
+    fetchWishlist();
+  }, [isAuthenticated]);
 
   useEffect(() => {
     fetchProducts();
@@ -49,6 +54,10 @@ export const Products = () => {
   }, [searchParams]);
 
   const fetchWishlist = async () => {
+    if (!isAuthenticated || !getAccessToken()) {
+      setWishlistProductIds([]);
+      return;
+    }
     try {
       const res = await api.get('/wishlist');
       if (res.data?.success && res.data.data?.wishlist) {
@@ -393,12 +402,12 @@ export const Products = () => {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 bg-[#FFFFFF] min-h-screen">
+    <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-6 space-y-6 bg-[#FFFFFF] min-h-screen">
       {/* Header Panel */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white border border-slate-200/90 p-6 rounded-2xl shadow-xs">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white border border-slate-200/90 p-4 sm:p-5 rounded-2xl shadow-xs">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-black text-[#222222] tracking-tight">Marketplace Catalog</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight">Marketplace Catalog</h1>
             <span className="text-xs font-black text-[#30358F] bg-[#30358F]/10 border border-[#30358F]/20 px-2.5 py-0.5 rounded-full">
               {totalCount} Products
             </span>
@@ -407,9 +416,9 @@ export const Products = () => {
         </div>
 
         {/* Search & Mobile Filter Toggle */}
-        <div className="flex items-center gap-2">
-          <form onSubmit={handleSearchSubmit} className="flex gap-2 flex-1 md:flex-initial">
-            <div className="relative flex-1 md:w-80">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <form onSubmit={handleSearchSubmit} className="flex gap-2 flex-1 min-w-0 md:flex-initial">
+            <div className="relative flex-1 min-w-0 md:w-80">
               <input
                 type="text"
                 value={search}
@@ -421,7 +430,7 @@ export const Products = () => {
             </div>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#ED1C2E] hover:bg-[#D91425] text-white text-xs font-black rounded-xl shadow-xs transition-all uppercase tracking-wider"
+              className="px-4 sm:px-5 py-2.5 bg-[#ED1C2E] hover:bg-[#D91425] text-white text-xs font-black rounded-xl shadow-xs transition-all uppercase tracking-wider shrink-0"
             >
               Search
             </button>
@@ -438,9 +447,9 @@ export const Products = () => {
       </div>
 
       {/* Main Grid: Filters on Left, Product Grid on Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6">
         {/* Desktop Filter Sidebar */}
-        <aside className="hidden lg:block bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs h-fit sticky top-24">
+        <aside className="hidden lg:block lg:col-span-3 xl:col-span-2 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs h-fit sticky top-24">
           {filterSidebarContent}
         </aside>
 
@@ -486,7 +495,7 @@ export const Products = () => {
         </AnimatePresence>
 
         {/* Product Catalog Area */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="lg:col-span-9 xl:col-span-10 space-y-5">
           {/* Active Filter Chips & Sorting Header */}
           <div className="flex flex-wrap items-center justify-between gap-4 bg-white border border-slate-200/90 px-4 py-3 rounded-2xl shadow-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -537,7 +546,7 @@ export const Products = () => {
 
           {/* Catalog Listing */}
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
               {Array.from({ length: 9 }).map((_, i) => (
                 <div key={i} className="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-3 animate-pulse">
                   <div className="aspect-square bg-slate-100 rounded-xl" />
@@ -565,7 +574,7 @@ export const Products = () => {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
                 {products.map((prod) => (
                   <ProductCard
                     key={prod._id}

@@ -268,9 +268,10 @@ export const returnService = {
       throw new ApiError(400, 'Returns and replacements are only allowed after delivery', ERROR_CODES.BAD_REQUEST);
     }
 
-    // Determine vendor
-    const primaryVendorId = suborder?.vendorId || fulfillment?.vendorId || order.items[0]?.vendorId;
-    if (!primaryVendorId) {
+    // Determine vendor (null allowed for Super Admin Direct orders)
+    const isSuperAdminDirectOrder = suborder?.sourceType === 'SUPER_ADMIN' || (!suborder?.vendorId && !fulfillment?.vendorId && !order.items[0]?.vendorId);
+    const primaryVendorId = isSuperAdminDirectOrder ? null : (suborder?.vendorId || fulfillment?.vendorId || order.items[0]?.vendorId);
+    if (!primaryVendorId && !isSuperAdminDirectOrder) {
       throw new ApiError(400, 'Could not determine vendor for this return request', ERROR_CODES.BAD_REQUEST);
     }
 
@@ -975,7 +976,7 @@ export const returnService = {
           suborder.status = 'CANCELLED';
           await suborder.save(opts);
 
-          if (wasPaid && suborder.vendorEarning > 0) {
+          if (wasPaid && suborder.vendorEarning > 0 && suborder.vendorId && suborder.sourceType !== 'SUPER_ADMIN') {
             // Debit Vendor balance
             const updatedVendor = await Vendor.findByIdAndUpdate(
               suborder.vendorId,

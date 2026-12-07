@@ -10,6 +10,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { parseDateRange } from './salesAnalyticsController.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
 function round2(val) {
   return Math.round((Number(val) || 0) * 100) / 100;
@@ -253,9 +254,33 @@ export const getVendorDailySales = asyncWrapper(async (req, res) => {
     limit = 25,
   } = req.query;
 
-  // Identify vendor
-  const vendor = await Vendor.findOne({ userId: req.user._id }).lean();
+  // Identify vendor (supports Super Admin previewing Vendor Portal)
+  const vendor = await resolveVendorForRequest(req, { lean: true });
   if (!vendor) {
+    if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          {
+            summary: {
+              todaySales: 0,
+              ordersCount: 0,
+              productsSold: 0,
+              platformCommission: 0,
+              vendorEarnings: 0,
+              pendingSettlements: 0,
+              completedPayouts: 0,
+              refundsAndReversals: 0,
+            },
+            items: [],
+            pagination: { page: 1, limit: 25, total: 0, pages: 1 },
+            trends: [],
+            dateRange: parseDateRange(range, startDate, endDate),
+          },
+          'Vendor Daily Sales Report retrieved'
+        )
+      );
+    }
     throw new ApiError(403, 'Vendor profile not found for this account', ERROR_CODES.FORBIDDEN);
   }
 
@@ -557,8 +582,15 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
       });
     });
   } else if (type === 'vendor') {
-    const vendor = await Vendor.findOne({ userId: req.user._id }).lean();
-    if (!vendor) throw new ApiError(403, 'Vendor profile not found', ERROR_CODES.FORBIDDEN);
+    const vendor = await resolveVendorForRequest(req, { lean: true });
+    if (!vendor) {
+      if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', `attachment; filename="vendor-sales-${range.toLowerCase()}-${Date.now()}.csv"`);
+        return res.status(200).send('Order ID,Date,Product,Qty,Price,Sale Amount,5% Platform Fee,95% Vendor Earnings,Payment Status,Delivery Status,Settlement Status\n');
+      }
+      throw new ApiError(403, 'Vendor profile not found', ERROR_CODES.FORBIDDEN);
+    }
 
     const orders = await Order.find({
       'items.vendorId': vendor._id,

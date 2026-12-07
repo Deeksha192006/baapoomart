@@ -16,7 +16,7 @@ export const spinService = {
 
     // Seed default spin wheel with EXACTLY 5 DIVISIONS (3 Fair Coins + 2 Products) if none exists
     if (!wheel) {
-      const sampleProducts = await Product.find({ status: 'APPROVED' }).limit(2);
+      const sampleProducts = await Product.find({ status: { $in: ['APPROVED', 'ACTIVE'] } }).limit(2);
 
       wheel = await SpinWheel.create({
         title: 'Daily FairKart Spin & Win',
@@ -284,7 +284,7 @@ export const spinService = {
 
   async getSuperAdminWheelConfig() {
     const wheel = await this.getActiveWheel();
-    const products = await Product.find({ status: 'APPROVED' })
+    const products = await Product.find({ status: { $in: ['APPROVED', 'ACTIVE'] } })
       .select('_id name price images category brand')
       .sort({ createdAt: -1 })
       .limit(100);

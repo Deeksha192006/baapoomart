@@ -182,9 +182,13 @@ export const refundService = {
           }
           if (returnedItemsTotal <= 0) returnedItemsTotal = amountToRefund;
 
-          // Proportional earnings: 5% platform commission means 95% was vendor earnings
-          const vendorEarningDebit = moneyUtils.roundMoney(returnedItemsTotal * 0.95);
-          const platformFeeDebit = moneyUtils.roundMoney(returnedItemsTotal * 0.05);
+          // Proportional reversal based on saved suborder two-stage commission vs vendor earning ratio
+          const subTotal = Number(suborder.subtotal || suborder.itemsSubtotal || returnedItemsTotal || 1);
+          const commRatio = suborder.platformCommission != null && subTotal > 0
+            ? suborder.platformCommission / subTotal
+            : 0.05;
+          const platformFeeDebit = moneyUtils.roundMoney(returnedItemsTotal * commRatio);
+          const vendorEarningDebit = moneyUtils.subtractMoney(returnedItemsTotal, platformFeeDebit);
 
           // Debit Vendor balance
           const updatedVendor = await Vendor.findByIdAndUpdate(

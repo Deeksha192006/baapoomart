@@ -30,7 +30,9 @@ import {
   FileSpreadsheet,
   AlertTriangle,
   RotateCcw,
+  Percent,
 } from 'lucide-react';
+import { CommissionExcelViewerModal } from '../../components/admin/CommissionExcelViewerModal';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -76,7 +78,16 @@ export const SuperAdminSalesReport = () => {
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('ALL');
   const [orderStatusFilter, setOrderStatusFilter] = useState('ALL');
   const [vendorFilter, setVendorFilter] = useState('');
-  const [viewMode, setViewMode] = useState('line-items'); // 'line-items' | 'orders'
+  const [viewMode, setViewMode] = useState('orders'); // 'orders' | 'line-items'
+  const [filteredCommissionTotals, setFilteredCommissionTotals] = useState({
+    totalOrders: 0,
+    totalProductsSold: 0,
+    totalSalesRevenue: 0,
+    totalPlatformFeeEarnings: 0,
+    totalProductCommissionEarnings: 0,
+    totalSuperAdminCommissionEarnings: 0,
+    totalSellerEarnings: 0,
+  });
 
   // Data States
   const [overviewData, setOverviewData] = useState(null);
@@ -98,6 +109,13 @@ export const SuperAdminSalesReport = () => {
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
 
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+
+  // Excel Viewer & Authenticated Excel Export state
+  const [excelViewerOpen, setExcelViewerOpen] = useState(false);
+  const [excelWorkbookData, setExcelWorkbookData] = useState(null);
+  const [excelViewerLoading, setExcelViewerLoading] = useState(false);
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
   const [expandedOrders, setExpandedOrders] = useState(new Set());
 
   // Determine Channel from activeTab
@@ -149,6 +167,9 @@ export const SuperAdminSalesReport = () => {
 
       const res = await superAdminService.getSalesOrders(params);
       setSalesItems(res.items || []);
+      if (res.filteredCommissionTotals) {
+        setFilteredCommissionTotals(res.filteredCommissionTotals);
+      }
       if (res.pagination) {
         setPagination(res.pagination);
       }
@@ -262,6 +283,7 @@ export const SuperAdminSalesReport = () => {
   const handleExport = async (format = 'line-items') => {
     try {
       setExportMenuOpen(false);
+      setDownloadingCsv(true);
       const params = {
         range,
         channel: currentChannel,
@@ -272,16 +294,63 @@ export const SuperAdminSalesReport = () => {
         params.endDate = customEnd;
       }
       const blobData = await superAdminService.exportSalesCsv(params);
-      const url = window.URL.createObjectURL(new Blob([blobData]));
+      const url = window.URL.createObjectURL(new Blob([blobData], { type: 'text/csv;charset=utf-8;' }));
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', `baapoo_mart_sales_${format}_${range.toLowerCase()}_${Date.now()}.csv`);
       document.body.appendChild(link);
       link.click();
       link.remove();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error('CSV Export failed:', err);
       alert('Failed to generate export file');
+    } finally {
+      setDownloadingCsv(false);
+    }
+  };
+
+  const handleDownloadSalesExcel = async () => {
+    try {
+      setExportMenuOpen(false);
+      setDownloadingExcel(true);
+      const params = { range, channel: currentChannel };
+      if (range === 'CUSTOM' && customStart && customEnd) {
+        params.startDate = customStart;
+        params.endDate = customEnd;
+      }
+      const blobData = await superAdminService.exportSalesExcel(params);
+      const url = window.URL.createObjectURL(new Blob([blobData], { type: 'application/vnd.ms-excel;charset=utf-8;' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `baapoo_mart_sales_commission_${range.toLowerCase()}_${Date.now()}.xls`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Excel export failed:', err);
+      alert('Failed to download Excel commission report');
+    } finally {
+      setDownloadingExcel(false);
+    }
+  };
+
+  const handleOpenSalesExcelViewer = async () => {
+    try {
+      setExcelViewerOpen(true);
+      setExcelViewerLoading(true);
+      const params = { range, channel: currentChannel };
+      if (range === 'CUSTOM' && customStart && customEnd) {
+        params.startDate = customStart;
+        params.endDate = customEnd;
+      }
+      const data = await superAdminService.getSalesCommissionWorkbook(params);
+      setExcelWorkbookData(data || null);
+    } catch (err) {
+      console.error('Failed to load Excel viewer:', err);
+    } finally {
+      setExcelViewerLoading(false);
     }
   };
 
@@ -307,9 +376,9 @@ export const SuperAdminSalesReport = () => {
   }, [overviewData, range]);
 
   return (
-    <div className="min-h-screen bg-slate-50/60 p-4 md:p-8 space-y-6 text-slate-800">
+    <div className="w-full space-y-5 sm:space-y-6 text-slate-800">
       {/* 1. Header Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#30358F] via-[#1E2260] to-[#0F1138] p-6 md:p-8 text-white shadow-xl shadow-indigo-950/20">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#30358F] via-[#1E2260] to-[#0F1138] p-4 sm:p-6 lg:p-7 text-white shadow-xl shadow-indigo-950/20">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold tracking-wide text-orange-300">
@@ -327,6 +396,23 @@ export const SuperAdminSalesReport = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={handleOpenSalesExcelViewer}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition backdrop-blur-sm border border-white/20 shadow-sm"
+            >
+              <Eye className="w-4 h-4 text-emerald-300" />
+              <span>View Excel</span>
+            </button>
+
+            <button
+              onClick={handleDownloadSalesExcel}
+              disabled={downloadingExcel}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-lg shadow-emerald-900/20 disabled:opacity-60"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>{downloadingExcel ? 'Preparing Excel...' : 'Download Excel'}</span>
+            </button>
+
             <button
               onClick={() => {
                 setRefreshing(true);
@@ -509,7 +595,29 @@ export const SuperAdminSalesReport = () => {
           <div className="absolute top-0 right-0 w-1.5 h-full bg-[#F7941D]" />
         </div>
 
-        {/* Card 3: Total Products Sold */}
+        {/* Card 3: 5% Commission Collected */}
+        <div className="bg-white p-4.5 rounded-2xl border border-emerald-200/80 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:shadow-md transition">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">
+              5% Commission Collected
+            </span>
+            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+              <Percent className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <div className="text-xl font-black text-emerald-700 font-mono tracking-tight">
+              {formatINR(activeMetrics.totalCommissionCollected)}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+              <span>All Active (5%):</span>
+              <span className="font-bold text-slate-800">{formatINR(activeMetrics.totalCommissionAllActive)}</span>
+            </div>
+          </div>
+          <div className="absolute top-0 right-0 w-1.5 h-full bg-emerald-600" />
+        </div>
+
+        {/* Card 4: Total Products Sold */}
         <div className="bg-white p-4.5 rounded-2xl border border-slate-200/80 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:shadow-md transition">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
@@ -700,6 +808,65 @@ export const SuperAdminSalesReport = () => {
         </div>
       </div>
 
+      {/* 3B. Two-Stage Dynamic Commission Summary Strip */}
+      <div className="bg-white rounded-2xl border border-emerald-200/80 shadow-sm p-4 md:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <Percent className="w-4 h-4 text-emerald-600" />
+              Dynamic Two-Stage Commission Summary (5% Platform Fee + Dynamic 5% × Products)
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Stage 1: Fixed 5% Platform Fee on total order sales • Stage 2: (Products × 5%) on remaining amount • Total Super Admin = Stage 1 + Stage 2
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Total Sales Revenue</span>
+            <strong className="text-sm font-black text-slate-900 font-mono">
+              {formatINR(filteredCommissionTotals.totalSalesRevenue)}
+            </strong>
+          </div>
+          <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/70">
+            <span className="text-[10px] font-bold text-indigo-700 uppercase block">Platform Fee (5%)</span>
+            <strong className="text-sm font-black text-indigo-800 font-mono">
+              {formatINR(filteredCommissionTotals.totalPlatformFeeEarnings)}
+            </strong>
+          </div>
+          <div className="p-3 rounded-xl bg-orange-50/70 border border-orange-200/70">
+            <span className="text-[10px] font-bold text-orange-700 uppercase block">Product Comm. (N×5%)</span>
+            <strong className="text-sm font-black text-orange-800 font-mono">
+              {formatINR(filteredCommissionTotals.totalProductCommissionEarnings)}
+            </strong>
+          </div>
+          <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-200/80">
+            <span className="text-[10px] font-bold text-rose-700 uppercase block">Super Admin Comm.</span>
+            <strong className="text-sm font-black text-rose-800 font-mono">
+              {formatINR(filteredCommissionTotals.totalSuperAdminCommissionEarnings)}
+            </strong>
+          </div>
+          <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80">
+            <span className="text-[10px] font-bold text-emerald-700 uppercase block">Seller Net Earnings</span>
+            <strong className="text-sm font-black text-emerald-800 font-mono">
+              {formatINR(filteredCommissionTotals.totalSellerEarnings)}
+            </strong>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Total Orders</span>
+            <strong className="text-sm font-black text-slate-900 font-mono">
+              {filteredCommissionTotals.totalOrders}
+            </strong>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Products Sold</span>
+            <strong className="text-sm font-black text-slate-900 font-mono">
+              {filteredCommissionTotals.totalProductsSold}
+            </strong>
+          </div>
+        </div>
+      </div>
+
       {/* 4. Tab Navigation Bar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 pb-3">
         {[
@@ -707,7 +874,7 @@ export const SuperAdminSalesReport = () => {
           { id: 'VENDOR', label: 'Vendor Sales Channel', icon: Store },
           { id: 'ADMIN', label: 'Admin Sales Channel', icon: Building2 },
           { id: 'SELLERS', label: 'Sales by Seller', icon: Users },
-          { id: 'PRODUCTS', label: 'Top-Selling Products', icon: Package },
+          { id: 'PRODUCTS', label: 'Product Fee & 5% Commission', icon: Package },
           { id: 'CHARTS', label: 'Charts & Analytics', icon: BarChart3 },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -749,6 +916,20 @@ export const SuperAdminSalesReport = () => {
                 />
               </div>
 
+              {/* Seller Dropdown */}
+              <select
+                value={vendorFilter}
+                onChange={(e) => setVendorFilter(e.target.value)}
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#30358F]"
+              >
+                <option value="">Seller: All</option>
+                {(sellerData?.vendors || []).map((v) => (
+                  <option key={v.vendorId} value={v.vendorId}>
+                    {v.sellerName}
+                  </option>
+                ))}
+              </select>
+
               {/* Payment Status Dropdown */}
               <select
                 value={paymentStatusFilter}
@@ -769,6 +950,7 @@ export const SuperAdminSalesReport = () => {
                 className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#30358F]"
               >
                 <option value="ALL">Status: All</option>
+                <option value="PENDING">Pending</option>
                 <option value="CONFIRMED">Confirmed</option>
                 <option value="PROCESSING">Processing</option>
                 <option value="SHIPPED">Shipped</option>
@@ -788,6 +970,14 @@ export const SuperAdminSalesReport = () => {
             {/* View Mode Toggle */}
             <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
               <button
+                onClick={() => setViewMode('orders')}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  viewMode === 'orders' ? 'bg-white text-[#30358F] shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                Order Commission Breakdown
+              </button>
+              <button
                 onClick={() => setViewMode('line-items')}
                 className={`px-3 py-1.5 rounded-lg transition ${
                   viewMode === 'line-items' ? 'bg-white text-[#30358F] shadow-xs' : 'text-slate-500'
@@ -795,21 +985,167 @@ export const SuperAdminSalesReport = () => {
               >
                 Line Items
               </button>
-              <button
-                onClick={() => setViewMode('orders')}
-                className={`px-3 py-1.5 rounded-lg transition ${
-                  viewMode === 'orders' ? 'bg-white text-[#30358F] shadow-xs' : 'text-slate-500'
-                }`}
-              >
-                By Order
-              </button>
             </div>
           </div>
 
-          {/* Line Items Table */}
+          {/* Orders Two-Stage Commission Breakdown OR Line Items Table */}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+              {viewMode === 'orders' ? (
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-black text-slate-600 uppercase tracking-wider">
+                      <th className="py-3.5 px-3">Order ID & Date</th>
+                      <th className="py-3.5 px-3">Customer</th>
+                      <th className="py-3.5 px-3">Seller</th>
+                      <th className="py-3.5 px-3 text-center">Products</th>
+                      <th className="py-3.5 px-3 text-right">Total Sales</th>
+                      <th className="py-3.5 px-3 text-center">Fee %</th>
+                      <th className="py-3.5 px-3 text-right text-indigo-700">Platform Fee</th>
+                      <th className="py-3.5 px-3 text-right">Remaining</th>
+                      <th className="py-3.5 px-3 text-center">Prod. %</th>
+                      <th className="py-3.5 px-3 text-right text-orange-700">Prod. Comm.</th>
+                      <th className="py-3.5 px-3 text-right text-rose-700">Total Admin Comm.</th>
+                      <th className="py-3.5 px-3 text-right text-emerald-700">Seller Net</th>
+                      <th className="py-3.5 px-3 text-center">Payment</th>
+                      <th className="py-3.5 px-3 text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {loading ? (
+                      <tr>
+                        <td colSpan={14} className="py-12 text-center text-slate-400 font-bold">
+                          <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#30358F]" />
+                          Loading order commission breakdown...
+                        </td>
+                      </tr>
+                    ) : salesItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={14} className="py-12 text-center text-slate-400 font-semibold">
+                          No orders found matching selected criteria.
+                        </td>
+                      </tr>
+                    ) : (
+                      salesItems.map((ord) => {
+                        const s = ord.commissionSummary || {};
+                        const customerName = ord.userId?.name || 'Guest / Unregistered';
+                        return (
+                          <tr key={ord._id} className="hover:bg-slate-50/80 transition">
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <button
+                                onClick={() => openOrderModal(ord._id)}
+                                className="font-bold text-[#30358F] hover:underline font-mono"
+                              >
+                                {ord.orderNumber}
+                              </button>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                {new Date(ord.createdAt).toLocaleString('en-IN', {
+                                  dateStyle: 'short',
+                                  timeStyle: 'short',
+                                })}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">
+                              <button
+                                onClick={() => openCustomerModal(ord.userId?._id)}
+                                className="hover:text-[#ED1C2E] hover:underline text-left"
+                              >
+                                {customerName}
+                              </button>
+                            </td>
+                            <td className="py-3 px-3 text-slate-700 font-medium max-w-[160px] truncate" title={ord.sellerNames}>
+                              {ord.sellerNames || 'Vendor'}
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono font-black text-slate-900">
+                              {s.totalProductsCount ?? ord.items?.reduce((acc, i) => acc + (Number(i.quantity) || 1), 0) ?? 0}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                              {formatINR(s.totalSalesAmount ?? ord.itemsSubtotal ?? ord.subtotal)}
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono font-semibold text-slate-600">
+                              {s.platformFeeRate ?? 5}%
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-semibold text-indigo-700 whitespace-nowrap">
+                              {formatINR(s.platformFeeAmount)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                              {formatINR(s.remainingAfterPlatformFee)}
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono font-bold text-orange-700">
+                              {s.productCommissionRate ?? 0}%
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-semibold text-orange-700 whitespace-nowrap">
+                              {formatINR(s.productCommissionAmount)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-black text-rose-700 whitespace-nowrap">
+                              {formatINR(s.totalSuperAdminCommission)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-black text-emerald-700 whitespace-nowrap">
+                              {formatINR(s.sellerNetEarnings)}
+                            </td>
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  ord.paymentStatus === 'PAID'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : ord.paymentStatus === 'PENDING'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : ord.paymentStatus === 'REFUNDED'
+                                    ? 'bg-purple-100 text-purple-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {ord.paymentStatus}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <button
+                                onClick={() => openOrderModal(ord._id)}
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-[#30358F] hover:text-white text-slate-600 transition"
+                                title="Inspect Order Details"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  {salesItems.length > 0 && (
+                    <tfoot>
+                      <tr className="bg-emerald-50/90 border-t-2 border-slate-300 font-black text-xs">
+                        <td colSpan={3} className="py-3 px-3 text-slate-900 uppercase">
+                          Filtered Active Totals ({filteredCommissionTotals.totalOrders} orders)
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono text-slate-900">
+                          {filteredCommissionTotals.totalProductsSold}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-slate-900">
+                          {formatINR(filteredCommissionTotals.totalSalesRevenue)}
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono text-slate-600">5%</td>
+                        <td className="py-3 px-3 text-right font-mono text-indigo-800">
+                          {formatINR(filteredCommissionTotals.totalPlatformFeeEarnings)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-slate-700">—</td>
+                        <td className="py-3 px-3 text-center font-mono text-orange-700">N×5%</td>
+                        <td className="py-3 px-3 text-right font-mono text-orange-800">
+                          {formatINR(filteredCommissionTotals.totalProductCommissionEarnings)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-rose-800">
+                          {formatINR(filteredCommissionTotals.totalSuperAdminCommissionEarnings)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-emerald-800">
+                          {formatINR(filteredCommissionTotals.totalSellerEarnings)}
+                        </td>
+                        <td colSpan={2} />
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              ) : (
+                <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-black text-slate-500 uppercase tracking-wider">
                     <th className="py-3.5 px-4">Order ID & Date</th>
@@ -817,8 +1153,9 @@ export const SuperAdminSalesReport = () => {
                     <th className="py-3.5 px-4">Product Details</th>
                     <th className="py-3.5 px-4">Seller Type & Name</th>
                     <th className="py-3.5 px-4 text-center">Qty</th>
-                    <th className="py-3.5 px-4 text-right">Unit Price</th>
-                    <th className="py-3.5 px-4 text-right">Item Subtotal</th>
+                    <th className="py-3.5 px-4 text-right">Product Fee (Unit Price)</th>
+                    <th className="py-3.5 px-4 text-right">Product Total</th>
+                    <th className="py-3.5 px-4 text-right text-emerald-700">5% Commission</th>
                     <th className="py-3.5 px-4 text-right">Discount</th>
                     <th className="py-3.5 px-4 text-right">Tax</th>
                     <th className="py-3.5 px-4 text-right">Shipping</th>
@@ -831,7 +1168,7 @@ export const SuperAdminSalesReport = () => {
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
                     <tr>
-                      <td colSpan={14} className="py-12 text-center text-slate-400 font-bold">
+                      <td colSpan={15} className="py-12 text-center text-slate-400 font-bold">
                         <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#30358F]" />
                         Loading qualifying sales records...
                       </td>
@@ -917,12 +1254,17 @@ export const SuperAdminSalesReport = () => {
                         {/* Quantity */}
                         <td className="py-3 px-4 text-center font-bold text-slate-700">{item.quantity}</td>
 
-                        {/* Unit Price */}
+                        {/* Unit Price (Product Fee) */}
                         <td className="py-3 px-4 text-right font-mono text-slate-600">{formatINR(item.unitPrice)}</td>
 
                         {/* Item Subtotal */}
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-800">
                           {formatINR(item.itemAmount)}
+                        </td>
+
+                        {/* 5% Commission */}
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
+                          {formatINR(item.commissionAmount ?? Number(((item.itemAmount || 0) * 0.05).toFixed(2)))}
                         </td>
 
                         {/* Discount */}
@@ -992,6 +1334,7 @@ export const SuperAdminSalesReport = () => {
                   )}
                 </tbody>
               </table>
+              )}
             </div>
 
             {/* Pagination Controls */}
@@ -1174,14 +1517,14 @@ export const SuperAdminSalesReport = () => {
         </div>
       )}
 
-      {/* SECTION C: TOP-SELLING PRODUCTS (SECTION 8 REQUIREMENT) */}
+      {/* SECTION C: PRODUCT FEE & 5% COMMISSION BREAKDOWN */}
       {activeTab === 'PRODUCTS' && (
         <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-lg font-black text-slate-900">Top-Selling Products Leaderboard</h3>
+              <h3 className="text-lg font-black text-slate-900">Each Product — Product Fee & 5% Commission Collected</h3>
               <p className="text-xs text-slate-500">
-                Ranked by net merchandise sales value during the selected timeframe.
+                Complete breakdown per product showing unit product fee, total product sales, 5% commission collected, and vendor 95% share.
               </p>
             </div>
           </div>
@@ -1192,19 +1535,20 @@ export const SuperAdminSalesReport = () => {
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-500 uppercase tracking-wider">
                   <th className="py-3.5 px-4">Rank</th>
                   <th className="py-3.5 px-4">Product Name & SKU</th>
-                  <th className="py-3.5 px-4">Seller Type</th>
-                  <th className="py-3.5 px-4">Seller / Store Name</th>
+                  <th className="py-3.5 px-4">Seller / Vendor</th>
                   <th className="py-3.5 px-4 text-center">Units Sold</th>
-                  <th className="py-3.5 px-4 text-right">Gross Sales</th>
-                  <th className="py-3.5 px-4 text-right">Discounts</th>
-                  <th className="py-3.5 px-4 text-right">Refunds</th>
-                  <th className="py-3.5 px-4 text-right">Net Sales Value</th>
+                  <th className="py-3.5 px-4 text-right">Product Fee (Unit)</th>
+                  <th className="py-3.5 px-4 text-right">Total Product Sales</th>
+                  <th className="py-3.5 px-4 text-center">Rate</th>
+                  <th className="py-3.5 px-4 text-right text-rose-700">5% Comm. Total</th>
+                  <th className="py-3.5 px-4 text-right text-emerald-700">Paid Collected</th>
+                  <th className="py-3.5 px-4 text-right">Vendor Net (95%)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {topProducts.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-slate-400 font-semibold">
+                    <td colSpan={10} className="py-10 text-center text-slate-400 font-semibold">
                       No product sales recorded in this period.
                     </td>
                   </tr>
@@ -1233,31 +1577,65 @@ export const SuperAdminSalesReport = () => {
                       </td>
                       <td className="py-3.5 px-4">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase mr-1.5 ${
                             p.sellerType === 'ADMIN' ? 'bg-red-100 text-[#ED1C2E]' : 'bg-blue-100 text-blue-700'
                           }`}
                         >
                           {p.sellerType}
                         </span>
+                        <span className="font-semibold text-slate-800">{p.sellerName}</span>
                       </td>
-                      <td className="py-3.5 px-4 font-semibold text-slate-800">{p.sellerName}</td>
                       <td className="py-3.5 px-4 text-center font-black font-mono text-slate-900">
                         {p.quantitySold}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono">{formatINR(p.grossSales)}</td>
-                      <td className="py-3.5 px-4 text-right font-mono text-rose-600">
-                        {p.discounts > 0 ? `-${formatINR(p.discounts)}` : '₹0'}
+                      <td className="py-3.5 px-4 text-right font-mono text-slate-700">
+                        {formatINR(p.unitPrice)}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-purple-600">
-                        {p.refunds > 0 ? `-${formatINR(p.refunds)}` : '₹0'}
+                      <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
+                        {formatINR(p.grossSales)}
+                      </td>
+                      <td className="py-3.5 px-4 text-center font-mono font-semibold text-slate-600">
+                        {p.commissionRate ?? 5}%
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono font-black text-rose-700">
+                        {formatINR(p.platformCommission ?? Number(((p.grossSales || 0) * 0.05).toFixed(2)))}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-black text-emerald-700 text-sm">
-                        {formatINR(p.netSales)}
+                        {formatINR(p.paidCommission || 0)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-800">
+                        {formatINR(p.vendorProceeds ?? p.netSales)}
                       </td>
                     </tr>
                   ))
                 )}
               </tbody>
+              {topProducts.length > 0 && (
+                <tfoot>
+                  <tr className="bg-emerald-50 border-t-2 border-slate-300 font-black text-xs">
+                    <td colSpan={3} className="py-3.5 px-4 text-slate-900 uppercase">
+                      Totals ({topProducts.length} products)
+                    </td>
+                    <td className="py-3.5 px-4 text-center font-mono text-slate-900">
+                      {topProducts.reduce((acc, p) => acc + (p.quantitySold || 0), 0)}
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono text-slate-500">—</td>
+                    <td className="py-3.5 px-4 text-right font-mono text-slate-900">
+                      {formatINR(topProducts.reduce((acc, p) => acc + (p.grossSales || 0), 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-center font-mono text-slate-700">5%</td>
+                    <td className="py-3.5 px-4 text-right font-mono text-rose-700">
+                      {formatINR(topProducts.reduce((acc, p) => acc + (p.platformCommission ?? (p.grossSales || 0) * 0.05), 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono text-emerald-700 text-sm">
+                      {formatINR(topProducts.reduce((acc, p) => acc + (p.paidCommission || 0), 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono text-slate-900">
+                      {formatINR(topProducts.reduce((acc, p) => acc + (p.vendorProceeds ?? p.netSales ?? 0), 0))}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
@@ -1773,6 +2151,18 @@ export const SuperAdminSalesReport = () => {
           </div>
         )}
       </AnimatePresence>
+
+      {/* In-App Excel Workbook Viewer (No Download Required) */}
+      <CommissionExcelViewerModal
+        open={excelViewerOpen}
+        onClose={() => setExcelViewerOpen(false)}
+        workbook={excelWorkbookData}
+        loading={excelViewerLoading}
+        onDownloadExcel={handleDownloadSalesExcel}
+        onDownloadCsv={() => handleExport('products')}
+        downloadingExcel={downloadingExcel}
+        downloadingCsv={downloadingCsv}
+      />
     </div>
   );
 };

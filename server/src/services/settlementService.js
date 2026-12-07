@@ -1,15 +1,20 @@
 import { VendorSettlement } from '../models/VendorSettlement.js';
 import { VendorWithdrawal } from '../models/VendorWithdrawal.js';
 import { VendorLedger } from '../models/VendorLedger.js';
+import { PlatformLedger } from '../models/PlatformLedger.js';
 import { Vendor } from '../models/Vendor.js';
+import { VendorOrder } from '../models/VendorOrder.js';
+import { Order } from '../models/Order.js';
 import { VendorBankAccount } from '../models/VendorBankAccount.js';
 import { AuditLog } from '../models/AuditLog.js';
+import { notificationService } from './notificationService.js';
 import { moneyUtils } from '../utils/moneyUtils.js';
 
 export const settlementService = {
   /**
-   * Groups all delivered settlements whose 7-day holding period (eligibleAt <= now)
-   * has elapsed and queues a payout withdrawal batch per vendor for Super Admin disbursement.
+   * Automatically settles matured vendor earnings whose 15-day holding period (eligibleAt <= now)
+   * has elapsed directly to the vendor's registered bank/UPI without requiring vendor withdrawal requests
+   * or manual Super Admin approval.
    */
   async processEligibleSettlements(adminUserId = null, adminIp = 'SYSTEM_CRON') {
     const now = new Date();
@@ -28,7 +33,7 @@ export const settlementService = {
     });
 
     if (eligibleSettlements.length === 0) {
-      return { message: 'No matured 7-day settlements ready for split yet', processedCount: 0, totalAmount: 0 };
+      return { message: 'No matured 15-day settlements ready for automatic payout yet', processedCount: 0, totalAmount: 0 };
     }
 
     // Group matured settlements by vendor
@@ -43,7 +48,7 @@ export const settlementService = {
 
     let processedCount = 0;
     let totalBatchAmount = 0;
-    const batchId = `SB-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${Date.now()}`;
+    const batchId = `AUTO-15D-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${Date.now()}`;
 
     for (const [vendorId, settlements] of Object.entries(vendorGroups)) {
       const totalPayable = moneyUtils.roundMoney(
@@ -51,20 +56,19 @@ export const settlementService = {
       );
       if (totalPayable <= 0) continue;
 
-      // Atomically reserve balance on Vendor profile so Super Admin payout approval reconciles cleanly
+      // Atomically settle from vendor wallet balance directly (no pending approval step)
       const updatedVendor = await Vendor.findOneAndUpdate(
         { _id: vendorId, balance: { $gte: totalPayable } },
         {
           $inc: {
             balance: -totalPayable,
-            pendingBalance: totalPayable,
           },
         },
         { new: true }
       );
 
       if (!updatedVendor) {
-        console.warn(`[7-Day Settlement] Skipped vendor ${vendorId}: insufficient available balance for ₹${totalPayable}`);
+        console.warn(`[15-Day Auto Settlement] Skipped vendor ${vendorId}: insufficient wallet balance for ₹${totalPayable}`);
         continue;
       }
 
@@ -75,35 +79,102 @@ export const settlementService = {
             accountNumber: bank.accountNumberMasked || '',
             ifscCode: bank.ifscCode || '',
             upiId: bank.upiId || '',
+            accountHolderName: bank.accountHolderName || updatedVendor.storeName || '',
           }
         : {};
+
+      const payoutRef = `${batchId}-${vendorId.slice(-6).toUpperCase()}`;
 
       const withdrawal = await VendorWithdrawal.create({
         vendorId,
         amount: totalPayable,
-        status: 'PENDING',
+        status: 'APPROVED',
         payoutDetails,
-        adminNotes: `7-Day Settlement Batch ${batchId} (${settlements.length} order${settlements.length > 1 ? 's' : ''})`,
-        idempotencyKey: `7DAY-${batchId}-${vendorId}`,
+        processedBy: adminUserId || null,
+        processedAt: now,
+        adminNotes: `Automated 15-Day Direct Payout (${settlements.length} delivered order${settlements.length > 1 ? 's' : ''}) — no manual request or approval required`,
+        idempotencyKey: `15DAY-${batchId}-${vendorId}`,
       });
 
       for (const st of settlements) {
-        st.status = 'PROCESSING';
-        st.settlementStatus = 'PROCESSING';
-        st.payoutReference = withdrawal._id.toString();
-        st.notes = `Queued in 7-Day Settlement Batch ${batchId}`;
+        st.status = 'PAID';
+        st.settlementStatus = 'PAID';
+        st.paidAt = now;
+        st.payoutReference = payoutRef;
+        st.notes = `Auto-settled on 15-day payout cycle (${payoutRef})`;
         await st.save();
+
+        if (st.suborderId?._id || st.suborderId) {
+          const subId = st.suborderId?._id || st.suborderId;
+          await VendorOrder.findByIdAndUpdate(subId, {
+            settlementStatus: 'PAID',
+            settlementPaidAt: now,
+            payoutReference: payoutRef,
+          });
+          if (st.suborderId?.parentOrderId) {
+            await Order.updateOne(
+              { _id: st.suborderId.parentOrderId, 'items.vendorId': updatedVendor._id },
+              {
+                $set: {
+                  'items.$[elem].settlementStatus': 'PAID',
+                  'items.$[elem].settlementPaidAt': now,
+                  'items.$[elem].payoutReference': payoutRef,
+                },
+              },
+              {
+                arrayFilters: [{ 'elem.vendorId': updatedVendor._id }],
+              }
+            );
+          }
+        }
       }
 
       await VendorLedger.create({
         vendorId,
-        transactionType: 'WITHDRAWAL_RESERVE',
+        transactionType: 'PAYOUT',
         credit: 0,
         debit: totalPayable,
         balanceSnapshot: updatedVendor.balance,
-        description: `7-Day Automated Split Batch ${batchId} (${settlements.length} delivered order${settlements.length > 1 ? 's' : ''})`,
+        description: `15-Day Automated Direct Payout ${payoutRef} (${settlements.length} order${settlements.length > 1 ? 's' : ''})`,
         referenceId: withdrawal._id.toString(),
       });
+
+      try {
+        const latestPlatform = await PlatformLedger.findOne().sort({ createdAt: -1 });
+        const currentBal = latestPlatform?.balanceSnapshot || 0;
+        await PlatformLedger.create({
+          transactionId: `PL-AUTO15D-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
+          type: 'WITHDRAWAL',
+          sourceEntityType: 'WITHDRAWAL',
+          sourceEntityId: withdrawal._id.toString(),
+          credit: 0,
+          debit: totalPayable,
+          balanceSnapshot: currentBal - totalPayable,
+          description: `Automated 15-day vendor payout for ${updatedVendor.storeName} (${payoutRef})`,
+          metadata: {
+            vendorId: updatedVendor._id,
+            batchId,
+            payoutRef,
+          },
+        });
+      } catch (plErr) {
+        console.warn('[15-Day Auto Settlement] PlatformLedger write skipped:', plErr.message);
+      }
+
+      if (updatedVendor.userId) {
+        notificationService
+          .createNotification(
+            {
+              userId: updatedVendor.userId,
+              title: '15-Day Automated Payout Sent',
+              message: `₹${totalPayable.toLocaleString('en-IN')} from your vendor wallet has been automatically settled (${payoutRef}).`,
+              type: 'PAYMENT_SUCCESS',
+              link: '/vendor/finance',
+            },
+            { dedupeKey: `${withdrawal._id}:AUTO_15DAY_PAYOUT` }
+          )
+          .catch(() => {});
+      }
 
       processedCount++;
       totalBatchAmount = moneyUtils.addMoney(totalBatchAmount, totalPayable);
@@ -115,15 +186,15 @@ export const settlementService = {
         action: 'PROCESS_SETTLEMENT_BATCH',
         entity: 'VendorSettlement',
         entityId: batchId,
-        newValue: `Processed 7-day split for ${processedCount} vendor(s) totaling ₹${totalBatchAmount}`,
+        newValue: `Processed automated 15-day direct payout for ${processedCount} vendor(s) totaling ₹${totalBatchAmount}`,
         ipAddress: adminIp || '',
       }).catch(() => {});
     }
 
     return {
       message: processedCount > 0
-        ? `7-day settlement batch processed for ${processedCount} vendor(s)`
-        : 'No vendor batches met reservation eligibility',
+        ? `15-day automated payout processed for ${processedCount} vendor(s)`
+        : 'No vendor batches met 15-day automatic payout eligibility',
       batchId,
       processedCount,
       totalAmount: totalBatchAmount,

@@ -95,14 +95,14 @@ router.use(authenticate);
 router.post('/checkout-quote', getCheckoutShippingQuote);
 
 // ─── VENDOR: Pickup Addresses ─────────────────────────────────────────────────
-router.get('/vendor/addresses', authorize('VENDOR'), getVendorShippingAddresses);
-router.post('/vendor/addresses', authorize('VENDOR'), addVendorShippingAddress);
-router.put('/vendor/addresses/:id', authorize('VENDOR'), updateVendorShippingAddress);
-router.delete('/vendor/addresses/:id', authorize('VENDOR'), deleteVendorShippingAddress);
-router.post('/vendor/addresses/:id/register', authorize('VENDOR'), registerVendorShippingAddress);
+router.get('/vendor/addresses', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), getVendorShippingAddresses);
+router.post('/vendor/addresses', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), addVendorShippingAddress);
+router.put('/vendor/addresses/:id', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), updateVendorShippingAddress);
+router.delete('/vendor/addresses/:id', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), deleteVendorShippingAddress);
+router.post('/vendor/addresses/:id/register', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), registerVendorShippingAddress);
 
 // ─── VENDOR: Serviceability ───────────────────────────────────────────────────
-router.get('/vendor/serviceability/:suborderId', authorize('VENDOR'), checkServiceability);
+router.get('/vendor/serviceability/:suborderId', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), checkServiceability);
 
 // ─── VENDOR: Shipment Operations ─────────────────────────────────────────────
 router.get('/vendor/shipments', authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), getVendorShipments);
@@ -118,7 +118,12 @@ router.post('/vendor/shipments/:id/return', authorize('VENDOR', 'ADMIN', 'SUPER_
 router.get('/customer/orders/:orderId/shipments', authorize('CUSTOMER', 'VENDOR', 'ADMIN', 'SUPER_ADMIN'), getOrderShipments);
 router.get('/customer/shipments/:id/tracking', authorize('CUSTOMER', 'VENDOR', 'ADMIN', 'SUPER_ADMIN'), getShipmentTracking);
 
-// ─── SUPER ADMIN: Full Shipping Management ────────────────────────────────────
+// ─── SUPER ADMIN: Pickup Addresses & Full Shipping Management ─────────────────
+router.get('/admin/addresses', authorize('SUPER_ADMIN'), getVendorShippingAddresses);
+router.post('/admin/addresses', authorize('SUPER_ADMIN'), addVendorShippingAddress);
+router.put('/admin/addresses/:id', authorize('SUPER_ADMIN'), updateVendorShippingAddress);
+router.delete('/admin/addresses/:id', authorize('SUPER_ADMIN'), deleteVendorShippingAddress);
+router.post('/admin/addresses/:id/register', authorize('SUPER_ADMIN'), registerVendorShippingAddress);
 router.get('/admin/stats', authorize('SUPER_ADMIN'), adminGetShippingStats);
 router.get('/admin/shipments', authorize('SUPER_ADMIN'), adminGetShipments);
 router.post('/admin/shipments', authorize('SUPER_ADMIN'), adminCreateShipment);
@@ -126,6 +131,7 @@ router.get('/admin/shipments/:id', authorize('SUPER_ADMIN'), adminGetShipmentDet
 router.post('/admin/shipments/:id/awb', authorize('SUPER_ADMIN'), assignAWB);
 router.post('/admin/shipments/:id/pickup', authorize('SUPER_ADMIN'), requestPickup);
 router.get('/admin/shipments/:id/label', authorize('SUPER_ADMIN'), generateLabel);
+router.post('/admin/shipments/manifest', authorize('SUPER_ADMIN'), generateManifest);
 router.post('/admin/shipments/:id/manifest', authorize('SUPER_ADMIN'), generateManifest);
 router.post('/admin/shipments/:id/cancel', authorize('SUPER_ADMIN'), adminCancelShipment);
 router.post('/admin/shipments/:id/retry', authorize('SUPER_ADMIN'), adminRetryShipment);

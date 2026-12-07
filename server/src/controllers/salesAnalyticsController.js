@@ -5,6 +5,8 @@ import { Vendor } from '../models/Vendor.js';
 import { User } from '../models/User.js';
 import { Payment } from '../models/Payment.js';
 import { moneyUtils } from '../utils/moneyUtils.js';
+import { platformCommissionService } from '../services/platformCommissionService.js';
+import { buildCommissionSpreadsheetML } from '../utils/commissionExportBuilder.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
@@ -97,10 +99,22 @@ export function isQualifyingPaidSale(order) {
   return false;
 }
 
+export function resolveOrderCommissionSummary(order) {
+  if (
+    order?.commissionSummary &&
+    order.commissionSummary.version === 2 &&
+    Number(order.commissionSummary.totalProductsCount || 0) > 0
+  ) {
+    return order.commissionSummary;
+  }
+  const { summary } = platformCommissionService.calculateOrderCommission(order?.items || []);
+  return summary;
+}
+
 /**
  * Helper to allocate line item financials without double-counting
  */
-export function allocateLineItem(order, item) {
+export function allocateLineItem(order, item, cachedSummary = null) {
   const lineTotal = item.lineTotal || (item.unitPrice || item.price || 0) * (item.quantity || 1);
   const itemsSubtotal = order.itemsSubtotal || order.subtotal || lineTotal || 1;
   const ratio = itemsSubtotal > 0 ? lineTotal / itemsSubtotal : 0;
@@ -122,6 +136,34 @@ export function allocateLineItem(order, item) {
     ? (item.vendorId?.storeName || item.vendorNameSnapshot || 'Independent Vendor')
     : ADMIN_STORE_NAME;
 
+  const orderSummary = cachedSummary || resolveOrderCommissionSummary(order);
+  const hasSavedItemSplit =
+    typeof item.platformFeeAmount === 'number' &&
+    typeof item.productCommissionAmount === 'number' &&
+    typeof item.platformCommission === 'number' &&
+    (item.platformCommission > 0 || lineTotal === 0);
+
+  const platformFeeRate = 5;
+  const platformFeeAmount = hasSavedItemSplit
+    ? item.platformFeeAmount
+    : moneyUtils.calculatePercentage(lineTotal, platformFeeRate);
+  const remainingAfterPlatformFee = hasSavedItemSplit
+    ? item.remainingAfterPlatformFee
+    : moneyUtils.subtractMoney(lineTotal, platformFeeAmount);
+  const productCommissionRate = hasSavedItemSplit
+    ? item.productCommissionRate
+    : (orderSummary.productCommissionRate || (Number(item.quantity || 1) * 5));
+  const productCommissionAmount = hasSavedItemSplit
+    ? item.productCommissionAmount
+    : Math.min(remainingAfterPlatformFee, moneyUtils.calculatePercentage(remainingAfterPlatformFee, productCommissionRate));
+  const commissionAmount = hasSavedItemSplit
+    ? item.platformCommission
+    : moneyUtils.addMoney(platformFeeAmount, productCommissionAmount);
+  const vendorNetAmount = hasSavedItemSplit && typeof item.vendorShare === 'number'
+    ? item.vendorShare
+    : moneyUtils.subtractMoney(lineTotal, commissionAmount);
+  const commissionRate = platformFeeRate + productCommissionRate;
+
   return {
     itemId: item._id,
     productId: item.productId?._id || item.productId,
@@ -135,6 +177,14 @@ export function allocateLineItem(order, item) {
     tax,
     shipping,
     finalAmount,
+    platformFeeRate,
+    platformFeeAmount,
+    remainingAfterPlatformFee,
+    productCommissionRate,
+    productCommissionAmount,
+    commissionRate,
+    commissionAmount,
+    vendorNetAmount,
     isVendor,
     sellerType,
     sellerName,
@@ -171,6 +221,17 @@ export const getSalesOverview = asyncWrapper(async (req, res) => {
     let qualifyingProductsSold = 0;
     let qualifyingVendorSales = 0;
     let qualifyingAdminSales = 0;
+    let totalCommissionCollected = 0;
+    let totalCommissionAllActive = 0;
+    let totalPlatformFeeEarnings = 0;
+    let totalProductCommissionEarnings = 0;
+    let totalSellerEarnings = 0;
+    let allActivePlatformFeeEarnings = 0;
+    let allActiveProductCommissionEarnings = 0;
+    let allActiveSellerEarnings = 0;
+    let allActiveOrdersCount = 0;
+    let allActiveProductsSold = 0;
+    let allActiveSalesRevenue = 0;
 
     let grossSales = 0;
     let totalDiscounts = 0;
@@ -209,6 +270,25 @@ export const getSalesOverview = asyncWrapper(async (req, res) => {
         cancelledOrdersCount += 1;
         cancelledOrdersAmount = moneyUtils.addMoney(cancelledOrdersAmount, orderTotal);
         return; // Exclude from sales calculations
+      }
+
+      // Two-Stage Commission Summary across active non-cancelled/non-refunded orders
+      if (order.paymentStatus !== 'REFUNDED' && order.orderStatus !== 'REFUNDED') {
+        const ordSummary = resolveOrderCommissionSummary(order);
+        allActiveOrdersCount += 1;
+        allActiveProductsSold += ordSummary.totalProductsCount || 0;
+        allActiveSalesRevenue = moneyUtils.addMoney(allActiveSalesRevenue, ordSummary.totalSalesAmount || 0);
+        allActivePlatformFeeEarnings = moneyUtils.addMoney(allActivePlatformFeeEarnings, ordSummary.platformFeeAmount || 0);
+        allActiveProductCommissionEarnings = moneyUtils.addMoney(allActiveProductCommissionEarnings, ordSummary.productCommissionAmount || 0);
+        allActiveSellerEarnings = moneyUtils.addMoney(allActiveSellerEarnings, ordSummary.sellerNetEarnings || 0);
+        totalCommissionAllActive = moneyUtils.addMoney(totalCommissionAllActive, ordSummary.totalSuperAdminCommission || 0);
+
+        if (isPaid) {
+          totalPlatformFeeEarnings = moneyUtils.addMoney(totalPlatformFeeEarnings, ordSummary.platformFeeAmount || 0);
+          totalProductCommissionEarnings = moneyUtils.addMoney(totalProductCommissionEarnings, ordSummary.productCommissionAmount || 0);
+          totalSellerEarnings = moneyUtils.addMoney(totalSellerEarnings, ordSummary.sellerNetEarnings || 0);
+          totalCommissionCollected = moneyUtils.addMoney(totalCommissionCollected, ordSummary.totalSuperAdminCommission || 0);
+        }
       }
 
       // Track Refunded
@@ -276,6 +356,18 @@ export const getSalesOverview = asyncWrapper(async (req, res) => {
       totalDiscounts,
       totalTaxes,
       totalShipping,
+      totalPlatformFeeEarnings,
+      totalProductCommissionEarnings,
+      totalSuperAdminCommissionEarnings: totalCommissionCollected,
+      totalSellerEarnings,
+      totalCommissionCollected,
+      totalCommissionAllActive,
+      allActivePlatformFeeEarnings,
+      allActiveProductCommissionEarnings,
+      allActiveSellerEarnings,
+      allActiveOrdersCount,
+      allActiveProductsSold,
+      allActiveSalesRevenue,
     };
   };
 
@@ -361,9 +453,11 @@ export const getSalesOrders = asyncWrapper(async (req, res) => {
     let orderVendorSales = 0;
     let orderAdminSales = 0;
     const orderItemsAllocated = [];
+    const sellerNameSet = new Set();
+    const orderCommissionSummary = resolveOrderCommissionSummary(order);
 
     order.items?.forEach((item) => {
-      const allocated = allocateLineItem(order, item);
+      const allocated = allocateLineItem(order, item, orderCommissionSummary);
 
       // Channel filter
       if (channel === 'VENDOR' && !allocated.isVendor) return;
@@ -388,6 +482,7 @@ export const getSalesOrders = asyncWrapper(async (req, res) => {
         orderAdminSales = moneyUtils.addMoney(orderAdminSales, allocated.finalAmount);
       }
 
+      sellerNameSet.add(allocated.sellerName);
       orderItemsAllocated.push(allocated);
 
       lineItems.push({
@@ -419,6 +514,14 @@ export const getSalesOrders = asyncWrapper(async (req, res) => {
         tax: allocated.tax,
         shipping: allocated.shipping,
         finalAmount: allocated.finalAmount,
+        platformFeeRate: allocated.platformFeeRate,
+        platformFeeAmount: allocated.platformFeeAmount,
+        remainingAfterPlatformFee: allocated.remainingAfterPlatformFee,
+        productCommissionRate: allocated.productCommissionRate,
+        productCommissionAmount: allocated.productCommissionAmount,
+        commissionRate: allocated.commissionRate,
+        commissionAmount: allocated.commissionAmount,
+        vendorNetAmount: allocated.vendorNetAmount,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
         paymentMethod: order.paymentMethod,
@@ -429,12 +532,40 @@ export const getSalesOrders = asyncWrapper(async (req, res) => {
     if (orderItemsAllocated.length > 0) {
       processedOrders.push({
         ...order,
+        sellerNames: Array.from(sellerNameSet).join(', '),
+        commissionSummary: orderCommissionSummary,
         allocatedItems: orderItemsAllocated,
         vendorSalesShare: orderVendorSales,
         adminSalesShare: orderAdminSales,
       });
     }
   });
+
+  const filteredCommissionTotals = processedOrders.reduce(
+    (acc, ord) => {
+      if (ord.orderStatus === 'CANCELLED' || ord.paymentStatus === 'REFUNDED' || ord.orderStatus === 'REFUNDED') {
+        return acc;
+      }
+      const s = ord.commissionSummary || {};
+      acc.totalOrders += 1;
+      acc.totalProductsSold += s.totalProductsCount || 0;
+      acc.totalSalesRevenue = moneyUtils.addMoney(acc.totalSalesRevenue, s.totalSalesAmount || 0);
+      acc.totalPlatformFeeEarnings = moneyUtils.addMoney(acc.totalPlatformFeeEarnings, s.platformFeeAmount || 0);
+      acc.totalProductCommissionEarnings = moneyUtils.addMoney(acc.totalProductCommissionEarnings, s.productCommissionAmount || 0);
+      acc.totalSuperAdminCommissionEarnings = moneyUtils.addMoney(acc.totalSuperAdminCommissionEarnings, s.totalSuperAdminCommission || 0);
+      acc.totalSellerEarnings = moneyUtils.addMoney(acc.totalSellerEarnings, s.sellerNetEarnings || 0);
+      return acc;
+    },
+    {
+      totalOrders: 0,
+      totalProductsSold: 0,
+      totalSalesRevenue: 0,
+      totalPlatformFeeEarnings: 0,
+      totalProductCommissionEarnings: 0,
+      totalSuperAdminCommissionEarnings: 0,
+      totalSellerEarnings: 0,
+    }
+  );
 
   const pageNum = parseInt(page, 10) || 1;
   const limitNum = parseInt(limit, 10) || 20;
@@ -449,6 +580,7 @@ export const getSalesOrders = asyncWrapper(async (req, res) => {
         200,
         {
           items: paginatedOrders,
+          filteredCommissionTotals,
           pagination: {
             total,
             page: pageNum,
@@ -471,6 +603,8 @@ export const getSalesOrders = asyncWrapper(async (req, res) => {
       200,
       {
         items: paginatedItems,
+        orderCommissions: processedOrders.slice(0, 50),
+        filteredCommissionTotals,
         pagination: {
           total,
           page: pageNum,
@@ -634,23 +768,35 @@ export const getSalesByProduct = asyncWrapper(async (req, res) => {
           sellerType: allocated.sellerType,
           sellerName: allocated.sellerName,
           vendorId: allocated.vendorId,
+          unitPrice: allocated.unitPrice,
           quantitySold: 0,
           grossSales: 0,
           discounts: 0,
           refunds: 0,
           netSales: 0,
+          commissionRate: 5,
+          platformCommission: 0,
+          paidCommission: 0,
+          pendingCommission: 0,
+          vendorProceeds: 0,
         });
       }
 
       const pRecord = productMap.get(pKey);
-      if (isPaid) {
+      if (isRefunded) {
+        pRecord.refunds = moneyUtils.addMoney(pRecord.refunds, allocated.finalAmount);
+      } else {
         pRecord.quantitySold += allocated.quantity;
         pRecord.grossSales = moneyUtils.addMoney(pRecord.grossSales, allocated.lineTotal);
         pRecord.discounts = moneyUtils.addMoney(pRecord.discounts, allocated.discount);
         pRecord.netSales = moneyUtils.addMoney(pRecord.netSales, allocated.finalAmount);
-      }
-      if (isRefunded) {
-        pRecord.refunds = moneyUtils.addMoney(pRecord.refunds, allocated.finalAmount);
+        pRecord.platformCommission = moneyUtils.addMoney(pRecord.platformCommission, allocated.commissionAmount);
+        pRecord.vendorProceeds = moneyUtils.addMoney(pRecord.vendorProceeds, allocated.vendorNetAmount);
+        if (isPaid) {
+          pRecord.paidCommission = moneyUtils.addMoney(pRecord.paidCommission, allocated.commissionAmount);
+        } else {
+          pRecord.pendingCommission = moneyUtils.addMoney(pRecord.pendingCommission, allocated.commissionAmount);
+        }
       }
     });
   });
@@ -955,21 +1101,41 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
   let csvContent = '';
 
   if (format === 'orders') {
-    csvContent = 'Order Number,Date,Customer Name,Customer Email,Customer Phone,Payment Status,Order Status,Payment Method,Grand Total (INR)\n';
+    csvContent = '\uFEFFOrder ID,Customer Name,Seller Name,Order Date,Total Number of Products,Total Product Sales Amount (INR),Platform Fee Percentage (%),Platform Fee Amount (INR),Remaining Amount After Platform Fee (INR),Product Commission Percentage (%),Product Commission Amount (INR),Total Super Admin Commission (INR),Seller Net Earnings (INR),Order Payment Status,Order Status\n';
+    let tProds = 0, tSales = 0, tPF = 0, tRem = 0, tPC = 0, tSA = 0, tSeller = 0;
     orders.forEach((order) => {
+      const s = resolveOrderCommissionSummary(order);
+      const sellers = Array.from(new Set((order.items || []).map((it) => (it.vendorId?.storeName || ADMIN_STORE_NAME)))).join(' | ');
+      const isCancelledOrRefunded = order.orderStatus === 'CANCELLED' || order.paymentStatus === 'REFUNDED' || order.orderStatus === 'REFUNDED';
+      if (!isCancelledOrRefunded) {
+        tProds += s.totalProductsCount || 0;
+        tSales = moneyUtils.addMoney(tSales, s.totalSalesAmount || 0);
+        tPF = moneyUtils.addMoney(tPF, s.platformFeeAmount || 0);
+        tRem = moneyUtils.addMoney(tRem, s.remainingAfterPlatformFee || 0);
+        tPC = moneyUtils.addMoney(tPC, s.productCommissionAmount || 0);
+        tSA = moneyUtils.addMoney(tSA, s.totalSuperAdminCommission || 0);
+        tSeller = moneyUtils.addMoney(tSeller, s.sellerNetEarnings || 0);
+      }
       const row = [
         `"${order.orderNumber || ''}"`,
+        `"${String(order.userId?.name || 'Guest').replace(/"/g, '""')}"`,
+        `"${String(sellers || ADMIN_STORE_NAME).replace(/"/g, '""')}"`,
         `"${new Date(order.createdAt).toISOString()}"`,
-        `"${order.userId?.name || 'Guest'}"`,
-        `"${order.userId?.email || ''}"`,
-        `"${order.userId?.phone || ''}"`,
+        s.totalProductsCount || 0,
+        s.totalSalesAmount || 0,
+        `"${s.platformFeeRate || 5}%"`,
+        s.platformFeeAmount || 0,
+        s.remainingAfterPlatformFee || 0,
+        `"${s.productCommissionRate || 0}%"`,
+        s.productCommissionAmount || 0,
+        s.totalSuperAdminCommission || 0,
+        s.sellerNetEarnings || 0,
         `"${order.paymentStatus || ''}"`,
         `"${order.orderStatus || ''}"`,
-        `"${order.paymentMethod || ''}"`,
-        order.grandTotal || order.total || 0,
       ];
       csvContent += row.join(',') + '\n';
     });
+    csvContent += `"TOTALS","","","",${tProds},${tSales.toFixed(2)},"5%",${tPF.toFixed(2)},${tRem.toFixed(2)},"Dynamic",${tPC.toFixed(2)},${tSA.toFixed(2)},${tSeller.toFixed(2)},"",""\n`;
   } else if (format === 'sellers') {
     // Seller summaries export
     csvContent = 'Seller Type,Seller / Store Name,Total Units Sold,Gross Sales (INR),Discounts (INR),Taxes (INR),Shipping (INR),Net Sales (INR)\n';
@@ -1004,69 +1170,305 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
       csvContent += `"${s.sellerType}","${s.sellerName}",${s.units},${s.gross},${s.discount},${s.tax},${s.shipping},${s.net}\n`;
     });
   } else if (format === 'products') {
-    csvContent = 'Product Name,SKU,Seller Type,Seller Name,Units Sold,Gross Sales (INR),Discounts (INR),Net Sales (INR)\n';
+    csvContent = '\uFEFFProduct Name,SKU,Seller Type,Seller / Vendor Name,Units Sold,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),5% Commission Total (INR),Paid Commission Collected (INR),Pending Commission (INR),Vendor Net 95% (INR)\n';
     const prodMap = new Map();
     orders.forEach((order) => {
-      if (!isQualifyingPaidSale(order)) return;
+      const isCancelled = order.orderStatus === 'CANCELLED';
+      const isRefunded = order.paymentStatus === 'REFUNDED' || order.orderStatus === 'REFUNDED';
+      if (isCancelled || isRefunded) return;
+      const isPaid = isQualifyingPaidSale(order);
+
       order.items?.forEach((item) => {
         const allocated = allocateLineItem(order, item);
-        const pKey = allocated.productName;
+        if (channel === 'VENDOR' && !allocated.isVendor) return;
+        if (channel === 'ADMIN' && allocated.isVendor) return;
+
+        const pKey = allocated.productId ? allocated.productId.toString() : allocated.productName;
         const entry = prodMap.get(pKey) || {
           productName: allocated.productName,
           sku: allocated.sku,
           sellerType: allocated.sellerType,
           sellerName: allocated.sellerName,
+          unitPrice: allocated.unitPrice,
           units: 0,
           gross: 0,
-          discount: 0,
-          net: 0,
+          commTotal: 0,
+          paidComm: 0,
+          pendingComm: 0,
+          vendorNet: 0,
         };
         entry.units += allocated.quantity;
         entry.gross = moneyUtils.addMoney(entry.gross, allocated.lineTotal);
-        entry.discount = moneyUtils.addMoney(entry.discount, allocated.discount);
-        entry.net = moneyUtils.addMoney(entry.net, allocated.finalAmount);
+        entry.commTotal = moneyUtils.addMoney(entry.commTotal, allocated.commissionAmount);
+        entry.vendorNet = moneyUtils.addMoney(entry.vendorNet, allocated.vendorNetAmount);
+        if (isPaid) {
+          entry.paidComm = moneyUtils.addMoney(entry.paidComm, allocated.commissionAmount);
+        } else {
+          entry.pendingComm = moneyUtils.addMoney(entry.pendingComm, allocated.commissionAmount);
+        }
         prodMap.set(pKey, entry);
       });
     });
 
+    let tUnits = 0, tGross = 0, tComm = 0, tPaidComm = 0, tPendComm = 0, tVendor = 0;
     Array.from(prodMap.values()).forEach((p) => {
-      csvContent += `"${p.productName}","${p.sku}","${p.sellerType}","${p.sellerName}",${p.units},${p.gross},${p.discount},${p.net}\n`;
+      tUnits += p.units;
+      tGross = moneyUtils.addMoney(tGross, p.gross);
+      tComm = moneyUtils.addMoney(tComm, p.commTotal);
+      tPaidComm = moneyUtils.addMoney(tPaidComm, p.paidComm);
+      tPendComm = moneyUtils.addMoney(tPendComm, p.pendingComm);
+      tVendor = moneyUtils.addMoney(tVendor, p.vendorNet);
+      csvContent += `"${String(p.productName).replace(/"/g, '""')}","${p.sku}","${p.sellerType}","${String(p.sellerName).replace(/"/g, '""')}",${p.units},${p.unitPrice},${p.gross},"5%",${p.commTotal},${p.paidComm},${p.pendingComm},${p.vendorNet}\n`;
     });
+    csvContent += `"TOTALS","${prodMap.size} products","","",${tUnits},"",${tGross.toFixed(2)},"5%",${tComm.toFixed(2)},${tPaidComm.toFixed(2)},${tPendComm.toFixed(2)},${tVendor.toFixed(2)}\n`;
   } else {
-    // Default: Detailed line-items export
-    csvContent = 'Order ID,Order Date,Customer Name,Product Name,SKU,Seller Type,Seller Name,Quantity,Unit Price (INR),Item Subtotal (INR),Discount (INR),Tax (INR),Shipping (INR),Final Amount (INR),Payment Status,Order Status\n';
+    // Default: Detailed line-items with Product Fee & 5% Commission
+    csvContent = '\uFEFFOrder ID,Order Date,Vendor / Seller,Product Name,SKU,Qty,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),5% Commission (INR),Vendor Net 95% (INR),Payment Status,Order Status\n';
+    let tQty = 0, tGross = 0, tComm = 0, tVendor = 0;
     orders.forEach((order) => {
+      if (order.orderStatus === 'CANCELLED' || order.paymentStatus === 'REFUNDED' || order.orderStatus === 'REFUNDED') return;
       order.items?.forEach((item) => {
         const allocated = allocateLineItem(order, item);
 
         if (channel === 'VENDOR' && !allocated.isVendor) return;
         if (channel === 'ADMIN' && allocated.isVendor) return;
 
+        tQty += allocated.quantity;
+        tGross = moneyUtils.addMoney(tGross, allocated.lineTotal);
+        tComm = moneyUtils.addMoney(tComm, allocated.commissionAmount);
+        tVendor = moneyUtils.addMoney(tVendor, allocated.vendorNetAmount);
+
         const row = [
           `"${order.orderNumber || ''}"`,
           `"${new Date(order.createdAt).toISOString()}"`,
-          `"${order.userId?.name || 'Guest'}"`,
+          `"${(allocated.sellerName || '').replace(/"/g, '""')}"`,
           `"${(allocated.productName || '').replace(/"/g, '""')}"`,
           `"${allocated.sku || ''}"`,
-          `"${allocated.sellerType}"`,
-          `"${(allocated.sellerName || '').replace(/"/g, '""')}"`,
           allocated.quantity,
           allocated.unitPrice,
           allocated.lineTotal,
-          allocated.discount,
-          allocated.tax,
-          allocated.shipping,
-          allocated.finalAmount,
+          '"5%"',
+          allocated.commissionAmount,
+          allocated.vendorNetAmount,
           `"${order.paymentStatus || ''}"`,
           `"${order.orderStatus || ''}"`,
         ];
         csvContent += row.join(',') + '\n';
       });
     });
+    csvContent += `"TOTALS","","","","",${tQty},"",${tGross.toFixed(2)},"5%",${tComm.toFixed(2)},${tVendor.toFixed(2)},"",""\n`;
   }
 
   const filename = `baapoo_mart_sales_${format}_${range.toLowerCase()}_${Date.now()}.csv`;
-  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   return res.status(200).send(csvContent);
+});
+
+const buildSalesCommissionWorkbookData = async ({ range = 'TODAY', startDate, endDate, channel = 'ALL' }) => {
+  const { start, end } = parseDateRange(range, startDate, endDate);
+  const orders = await Order.find({ createdAt: { $gte: start, $lte: end } })
+    .populate('userId', 'name email phone')
+    .populate('items.vendorId', 'storeName slug')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const prodMap = new Map();
+  const vendorMap = new Map();
+  const transactions = [];
+  const orderSummaries = [];
+
+  orders.forEach((order) => {
+    const isCancelled = order.orderStatus === 'CANCELLED';
+    const isRefunded = order.paymentStatus === 'REFUNDED' || order.orderStatus === 'REFUNDED';
+    if (isCancelled || isRefunded) return;
+    const isPaid = isQualifyingPaidSale(order);
+    const ordSummary = resolveOrderCommissionSummary(order);
+    const sellersSet = new Set();
+
+    order.items?.forEach((item) => {
+      const allocated = allocateLineItem(order, item, ordSummary);
+      if (channel === 'VENDOR' && !allocated.isVendor) return;
+      if (channel === 'ADMIN' && allocated.isVendor) return;
+      sellersSet.add(allocated.sellerName);
+
+      transactions.push({
+        orderNumber: order.orderNumber,
+        orderDate: order.createdAt,
+        vendorName: allocated.sellerName,
+        productName: allocated.productName,
+        sku: allocated.sku,
+        quantity: allocated.quantity,
+        unitPrice: allocated.unitPrice,
+        eligibleSaleAmount: allocated.lineTotal,
+        platformFeeAmount: allocated.platformFeeAmount,
+        productCommissionRate: allocated.productCommissionRate,
+        productCommissionAmount: allocated.productCommissionAmount,
+        commissionRate: allocated.commissionRate,
+        platformCommission: allocated.commissionAmount,
+        vendorShare: allocated.vendorNetAmount,
+        paymentStatus: order.paymentStatus,
+        deliveryStatus: order.orderStatus,
+      });
+
+      const pKey = allocated.productId ? allocated.productId.toString() : allocated.productName;
+      if (!prodMap.has(pKey)) {
+        prodMap.set(pKey, {
+          productName: allocated.productName,
+          sku: allocated.sku,
+          vendorName: allocated.sellerName,
+          unitPrice: allocated.unitPrice,
+          totalUnitsSold: 0,
+          grossSales: 0,
+          commissionRate: allocated.commissionRate,
+          platformCommission: 0,
+          paidCommission: 0,
+          pendingCommission: 0,
+          vendorProceeds: 0,
+        });
+      }
+      const pRec = prodMap.get(pKey);
+      pRec.totalUnitsSold += allocated.quantity;
+      pRec.grossSales = moneyUtils.addMoney(pRec.grossSales, allocated.lineTotal);
+      pRec.platformCommission = moneyUtils.addMoney(pRec.platformCommission, allocated.commissionAmount);
+      pRec.vendorProceeds = moneyUtils.addMoney(pRec.vendorProceeds, allocated.vendorNetAmount);
+      if (isPaid) pRec.paidCommission = moneyUtils.addMoney(pRec.paidCommission, allocated.commissionAmount);
+      else pRec.pendingCommission = moneyUtils.addMoney(pRec.pendingCommission, allocated.commissionAmount);
+
+      const vKey = allocated.sellerName;
+      if (!vendorMap.has(vKey)) {
+        vendorMap.set(vKey, {
+          storeName: allocated.sellerName,
+          totalOrders: new Set(),
+          totalUnits: 0,
+          grossSales: 0,
+          platformCommissionTotal: 0,
+          paidCommission: 0,
+          pendingCommission: 0,
+          vendorEarningsTotal: 0,
+        });
+      }
+      const vRec = vendorMap.get(vKey);
+      vRec.totalOrders.add(order._id.toString());
+      vRec.totalUnits += allocated.quantity;
+      vRec.grossSales = moneyUtils.addMoney(vRec.grossSales, allocated.lineTotal);
+      vRec.platformCommissionTotal = moneyUtils.addMoney(vRec.platformCommissionTotal, allocated.commissionAmount);
+      vRec.vendorEarningsTotal = moneyUtils.addMoney(vRec.vendorEarningsTotal, allocated.vendorNetAmount);
+      if (isPaid) vRec.paidCommission = moneyUtils.addMoney(vRec.paidCommission, allocated.commissionAmount);
+      else vRec.pendingCommission = moneyUtils.addMoney(vRec.pendingCommission, allocated.commissionAmount);
+    });
+
+    if (sellersSet.size > 0) {
+      orderSummaries.push({
+        orderNumber: order.orderNumber,
+        customerName: order.userId?.name || 'Guest',
+        sellerName: Array.from(sellersSet).join(', '),
+        orderDate: order.createdAt,
+        totalProductsCount: ordSummary.totalProductsCount,
+        totalSalesAmount: ordSummary.totalSalesAmount,
+        platformFeeRate: ordSummary.platformFeeRate,
+        platformFeeAmount: ordSummary.platformFeeAmount,
+        remainingAfterPlatformFee: ordSummary.remainingAfterPlatformFee,
+        productCommissionRate: ordSummary.productCommissionRate,
+        productCommissionAmount: ordSummary.productCommissionAmount,
+        totalSuperAdminCommission: ordSummary.totalSuperAdminCommission,
+        sellerNetEarnings: ordSummary.sellerNetEarnings,
+        paymentStatus: order.paymentStatus,
+      });
+    }
+  });
+
+  const orderTotals = orderSummaries.reduce(
+    (acc, o) => {
+      acc.totalProductsCount += o.totalProductsCount || 0;
+      acc.totalSalesAmount = moneyUtils.addMoney(acc.totalSalesAmount, o.totalSalesAmount || 0);
+      acc.platformFeeAmount = moneyUtils.addMoney(acc.platformFeeAmount, o.platformFeeAmount || 0);
+      acc.remainingAfterPlatformFee = moneyUtils.addMoney(acc.remainingAfterPlatformFee, o.remainingAfterPlatformFee || 0);
+      acc.productCommissionAmount = moneyUtils.addMoney(acc.productCommissionAmount, o.productCommissionAmount || 0);
+      acc.totalSuperAdminCommission = moneyUtils.addMoney(acc.totalSuperAdminCommission, o.totalSuperAdminCommission || 0);
+      acc.sellerNetEarnings = moneyUtils.addMoney(acc.sellerNetEarnings, o.sellerNetEarnings || 0);
+      return acc;
+    },
+    {
+      totalProductsCount: 0,
+      totalSalesAmount: 0,
+      platformFeeAmount: 0,
+      remainingAfterPlatformFee: 0,
+      productCommissionAmount: 0,
+      totalSuperAdminCommission: 0,
+      sellerNetEarnings: 0,
+    }
+  );
+
+  const products = Array.from(prodMap.values()).sort((a, b) => b.grossSales - a.grossSales);
+  const vendors = Array.from(vendorMap.values()).map((v) => ({ ...v, totalOrders: v.totalOrders.size }));
+
+  const productTotals = products.reduce(
+    (acc, p) => {
+      acc.totalUnitsSold += p.totalUnitsSold;
+      acc.grossSales = moneyUtils.addMoney(acc.grossSales, p.grossSales);
+      acc.platformCommission = moneyUtils.addMoney(acc.platformCommission, p.platformCommission);
+      acc.paidCommission = moneyUtils.addMoney(acc.paidCommission, p.paidCommission);
+      acc.pendingCommission = moneyUtils.addMoney(acc.pendingCommission, p.pendingCommission);
+      acc.vendorProceeds = moneyUtils.addMoney(acc.vendorProceeds, p.vendorProceeds);
+      return acc;
+    },
+    { totalUnitsSold: 0, grossSales: 0, platformCommission: 0, paidCommission: 0, pendingCommission: 0, vendorProceeds: 0 }
+  );
+
+  const transactionTotals = transactions.reduce(
+    (acc, t) => {
+      acc.count += 1;
+      acc.totalUnits += t.quantity;
+      acc.totalSaleAmount = moneyUtils.addMoney(acc.totalSaleAmount, t.eligibleSaleAmount);
+      acc.totalPlatformCommission = moneyUtils.addMoney(acc.totalPlatformCommission, t.platformCommission);
+      acc.totalVendorShare = moneyUtils.addMoney(acc.totalVendorShare, t.vendorShare);
+      return acc;
+    },
+    { count: 0, totalUnits: 0, totalSaleAmount: 0, totalPlatformCommission: 0, totalVendorShare: 0 }
+  );
+
+  const vendorTotals = vendors.reduce(
+    (acc, v) => {
+      acc.totalOrders += v.totalOrders;
+      acc.totalUnits += v.totalUnits;
+      acc.grossSales = moneyUtils.addMoney(acc.grossSales, v.grossSales);
+      acc.platformCommissionTotal = moneyUtils.addMoney(acc.platformCommissionTotal, v.platformCommissionTotal);
+      acc.paidCommission = moneyUtils.addMoney(acc.paidCommission, v.paidCommission);
+      acc.pendingCommission = moneyUtils.addMoney(acc.pendingCommission, v.pendingCommission);
+      acc.vendorEarningsTotal = moneyUtils.addMoney(acc.vendorEarningsTotal, v.vendorEarningsTotal);
+      return acc;
+    },
+    { totalOrders: 0, totalUnits: 0, grossSales: 0, platformCommissionTotal: 0, paidCommission: 0, pendingCommission: 0, vendorEarningsTotal: 0 }
+  );
+
+  return {
+    range,
+    startDate: start,
+    endDate: end,
+    generatedAt: new Date().toISOString(),
+    orderSummaries,
+    orderTotals,
+    products,
+    productTotals,
+    transactions,
+    transactionTotals,
+    vendors,
+    vendorTotals,
+  };
+};
+
+export const getSalesCommissionWorkbook = asyncWrapper(async (req, res) => {
+  const workbook = await buildSalesCommissionWorkbookData(req.query);
+  return res.status(200).json(new ApiResponse(200, workbook, 'Sales commission workbook retrieved'));
+});
+
+export const exportSalesExcel = asyncWrapper(async (req, res) => {
+  const workbook = await buildSalesCommissionWorkbookData(req.query);
+  const xml = buildCommissionSpreadsheetML(workbook);
+  const rangeSlug = String(req.query.range || 'TODAY').toLowerCase().replace(/[^a-z0-9_]/g, '_');
+
+  res.setHeader('Content-Type', 'application/vnd.ms-excel; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="baapoo_mart_sales_commission_${rangeSlug}_${Date.now()}.xls"`);
+  return res.status(200).send(`\uFEFF${xml}`);
 });

@@ -94,6 +94,17 @@ export const premiumService = {
       });
     }
 
+    // Generate GST PDF invoice and email it from baapoomart.sales@gmail.com after commit
+    setImmediate(() => {
+      import('./customerSubscriptionInvoiceService.js')
+        .then(({ customerSubscriptionInvoiceService }) =>
+          customerSubscriptionInvoiceService.generateAndEmailSubscriptionInvoice(subscription._id)
+        )
+        .catch((err) =>
+          console.warn('[premiumService.activateSubscription] Background invoice & email warning:', err.message)
+        );
+    });
+
     return subscription;
   },
 

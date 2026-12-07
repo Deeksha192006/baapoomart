@@ -1755,7 +1755,10 @@ export const getPayoutRequests = asyncWrapper(async (req, res) => {
     },
     status: s.status === 'PAID' ? 'APPROVED' : (['FAILED', 'BLOCKED', 'REVERSED'].includes(s.status) ? 'REJECTED' : 'PENDING'),
     createdAt: s.paidAt || s.createdAt,
-    adminNotes: `Direct immediate order distribution for gross sale ₹${s.grossAmount} (5% platform fee ₹${s.platformCommission} collected)`,
+    eligibleAt: s.eligibleAt || null,
+    adminNotes: s.status === 'PAID'
+      ? `15-Day Automated Payout Completed for gross sale ₹${s.grossAmount} (5% fee ₹${s.platformCommission})`
+      : `15-Day Automated Payout Scheduled${s.eligibleAt ? ` for ${new Date(s.eligibleAt).toLocaleDateString('en-IN')}` : ''} — gross ₹${s.grossAmount}`,
   }));
 
   const allPayouts = [...withdrawals, ...settlementPayouts].sort(
@@ -2329,12 +2332,16 @@ export const getSuperAdminProducts = asyncWrapper(async (req, res) => {
   const filter = { isDeleted: false };
 
   if (search) {
-    const searchRegex = new RegExp(search.trim(), 'i');
+    const trimmed = search.trim();
+    const searchRegex = new RegExp(trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     filter.$or = [
       { name: searchRegex },
       { sku: searchRegex },
       { brandName: searchRegex },
     ];
+    if (mongoose.Types.ObjectId.isValid(trimmed)) {
+      filter.$or.push({ _id: new mongoose.Types.ObjectId(trimmed) });
+    }
   }
 
   if (category) filter.categoryId = category;
@@ -2370,6 +2377,16 @@ export const getSuperAdminProducts = asyncWrapper(async (req, res) => {
   );
 });
 
+export const getSuperAdminProductById = asyncWrapper(async (req, res) => {
+  const product = await Product.findById(req.params.id)
+    .populate('categoryId', 'name slug')
+    .populate('vendorId', 'storeName businessName');
+  if (!product) {
+    throw new ApiError(404, 'Product not found', ERROR_CODES.NOT_FOUND);
+  }
+  return res.status(200).json(new ApiResponse(200, { product }, 'Product retrieved successfully'));
+});
+
 export const createSuperAdminProduct = asyncWrapper(async (req, res) => {
   const {
     name,
@@ -2383,13 +2400,22 @@ export const createSuperAdminProduct = asyncWrapper(async (req, res) => {
     price,
     fairCoinPrice,
     discountValue,
+    taxRate = 5,
+    hsnCode = '',
     stock,
     minStockLevel,
     sku,
-    weight,
+    weight = 0.5,
+    weightUnit = 'KG',
+    length = 10,
+    width = 10,
+    height = 10,
+    dimensionUnit = 'CM',
     availableSizes,
     availableColors,
     specifications,
+    tags,
+    isFeatured = false,
     status = 'APPROVED',
     sourceType = 'SUPER_ADMIN',
   } = req.body;
@@ -2417,19 +2443,30 @@ export const createSuperAdminProduct = asyncWrapper(async (req, res) => {
     price: Number(price),
     fairCoinPrice: calculatedFairCoinPrice,
     discountValue: Number(discountValue) || (Number(mrp) > Number(price) ? Math.round(((Number(mrp) - Number(price)) / Number(mrp)) * 100) : 0),
+    taxRate: Number(taxRate) || 5,
+    hsnCode: hsnCode || '',
     stock: Number(stock) || 0,
     minStockLevel: Number(minStockLevel) || 5,
     lowStockThreshold: Number(minStockLevel) || 5,
     sku: generatedSku,
-    weight: Number(weight) || 0,
+    weight: Number(weight) > 0 ? Number(weight) : 0.5,
+    weightUnit: weightUnit || 'KG',
+    length: Number(length) || 10,
+    width: Number(width) || 10,
+    height: Number(height) || 10,
+    dimensionUnit: dimensionUnit || 'CM',
     availableSizes: typeof availableSizes === 'string'
       ? availableSizes.split(',').map((s) => s.trim()).filter(Boolean)
       : (Array.isArray(availableSizes) ? availableSizes : []),
     availableColors: typeof availableColors === 'string'
       ? availableColors.split(',').map((c) => c.trim()).filter(Boolean)
       : (Array.isArray(availableColors) ? availableColors : []),
+    tags: typeof tags === 'string'
+      ? tags.split(',').map((t) => t.trim()).filter(Boolean)
+      : (Array.isArray(tags) ? tags : []),
+    isFeatured: Boolean(isFeatured),
     specifications: typeof specifications === 'object' && specifications !== null ? specifications : {},
-    status: sourceType === 'SUPER_ADMIN' ? 'APPROVED' : (status || 'APPROVED'),
+    status: sourceType === 'SUPER_ADMIN' ? (status === 'INACTIVE' ? 'INACTIVE' : 'APPROVED') : (status || 'APPROVED'),
     sourceType: sourceType || 'SUPER_ADMIN',
     vendorId: null,
   });
@@ -2460,11 +2497,36 @@ export const updateSuperAdminProduct = asyncWrapper(async (req, res) => {
   if (updates.mrp !== undefined) product.mrp = Number(updates.mrp);
   if (updates.price !== undefined) product.price = Number(updates.price);
   if (updates.fairCoinPrice !== undefined) product.fairCoinPrice = Number(updates.fairCoinPrice);
+  if (updates.discountValue !== undefined) product.discountValue = Number(updates.discountValue);
+  if (updates.taxRate !== undefined) product.taxRate = Number(updates.taxRate);
+  if (updates.hsnCode !== undefined) product.hsnCode = updates.hsnCode;
   if (updates.stock !== undefined) product.stock = Number(updates.stock);
   if (updates.minStockLevel !== undefined) {
     product.minStockLevel = Number(updates.minStockLevel);
     product.lowStockThreshold = Number(updates.minStockLevel);
   }
+  if (updates.weight !== undefined) product.weight = Number(updates.weight);
+  if (updates.weightUnit !== undefined) product.weightUnit = updates.weightUnit;
+  if (updates.length !== undefined) product.length = Number(updates.length);
+  if (updates.width !== undefined) product.width = Number(updates.width);
+  if (updates.height !== undefined) product.height = Number(updates.height);
+  if (updates.dimensionUnit !== undefined) product.dimensionUnit = updates.dimensionUnit;
+  if (updates.availableSizes !== undefined) {
+    product.availableSizes = typeof updates.availableSizes === 'string'
+      ? updates.availableSizes.split(',').map((s) => s.trim()).filter(Boolean)
+      : (Array.isArray(updates.availableSizes) ? updates.availableSizes : []);
+  }
+  if (updates.availableColors !== undefined) {
+    product.availableColors = typeof updates.availableColors === 'string'
+      ? updates.availableColors.split(',').map((c) => c.trim()).filter(Boolean)
+      : (Array.isArray(updates.availableColors) ? updates.availableColors : []);
+  }
+  if (updates.tags !== undefined) {
+    product.tags = typeof updates.tags === 'string'
+      ? updates.tags.split(',').map((t) => t.trim()).filter(Boolean)
+      : (Array.isArray(updates.tags) ? updates.tags : []);
+  }
+  if (updates.isFeatured !== undefined) product.isFeatured = Boolean(updates.isFeatured);
   if (updates.sku) product.sku = updates.sku.trim().toUpperCase();
   if (updates.status) product.status = updates.status;
   if (updates.sourceType) product.sourceType = updates.sourceType;
@@ -2538,19 +2600,142 @@ export const getSuperAdminInventory = asyncWrapper(async (req, res) => {
   );
 });
 
+async function ensureSuperAdminSuborderForOrder(orderIdOrSuborderId) {
+  const { VendorOrder } = await import('../models/VendorOrder.js');
+  const { Shipment } = await import('../models/Shipment.js');
+
+  let suborder = await VendorOrder.findById(orderIdOrSuborderId);
+  let parentOrder = null;
+
+  if (suborder) {
+    parentOrder = await Order.findById(suborder.parentOrderId).populate('userId', 'name email phone role');
+  } else {
+    parentOrder = await Order.findById(orderIdOrSuborderId).populate('userId', 'name email phone role');
+    if (!parentOrder) return { parentOrder: null, suborder: null, shipment: null };
+
+    // Prefer an existing Super Admin suborder for this master order
+    suborder = await VendorOrder.findOne({
+      parentOrderId: parentOrder._id,
+      $or: [{ sourceType: 'SUPER_ADMIN' }, { vendorId: null }],
+    });
+
+    // If none exists yet (e.g., older Super Admin product orders), materialize one for SA items
+    if (!suborder) {
+      const saItems = (parentOrder.items || []).filter((item) => !item.vendorId);
+      if (saItems.length > 0) {
+        const saSubtotal = saItems.reduce((sum, i) => sum + (Number(i.lineTotal) || Number(i.price || 0) * Number(i.quantity || 1)), 0);
+        const totalNonSaVendors = new Set(
+          (parentOrder.items || []).filter((i) => i.vendorId).map((i) => i.vendorId.toString())
+        ).size;
+        const saShipping = totalNonSaVendors === 0 ? Number(parentOrder.shippingTotal || parentOrder.shippingFee || 0) : 0;
+        const suborderNum = `${parentOrder.publicOrderId || parentOrder.orderNumber}-SA01`;
+
+        suborder = await VendorOrder.create({
+          publicSuborderId: suborderNum,
+          subOrderNumber: suborderNum,
+          parentOrderId: parentOrder._id,
+          vendorId: null,
+          sourceType: 'SUPER_ADMIN',
+          vendorNameSnapshot: 'BAAPOO MART Direct',
+          businessNameSnapshot: 'BAAPOO MART Official Store',
+          userId: parentOrder.userId?._id || parentOrder.userId,
+          items: saItems.map((i) => ({
+            productId: i.productId,
+            vendorId: null,
+            name: i.name || i.productNameSnapshot,
+            productNameSnapshot: i.productNameSnapshot || i.name,
+            skuSnapshot: i.skuSnapshot,
+            price: i.price,
+            unitPrice: i.unitPrice || i.price,
+            quantity: i.quantity,
+            taxSnapshot: i.taxSnapshot || 0,
+            discountSnapshot: i.discountSnapshot || 0,
+            lineTotal: i.lineTotal || (i.price * i.quantity),
+            variantSku: i.variantSku || '',
+            image: i.image || i.productImageSnapshot || '',
+            productImageSnapshot: i.productImageSnapshot || i.image || '',
+          })),
+          subtotal: saSubtotal,
+          itemsSubtotal: saSubtotal,
+          taxTotal: 0,
+          discountTotal: 0,
+          shippingTotal: saShipping,
+          grandTotal: saSubtotal,
+          commissionRate: 0,
+          eligibleItemCount: saItems.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0),
+          platformCommission: 0,
+          vendorEarning: saSubtotal,
+          status: parentOrder.orderStatus || 'CONFIRMED',
+          settlementStatus: parentOrder.orderStatus === 'DELIVERED' ? 'ELIGIBLE' : 'PENDING_DELIVERY',
+          deliveredAt: parentOrder.deliveredAt || null,
+        });
+      }
+    }
+  }
+
+  const shipment = suborder ? await Shipment.findOne({ suborderId: suborder._id }) : null;
+  return { parentOrder, suborder, shipment };
+}
+
 export const getSuperAdminOrders = asyncWrapper(async (req, res) => {
-  const { page = 1, limit = 20 } = req.query;
+  const { page = 1, limit = 50, sourceType = '' } = req.query;
   const pageNum = Math.max(1, parseInt(page, 10));
   const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10)));
   const skip = (pageNum - 1) * limitNum;
 
-  const orders = await Order.find()
-    .populate('userId', 'name email phone role')
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(limitNum);
+  const query = {};
+  if (sourceType === 'SUPER_ADMIN') {
+    query.items = { $elemMatch: { vendorId: null } };
+  } else if (sourceType === 'VENDOR') {
+    query.items = { $elemMatch: { vendorId: { $ne: null } } };
+  }
 
-  const total = await Order.countDocuments();
+  const [ordersRaw, total] = await Promise.all([
+    Order.find(query)
+      .populate('userId', 'name email phone role')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limitNum)
+      .lean(),
+    Order.countDocuments(query),
+  ]);
+
+  const { VendorOrder } = await import('../models/VendorOrder.js');
+  const { Shipment } = await import('../models/Shipment.js');
+
+  const orderIds = ordersRaw.map((o) => o._id);
+  const [suborders, shipments] = await Promise.all([
+    VendorOrder.find({ parentOrderId: { $in: orderIds } }).lean(),
+    Shipment.find({ parentOrderId: { $in: orderIds } }).select('suborderId parentOrderId status awbNumber courierName trackingUrl').lean(),
+  ]);
+
+  const subByParent = {};
+  for (const so of suborders) {
+    const pid = so.parentOrderId.toString();
+    if (!subByParent[pid]) subByParent[pid] = [];
+    subByParent[pid].push(so);
+  }
+  const shipByParent = {};
+  for (const sh of shipments) {
+    if (!sh.parentOrderId) continue;
+    const pid = sh.parentOrderId.toString();
+    if (!shipByParent[pid]) shipByParent[pid] = [];
+    shipByParent[pid].push(sh);
+  }
+
+  const orders = ordersRaw.map((o) => {
+    const pid = o._id.toString();
+    const subs = subByParent[pid] || [];
+    const saSuborder = subs.find((s) => s.sourceType === 'SUPER_ADMIN' || !s.vendorId) || null;
+    const shs = shipByParent[pid] || [];
+    const saShipment = saSuborder ? shs.find((sh) => sh.suborderId?.toString() === saSuborder._id.toString()) || null : null;
+    return {
+      ...o,
+      vendorSuborders: subs,
+      superAdminSuborder: saSuborder,
+      superAdminShipment: saShipment,
+    };
+  });
 
   return res.status(200).json(
     new ApiResponse(200, {
@@ -2563,6 +2748,131 @@ export const getSuperAdminOrders = asyncWrapper(async (req, res) => {
       },
     }, 'Orders retrieved successfully')
   );
+});
+
+export const getSuperAdminOrderDetail = asyncWrapper(async (req, res) => {
+  const { id } = req.params;
+  const { parentOrder, suborder, shipment } = await ensureSuperAdminSuborderForOrder(id);
+
+  if (!parentOrder) {
+    throw new ApiError(404, 'Order not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  const { Invoice } = await import('../models/Invoice.js');
+  const invoices = await Invoice.find({ orderId: parentOrder._id }).sort({ createdAt: 1 }).lean();
+
+  const { VendorOrder } = await import('../models/VendorOrder.js');
+  const allSuborders = await VendorOrder.find({ parentOrderId: parentOrder._id })
+    .populate('vendorId', 'storeName businessName')
+    .lean();
+
+  return res.status(200).json(
+    new ApiResponse(200, {
+      order: parentOrder,
+      suborder,
+      shipment,
+      invoices,
+      allSuborders,
+    }, 'Super Admin order details retrieved')
+  );
+});
+
+export const updateSuperAdminOrderStatus = asyncWrapper(async (req, res) => {
+  const { id, action } = req.params;
+  const { parentOrder, suborder } = await ensureSuperAdminSuborderForOrder(id);
+
+  if (!parentOrder || !suborder) {
+    throw new ApiError(404, 'Super Admin direct order or suborder not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  const ACTION_CONFIG = {
+    accept: { allowedFrom: ['PENDING'], nextStatus: 'CONFIRMED', label: 'Super Admin accepted order' },
+    process: { allowedFrom: ['CONFIRMED'], nextStatus: 'PROCESSING', label: 'Super Admin started processing order' },
+    pack: { allowedFrom: ['PROCESSING'], nextStatus: 'PACKED', label: 'Super Admin packed order' },
+    'ready-to-ship': { allowedFrom: ['PACKED', 'CONFIRMED', 'PROCESSING'], nextStatus: 'READY_TO_SHIP', label: 'Super Admin marked order READY_TO_SHIP' },
+    ship: { allowedFrom: ['READY_TO_SHIP', 'PICKUP_SCHEDULED', 'PACKED'], nextStatus: 'IN_TRANSIT', label: 'Super Admin dispatched order to courier' },
+    deliver: { allowedFrom: ['SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'READY_TO_SHIP', 'PICKUP_SCHEDULED'], nextStatus: 'DELIVERED', label: 'Super Admin marked order DELIVERED' },
+    cancel: { allowedFrom: ['PENDING', 'CONFIRMED', 'PROCESSING', 'PACKED'], nextStatus: 'CANCELLED', label: 'Super Admin cancelled order' },
+  };
+
+  const cfg = ACTION_CONFIG[action];
+  if (!cfg) {
+    throw new ApiError(400, `Unsupported order action: ${action}`, ERROR_CODES.BAD_REQUEST);
+  }
+
+  if (!cfg.allowedFrom.includes(suborder.status)) {
+    throw new ApiError(400, `Cannot perform "${action}" when order status is ${suborder.status}`, ERROR_CODES.BAD_REQUEST);
+  }
+
+  const previousStatus = suborder.status;
+  suborder.status = cfg.nextStatus;
+  if (action === 'ship') suborder.shippedAt = new Date();
+  if (action === 'deliver') suborder.deliveredAt = new Date();
+  if (action === 'cancel') suborder.settlementStatus = 'CANCELLED';
+  await suborder.save();
+
+  const { SuborderStatusHistory } = await import('../models/SuborderStatusHistory.js');
+  await SuborderStatusHistory.create({
+    suborderId: suborder._id,
+    previousStatus,
+    newStatus: cfg.nextStatus,
+    changedBy: req.user._id,
+    reason: cfg.label,
+  }).catch(() => {});
+
+  // Sync master order status via shippingService helper
+  const { shippingService } = await import('../services/shippingService.js');
+  await shippingService.syncMasterOrderStatus(parentOrder._id);
+
+  if (action === 'ready-to-ship') {
+    shippingService.createShipment(suborder._id, null).catch((err) => {
+      console.warn('[Shipping] Super Admin auto-shipment notice:', err.message);
+    });
+  }
+
+  if (action === 'ship' || action === 'deliver') {
+    try {
+      const { Shipment } = await import('../models/Shipment.js');
+      const { ShipmentTrackingEvent } = await import('../models/ShipmentTrackingEvent.js');
+      const shipment = await Shipment.findOne({ suborderId: suborder._id });
+      if (shipment) {
+        shipment.status = cfg.nextStatus;
+        if (action === 'ship') shipment.shippedAt = new Date();
+        if (action === 'deliver') shipment.deliveredAt = new Date();
+        await shipment.save();
+
+        await ShipmentTrackingEvent.create({
+          shipmentId: shipment._id,
+          provider: shipment.courierProvider || 'DELHIVERY',
+          providerEventId: `evt_sa_${action}_${Date.now()}`,
+          providerStatus: action === 'deliver' ? 'Delivered' : 'In Transit',
+          internalStatus: cfg.nextStatus,
+          location: action === 'deliver' ? 'Destination Delivery Hub' : 'BAAPOO MART Warehouse',
+          description: cfg.label,
+          eventTime: new Date(),
+        }).catch(() => {});
+      }
+    } catch (shipErr) {
+      console.warn('[Shipping] Super Admin shipment status sync notice:', shipErr.message);
+    }
+  }
+
+  if (action === 'deliver') {
+    const { platformCommissionService } = await import('../services/platformCommissionService.js');
+    await platformCommissionService.onOrderDelivered(suborder._id).catch(() => {});
+  } else if (action === 'cancel') {
+    const { platformCommissionService } = await import('../services/platformCommissionService.js');
+    await platformCommissionService.onOrderCancelled(parentOrder._id).catch(() => {});
+  }
+
+  await logAdminAction(req, `SUPER_ADMIN_ORDER_${action.toUpperCase()}`, 'VendorOrder', suborder._id, {
+    orderId: parentOrder._id,
+    previousStatus,
+    newStatus: cfg.nextStatus,
+  });
+
+  const updatedOrder = await Order.findById(parentOrder._id).populate('userId', 'name email phone role');
+  return res.status(200).json(new ApiResponse(200, { order: updatedOrder, suborder }, cfg.label));
 });
 
 

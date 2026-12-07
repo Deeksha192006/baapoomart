@@ -30,28 +30,56 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { resolveVendorForRequest } from '../utils/resolveVendor.js';
 
-// ─── Helper: resolve vendor from user ─────────────────────────────────────────
-async function getVendorForUser(userId) {
+// ─── Helper: resolve vendor or Super Admin HQ scope ───────────────────────────
+async function getVendorForUser(userId, req = null) {
+  if (req) {
+    const resolved = await resolveVendorForRequest(req);
+    if (resolved) return resolved;
+  }
   const vendor = await Vendor.findOne({ userId });
   if (!vendor) throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
   return vendor;
 }
 
+async function resolveAddressScope(req) {
+  const isAdminRoute = req.path.startsWith('/admin/') && ['SUPER_ADMIN', 'ADMIN'].includes(req.user?.role);
+  if (isAdminRoute) {
+    return {
+      isSuperAdmin: true,
+      vendorId: null,
+      vendor: null,
+      query: { sourceType: 'SUPER_ADMIN', status: { $ne: 'INACTIVE' } },
+      updateFilter: { sourceType: 'SUPER_ADMIN' },
+      sourceType: 'SUPER_ADMIN',
+    };
+  }
+  const vendor = await getVendorForUser(req.user._id, req);
+  return {
+    isSuperAdmin: false,
+    vendorId: vendor._id,
+    vendor,
+    query: { vendorId: vendor._id },
+    updateFilter: { vendorId: vendor._id },
+    sourceType: 'VENDOR',
+  };
+}
+
 // ════════════════════════════════════════════════════════════════════════════════
-// VENDOR PICKUP ADDRESS MANAGEMENT
+// VENDOR & SUPER ADMIN PICKUP ADDRESS MANAGEMENT
 // ════════════════════════════════════════════════════════════════════════════════
 
 export const getVendorShippingAddresses = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
-  const addresses = await VendorShippingAddress.find({ vendorId: vendor._id })
+  const scope = await resolveAddressScope(req);
+  const addresses = await VendorShippingAddress.find(scope.query)
     .populate('state district area')
     .sort({ isDefault: -1, createdAt: -1 });
   return res.status(200).json(new ApiResponse(200, { addresses }, 'Shipping addresses retrieved'));
 });
 
 export const addVendorShippingAddress = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
+  const scope = await resolveAddressScope(req);
   const {
     contactName, businessName, phone, email,
     addressLine1, addressLine2, state, district, area,
@@ -66,20 +94,21 @@ export const addVendorShippingAddress = asyncWrapper(async (req, res) => {
     throw new ApiError(400, 'PIN code must be a 6-digit number', ERROR_CODES.BAD_REQUEST);
   }
 
-  const existingDefault = await VendorShippingAddress.findOne({ vendorId: vendor._id, isDefault: true, status: 'ACTIVE' });
+  const existingDefault = await VendorShippingAddress.findOne({ ...scope.updateFilter, isDefault: true, status: 'ACTIVE' });
   const shouldBeDefault = !!isDefault || !existingDefault;
   if (shouldBeDefault) {
-    await VendorShippingAddress.updateMany({ vendorId: vendor._id }, { isDefault: false });
+    await VendorShippingAddress.updateMany(scope.updateFilter, { isDefault: false });
   }
 
   const toValidObjectId = (val) => (val && mongoose.Types.ObjectId.isValid(val) && String(new mongoose.Types.ObjectId(val)) === String(val)) ? val : null;
 
   const address = await VendorShippingAddress.create({
-    vendorId: vendor._id,
+    vendorId: scope.vendorId,
+    sourceType: scope.sourceType,
     contactName,
     businessName,
     phone,
-    email: email || vendor.email || '',
+    email: email || scope.vendor?.email || req.user?.email || '',
     addressLine1,
     addressLine2: addressLine2 || '',
     city: req.body.city || req.body.cityName || (typeof district === 'string' && !toValidObjectId(district) ? district : ''),
@@ -98,7 +127,7 @@ export const addVendorShippingAddress = asyncWrapper(async (req, res) => {
   let registrationWarning = null;
   if (shouldBeDefault) {
     try {
-      await shiprocketPickupService.ensurePickupLocation(vendor._id, address, true);
+      await shiprocketPickupService.ensurePickupLocation(scope.vendorId, address, true);
     } catch (regErr) {
       registrationWarning = regErr.message;
       console.warn('[Shipping] Delhivery pickup auto-registration notice:', regErr.message);
@@ -118,10 +147,10 @@ export const addVendorShippingAddress = asyncWrapper(async (req, res) => {
 });
 
 export const updateVendorShippingAddress = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
+  const scope = await resolveAddressScope(req);
   const { id } = req.params;
 
-  const address = await VendorShippingAddress.findOne({ _id: id, vendorId: vendor._id });
+  const address = await VendorShippingAddress.findOne({ _id: id, ...scope.updateFilter });
   if (!address) throw new ApiError(404, 'Shipping address not found', ERROR_CODES.NOT_FOUND);
 
   const {
@@ -131,7 +160,7 @@ export const updateVendorShippingAddress = asyncWrapper(async (req, res) => {
   } = req.body;
 
   if (isDefault && !address.isDefault) {
-    await VendorShippingAddress.updateMany({ vendorId: vendor._id }, { isDefault: false });
+    await VendorShippingAddress.updateMany(scope.updateFilter, { isDefault: false });
   }
 
   // If address details changed, reset Shiprocket registration
@@ -167,10 +196,10 @@ export const updateVendorShippingAddress = asyncWrapper(async (req, res) => {
 });
 
 export const deleteVendorShippingAddress = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
+  const scope = await resolveAddressScope(req);
   const { id } = req.params;
 
-  const address = await VendorShippingAddress.findOne({ _id: id, vendorId: vendor._id });
+  const address = await VendorShippingAddress.findOne({ _id: id, ...scope.updateFilter });
   if (!address) throw new ApiError(404, 'Shipping address not found', ERROR_CODES.NOT_FOUND);
 
   if (address.isDefault) {
@@ -184,13 +213,13 @@ export const deleteVendorShippingAddress = asyncWrapper(async (req, res) => {
 });
 
 export const registerVendorShippingAddress = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
+  const scope = await resolveAddressScope(req);
   const { id } = req.params;
 
-  const address = await VendorShippingAddress.findOne({ _id: id, vendorId: vendor._id }).populate('state district area');
+  const address = await VendorShippingAddress.findOne({ _id: id, ...scope.updateFilter }).populate('state district area');
   if (!address) throw new ApiError(404, 'Shipping address not found', ERROR_CODES.NOT_FOUND);
 
-  const pickupLocationName = await shiprocketPickupService.ensurePickupLocation(vendor._id, address, true);
+  const pickupLocationName = await shiprocketPickupService.ensurePickupLocation(scope.vendorId, address, true);
 
   const updated = await VendorShippingAddress.findById(address._id).populate('state district area');
   return res.status(200).json(new ApiResponse(200, { address: updated, pickupLocationName }, 'Pickup location registered with Delhivery successfully'));
@@ -201,7 +230,7 @@ export const registerVendorShippingAddress = asyncWrapper(async (req, res) => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 export const checkServiceability = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
+  const vendor = await getVendorForUser(req.user._id, req);
   const { suborderId } = req.params;
 
   const result = await shippingService.checkServiceability(suborderId, vendor._id);
@@ -234,24 +263,33 @@ export const publicServiceabilityCheck = asyncWrapper(async (req, res) => {
 
 // Authenticated Checkout Shipping Quote (live multi-vendor Delhivery charges paid by customer)
 export const getCheckoutShippingQuote = asyncWrapper(async (req, res) => {
-  const { deliveryPincode, selectedItemKeys = [] } = req.body || {};
+  const { deliveryPincode, selectedItemKeys = [], buyNowItem = null } = req.body || {};
   const cleanDestPin = String(deliveryPincode || '').trim();
   if (!/^\d{6}$/.test(cleanDestPin)) {
     throw new ApiError(400, 'Valid 6-digit deliveryPincode is required', ERROR_CODES.BAD_REQUEST);
   }
 
   const { Cart } = await import('../models/Cart.js');
+  const { Product } = await import('../models/Product.js');
   const { delhiveryProvider } = await import('../services/courier/delhiveryProvider.js');
 
-  const cart = await Cart.findOne({ userId: req.user._id }).populate('items.productId');
-  const rawItems = cart?.items || [];
-  const filteredItems = Array.isArray(selectedItemKeys) && selectedItemKeys.length > 0
-    ? rawItems.filter((item) => {
-        const pId = item.productId?._id ? item.productId._id.toString() : String(item.productId || '');
-        const key = `${pId}-${item.variantSku || ''}`;
-        return selectedItemKeys.includes(key) || selectedItemKeys.includes(pId);
-      })
-    : rawItems;
+  let filteredItems = [];
+  if (buyNowItem?.productId) {
+    const prod = await Product.findById(buyNowItem.productId);
+    if (prod) {
+      filteredItems = [{ productId: prod, quantity: Math.max(1, Number(buyNowItem.quantity) || 1) }];
+    }
+  } else {
+    const cart = await Cart.findOne({ userId: req.user._id }).populate('items.productId');
+    const rawItems = cart?.items || [];
+    filteredItems = Array.isArray(selectedItemKeys) && selectedItemKeys.length > 0
+      ? rawItems.filter((item) => {
+          const pId = item.productId?._id ? item.productId._id.toString() : String(item.productId || '');
+          const key = `${pId}-${item.variantSku || ''}`;
+          return selectedItemKeys.includes(key) || selectedItemKeys.includes(pId);
+        })
+      : rawItems;
+  }
 
   const itemsByVendor = {};
   for (const item of filteredItems) {
@@ -275,6 +313,9 @@ export const getCheckoutShippingQuote = asyncWrapper(async (req, res) => {
     if (vId !== 'SUPER_ADMIN') {
       const vAddr = await VendorShippingAddress.findOne({ vendorId: vId, isDefault: true, status: 'ACTIVE' });
       if (vAddr?.pincode) originPin = vAddr.pincode;
+    } else {
+      const saAddr = await VendorShippingAddress.findOne({ sourceType: 'SUPER_ADMIN', status: 'ACTIVE' }).sort({ isDefault: -1, createdAt: -1 });
+      if (saAddr?.pincode) originPin = saAddr.pincode;
     }
 
     let weightKg = 0;
@@ -318,7 +359,7 @@ export const getCheckoutShippingQuote = asyncWrapper(async (req, res) => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 export const createShipment = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
+  const vendor = await getVendorForUser(req.user._id, req);
   const { suborderId, courierCompanyId } = req.body;
 
   if (!suborderId) {
@@ -329,15 +370,15 @@ export const createShipment = asyncWrapper(async (req, res) => {
   return res.status(201).json(new ApiResponse(201, { shipment }, 'Shipment created successfully'));
 });
 
-// Admin: create shipment for any vendor suborder
+// Admin: create shipment for any vendor suborder OR Super Admin direct suborder
 export const adminCreateShipment = asyncWrapper(async (req, res) => {
-  const { suborderId, vendorId, courierCompanyId } = req.body;
+  const { suborderId, vendorId = null, courierCompanyId } = req.body;
 
-  if (!suborderId || !vendorId) {
-    throw new ApiError(400, 'suborderId and vendorId are required', ERROR_CODES.BAD_REQUEST);
+  if (!suborderId) {
+    throw new ApiError(400, 'suborderId is required', ERROR_CODES.BAD_REQUEST);
   }
 
-  const shipment = await shippingService.createShipment(suborderId, vendorId, { courierCompanyId });
+  const shipment = await shippingService.createShipment(suborderId, vendorId || null, { courierCompanyId });
   return res.status(201).json(new ApiResponse(201, { shipment }, 'Shipment created successfully'));
 });
 
@@ -355,7 +396,7 @@ export const assignAWB = asyncWrapper(async (req, res) => {
   // Determine vendorId based on role
   let vendorId;
   if (req.user.role === 'VENDOR') {
-    const vendor = await getVendorForUser(req.user._id);
+    const vendor = await getVendorForUser(req.user._id, req);
     vendorId = vendor._id;
   } else {
     const shipment = await Shipment.findById(id);
@@ -377,7 +418,7 @@ export const requestPickup = asyncWrapper(async (req, res) => {
 
   let vendorId;
   if (req.user.role === 'VENDOR') {
-    const vendor = await getVendorForUser(req.user._id);
+    const vendor = await getVendorForUser(req.user._id, req);
     vendorId = vendor._id;
   } else {
     const shipment = await Shipment.findById(id);
@@ -398,7 +439,7 @@ export const generateLabel = asyncWrapper(async (req, res) => {
 
   let vendorId = null;
   if (req.user.role === 'VENDOR') {
-    const vendor = await getVendorForUser(req.user._id);
+    const vendor = await getVendorForUser(req.user._id, req);
     vendorId = vendor._id;
   }
 
@@ -443,7 +484,7 @@ export const getOrderShipments = asyncWrapper(async (req, res) => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 export const getVendorShipments = asyncWrapper(async (req, res) => {
-  const vendor = await getVendorForUser(req.user._id);
+  const vendor = await getVendorForUser(req.user._id, req);
   const { status, awbNumber, suborderId, page = 1, limit = 20 } = req.query;
 
   const result = await shippingService.getVendorShipments(
@@ -536,7 +577,7 @@ export const cancelShipment = asyncWrapper(async (req, res) => {
 
   // Role check: vendor can only cancel their own shipments
   if (req.user.role === 'VENDOR') {
-    const vendor = await getVendorForUser(req.user._id);
+    const vendor = await getVendorForUser(req.user._id, req);
     const shipment = await Shipment.findOne({ _id: id, vendorId: vendor._id });
     if (!shipment) throw new ApiError(404, 'Shipment not found', ERROR_CODES.NOT_FOUND);
   }

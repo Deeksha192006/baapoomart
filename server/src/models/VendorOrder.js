@@ -5,7 +5,8 @@ const vendorOrderSchema = new mongoose.Schema(
     publicSuborderId: { type: String, required: true, unique: true, index: true },
     subOrderNumber: { type: String, required: true, unique: true, index: true }, // Keep
     parentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
-    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', required: true, index: true },
+    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null, index: true },
+    sourceType: { type: String, enum: ['VENDOR', 'SUPER_ADMIN'], default: 'VENDOR', index: true },
     vendorNameSnapshot: { type: String, required: true },
     businessNameSnapshot: { type: String, required: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -33,9 +34,14 @@ const vendorOrderSchema = new mongoose.Schema(
     discountTotal: { type: Number, default: 0 },
     shippingTotal: { type: Number, default: 0 },
     grandTotal: { type: Number, required: true },
-    platformCommission: { type: Number, required: true }, // Platform fee (5%)
-    vendorEarning: { type: Number, required: true }, // Net payout to vendor (95% or 92%)
+    platformCommission: { type: Number, required: true }, // Total Super Admin Commission (Platform Fee + Product Commission)
+    vendorEarning: { type: Number, required: true }, // Net payout to seller after all commissions
     commissionRate: { type: Number, default: 5 },
+    platformFeeRate: { type: Number, default: 5 },
+    platformFeeAmount: { type: Number, default: 0 },
+    remainingAfterPlatformFee: { type: Number, default: 0 },
+    productCommissionRate: { type: Number, default: 5 },
+    productCommissionAmount: { type: Number, default: 0 },
     // Direct Vendor Referrer 3% Commission
     referrerVendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null, index: true },
     referralCommissionRate: { type: Number, default: 0 },
