@@ -3,12 +3,13 @@ import { createOrder, getMyOrders, getOrderById, updateOrderStatus, getOrderInvo
 import { authenticate } from '../middleware/authMiddleware.js';
 import { validateBody } from '../middleware/validateMiddleware.js';
 import { orderStatusSchema } from '../validators/adminValidator.js';
+import { paymentLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
 router.use(authenticate);
 
-router.post('/', createOrder);
+router.post('/', paymentLimiter, createOrder);
 router.get('/my-orders', getMyOrders);
 router.get('/:id/invoice', getOrderInvoice);
 router.get('/:id', getOrderById);

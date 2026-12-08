@@ -63,7 +63,7 @@ export const VendorSubscription = () => {
       console.error('Error fetching vendor subscription data:', err);
       // If unauthorized, redirect to login
       if (err.response?.status === 401) {
-        navigate('/login?redirect=/vendor/subscription');
+        navigate('/vendor/login?redirect=/vendor/subscription');
         return;
       }
       setErrorMessage('Failed to load vendor subscription plans. Please refresh.');

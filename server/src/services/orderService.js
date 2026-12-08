@@ -206,7 +206,7 @@ export const orderService = {
           discountSnapshot: pricing.discountAmount || 0,
           lineTotal,
           commissionRate: 5,
-          platformFeeRate: 5,
+          platformFeeRate: 0,
           platformFeeAmount: 0,
           remainingAfterPlatformFee: lineTotal,
           productCommissionRate: 5,
@@ -516,7 +516,7 @@ export const orderService = {
           const referralRate = hasReferrer ? 3 : 0;
           const referralCommission = Number(vData.items.reduce((sum, item) => sum + (Number(item.referralCommission) || 0), 0).toFixed(2));
           const vendorEarning = Number(vData.items.reduce((sum, item) => sum + (Number(item.vendorShare) || 0), 0).toFixed(2));
-          const commissionRate = 5 + productCommissionRate;
+          const commissionRate = productCommissionRate;
 
           const suborderNum = `${publicOrderId}-V${String(vendorIndex).padStart(2, '0')}`;
           const nonAdminTotalCount = parcelKeys.filter((id) => id !== 'SUPER_ADMIN').length;
@@ -545,7 +545,7 @@ export const orderService = {
             shippingTotal: suborderShipping,
             grandTotal: vData.vendorSubtotal,
             commissionRate,
-            platformFeeRate: 5,
+            platformFeeRate: 0,
             platformFeeAmount,
             remainingAfterPlatformFee,
             productCommissionRate,
@@ -666,10 +666,25 @@ export const orderService = {
     }
   },
 
-  async getUserOrders(userId) {
-    const orders = await Order.find({ userId }).sort({ createdAt: -1 }).lean();
+  async getUserOrders(userId, { limit = 100 } = {}) {
+    const safeLimit = Math.min(200, Math.max(1, Number(limit) || 100));
+    const orders = await Order.find({ userId }).sort({ createdAt: -1 }).limit(safeLimit).lean();
+    if (orders.length === 0) return [];
+
+    const orderIds = orders.map((o) => o._id);
+    const suborders = await VendorOrder.find({ parentOrderId: { $in: orderIds } })
+      .select('parentOrderId publicSuborderId vendorNameSnapshot grandTotal status items')
+      .lean();
+
+    const subordersByParent = new Map();
+    for (const sub of suborders) {
+      const key = sub.parentOrderId.toString();
+      if (!subordersByParent.has(key)) subordersByParent.set(key, []);
+      subordersByParent.get(key).push(sub);
+    }
+
     for (const order of orders) {
-      order.vendorSuborders = await VendorOrder.find({ parentOrderId: order._id }).select('publicSuborderId vendorNameSnapshot grandTotal status items').lean();
+      order.vendorSuborders = subordersByParent.get(order._id.toString()) || [];
     }
     return orders;
   },

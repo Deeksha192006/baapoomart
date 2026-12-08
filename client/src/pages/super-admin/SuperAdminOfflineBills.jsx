@@ -404,8 +404,16 @@ export const SuperAdminOfflineBills = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-[75vh] overflow-auto flex items-center justify-center rounded-2xl bg-slate-900/5 p-2">
-              <img src={previewImage} alt="Receipt Preview" className="max-w-full max-h-[70vh] object-contain rounded-xl shadow-xs" />
+            <div className="max-h-[75vh] overflow-auto flex flex-col items-center justify-center rounded-2xl bg-slate-900/5 p-2 gap-3">
+              {String(previewImage).toLowerCase().includes('.pdf') || String(previewImage).startsWith('data:application/pdf') ? (
+                <iframe
+                  src={previewImage}
+                  title="Bill Receipt PDF Preview"
+                  className="w-full h-[65vh] rounded-xl border border-slate-200 bg-white"
+                />
+              ) : (
+                <img src={previewImage} alt="Receipt Preview" className="max-w-full max-h-[70vh] object-contain rounded-xl shadow-xs" />
+              )}
             </div>
           </div>
         </div>

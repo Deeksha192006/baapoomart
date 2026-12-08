@@ -66,6 +66,7 @@ export const AdminVendorReview = () => {
   // Individual Doc Review States
   const [showDocReview, setShowDocReview] = useState(null);
   const [docRejectReason, setDocRejectReason] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     fetchVendor();
@@ -73,11 +74,13 @@ export const AdminVendorReview = () => {
   }, [id]);
 
   const fetchVendor = async () => {
+    setLoadError('');
     try {
       const res = await api.get(`/admin/vendors/${id}`);
       setVendorData(res.data.data);
     } catch (e) {
       console.error(e);
+      setLoadError(e.response?.data?.message || 'Failed to load vendor KYC dossier.');
     } finally {
       setLoading(false);
     }
@@ -145,11 +148,25 @@ export const AdminVendorReview = () => {
     }
   };
 
-  if (loading || !vendorData) {
+  if (loading) {
     return (
       <div className="flex flex-col justify-center items-center h-96 gap-3">
         <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
         <p className="text-slate-500 text-sm font-medium">Loading vendor KYC dossier...</p>
+      </div>
+    );
+  }
+
+  if (loadError || !vendorData) {
+    return (
+      <div className="flex flex-col justify-center items-center h-96 gap-4 text-center px-4">
+        <p className="text-rose-600 text-sm font-bold">{loadError || 'Vendor KYC dossier not found.'}</p>
+        <button
+          onClick={() => { setLoading(true); fetchVendor(); }}
+          className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700"
+        >
+          Retry
+        </button>
       </div>
     );
   }

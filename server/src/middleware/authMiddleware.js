@@ -12,8 +12,6 @@ export const authenticate = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
     } else if (req.cookies && req.cookies.accessToken) {
       token = req.cookies.accessToken;
-    } else if (req.query && req.query.token) {
-      token = req.query.token;
     }
 
     if (!token) {
@@ -27,7 +25,9 @@ export const authenticate = async (req, res, next) => {
       throw new ApiError(401, 'Invalid or expired token', ERROR_CODES.INVALID_TOKEN);
     }
 
-    const user = await User.findById(decoded.id);
+    const user = await User.findById(decoded.id)
+      .select('-passwordHash -mfaSecret -mfaRecoveryCodes')
+      .lean();
     if (!user) {
       throw new ApiError(401, 'User account no longer exists', ERROR_CODES.UNAUTHORIZED);
     }
@@ -61,8 +61,10 @@ export const optionalAuthenticate = async (req, res, next) => {
 
     try {
       const decoded = verifyAccessToken(token);
-      const user = await User.findById(decoded.id);
-      if (user && user.status !== USER_STATUS.SUSPENDED) {
+      const user = await User.findById(decoded.id)
+        .select('-passwordHash -mfaSecret -mfaRecoveryCodes')
+        .lean();
+      if (user && user.status !== USER_STATUS.SUSPENDED && user.status !== USER_STATUS.DELETED) {
         req.user = user;
       }
     } catch (err) {
@@ -94,7 +96,7 @@ export const authorize = (...allowedRoles) => {
 
       if (normalizedAllowed.includes('VENDOR')) {
         const { Vendor } = await import('../models/Vendor.js');
-        const vendor = await Vendor.findOne({ userId: req.user._id });
+        const vendor = await Vendor.findOne({ userId: req.user._id }).lean();
         if (vendor && (vendor.status === 'APPROVED' || vendor.status === 'ACTIVE')) {
           req.user.role = 'VENDOR';
           req.vendor = vendor;

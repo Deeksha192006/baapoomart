@@ -16,7 +16,9 @@ export const CustomerLogin = () => {
   const location = useLocation();
   const { isLoading, error, isAuthenticated, user } = useSelector((state) => state.auth);
 
-  const from = location.state?.from?.pathname || '/customer/dashboard';
+  const queryRedirect = new URLSearchParams(location.search).get('redirect');
+  const safeRedirect = queryRedirect && queryRedirect.startsWith('/') && !queryRedirect.startsWith('//') ? queryRedirect : null;
+  const from = safeRedirect || location.state?.from?.pathname || '/customer/dashboard';
 
   useEffect(() => {
     dispatch(clearAuthError());
@@ -38,7 +40,7 @@ export const CustomerLogin = () => {
       })
     );
     if (!result.error) {
-      navigate('/customer/dashboard');
+      navigate(from, { replace: true });
     }
   };
 

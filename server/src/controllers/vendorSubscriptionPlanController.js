@@ -1,3 +1,6 @@
+import crypto from 'crypto';
+import { env } from '../config/env.js';
+import { escapeRegex } from '../utils/regex.js';
 import { VendorSubscriptionPlan } from '../models/VendorSubscriptionPlan.js';
 import { VendorSubscription } from '../models/VendorSubscription.js';
 import { VendorSubscriptionInvoice } from '../models/VendorSubscriptionInvoice.js';
@@ -168,13 +171,16 @@ export async function ensureDefaultVendorPlans() {
 /**
  * Helper to resolve the vendor document for an authenticated user
  */
-export async function getVendorForUser(user) {
+export async function getVendorForUser(user, req = null) {
   let vendor = await Vendor.findOne({ userId: user._id });
   if (!vendor && user.email) {
     vendor = await Vendor.findOne({ email: user.email.toLowerCase() });
   }
   if (!vendor && ['ADMIN', 'SUPER_ADMIN'].includes(user?.role)) {
-    vendor = await Vendor.findOne({});
+    const requestedVendorId = req?.query?.vendorId || req?.body?.vendorId || req?.params?.vendorId;
+    if (requestedVendorId) {
+      vendor = await Vendor.findById(requestedVendorId);
+    }
   }
   return vendor;
 }
@@ -197,7 +203,7 @@ export const getAdminVendorSubscriptionPlans = async (req, res, next) => {
       query.status = status;
     }
     if (search && search.trim()) {
-      query.name = { $regex: search.trim(), $options: 'i' };
+      query.name = { $regex: escapeRegex(search.trim()), $options: 'i' };
     }
 
     const plans = await VendorSubscriptionPlan.find(query)
@@ -501,7 +507,7 @@ export const getAdminVendorSubscriptionsLedger = async (req, res, next) => {
       filter.status = status.toUpperCase();
     }
     if (billingCycle && billingCycle !== 'ALL') {
-      filter['durationSnapshot.planType'] = { $regex: billingCycle, $options: 'i' };
+      filter['durationSnapshot.planType'] = { $regex: escapeRegex(billingCycle), $options: 'i' };
     }
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -662,15 +668,59 @@ export const getCurrentVendorSubscription = async (req, res, next) => {
  */
 export const checkoutVendorSubscription = async (req, res, next) => {
   try {
-    const vendor = await getVendorForUser(req.user);
+    const vendor = await getVendorForUser(req.user, req);
     if (!vendor) {
       throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
     }
 
-    const { planId, paymentMethod = 'RAZORPAY', promoCode } = req.body;
+    const {
+      planId,
+      paymentMethod = 'RAZORPAY',
+      promoCode,
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
+    } = req.body;
 
     if (!planId) {
       throw new ApiError(400, 'Plan ID is required for checkout', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const requiresLiveSignature = env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo';
+    if (requiresLiveSignature) {
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        throw new ApiError(400, 'Verified Razorpay payment details are required for subscription checkout', ERROR_CODES.BAD_REQUEST);
+      }
+      const generated = crypto
+        .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+        .digest('hex');
+      const a = crypto.createHash('sha256').update(generated).digest();
+      const b = crypto.createHash('sha256').update(String(razorpaySignature)).digest();
+      if (!crypto.timingSafeEqual(a, b)) {
+        throw new ApiError(400, 'Invalid Razorpay payment signature', ERROR_CODES.BAD_REQUEST);
+      }
+    }
+
+    if (razorpayPaymentId) {
+      const existingPaid = await VendorSubscription.findOne({ transactionId: razorpayPaymentId }).lean();
+      if (existingPaid) {
+        return res.status(200).json(
+          new ApiResponse(200, { subscription: existingPaid, idempotent: true }, 'Subscription already activated for this payment.')
+        );
+      }
+    }
+
+    const recentDup = await VendorSubscription.findOne({
+      vendorId: vendor._id,
+      planId,
+      status: 'ACTIVE',
+      createdAt: { $gte: new Date(Date.now() - 15 * 1000) },
+    }).lean();
+    if (recentDup) {
+      return res.status(200).json(
+        new ApiResponse(200, { subscription: recentDup, idempotent: true }, 'Subscription already activated.')
+      );
     }
 
     // Always fetch latest authoritative plan details from database

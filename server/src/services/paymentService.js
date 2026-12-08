@@ -90,7 +90,8 @@ export const paymentService = {
           currency: 'INR',
         };
       } else {
-        throw new ApiError(500, `Razorpay Order creation failed: ${err.message}`, ERROR_CODES.INTERNAL_SERVER_ERROR);
+        console.error('[PaymentService] Razorpay order creation failed:', err.message);
+        throw new ApiError(502, 'Unable to initialize payment gateway order. Please try again.', ERROR_CODES.INTERNAL_SERVER_ERROR);
       }
     }
 
@@ -159,9 +160,37 @@ export const paymentService = {
     const createOption = inTransaction && session ? { session } : undefined;
 
     try {
-      const payment = await withSession(Payment.findOne({ razorpayOrderId }));
+      // Atomically claim the Payment record before executing fulfillment/inventory/financial side effects
+      // so concurrent verify calls and Razorpay webhooks cannot double-process the same payment.
+      const payment = await withSession(
+        Payment.findOneAndUpdate(
+          { razorpayOrderId, status: { $nin: ['CAPTURED', 'SUCCESS', 'PROCESSING'] } },
+          { $set: { status: 'PROCESSING', updatedAt: new Date() } },
+          { new: true }
+        )
+      );
+
       if (!payment) {
-        throw new ApiError(404, 'Payment record not found for this Razorpay order ID', ERROR_CODES.NOT_FOUND);
+        const existingPayment = await withSession(Payment.findOne({ razorpayOrderId }));
+        if (!existingPayment) {
+          throw new ApiError(404, 'Payment record not found for this Razorpay order ID', ERROR_CODES.NOT_FOUND);
+        }
+        // Enforce Payment Ownership before revealing idempotent status
+        if (requestingUser && requestingUser.role !== 'SUPER_ADMIN') {
+          const reqUserId = requestingUser._id ? requestingUser._id.toString() : String(requestingUser);
+          const payUserId = existingPayment.userId ? existingPayment.userId.toString() : '';
+          if (payUserId && reqUserId !== payUserId) {
+            throw new ApiError(403, 'Unauthorized to verify payment for this order', ERROR_CODES.FORBIDDEN);
+          }
+        }
+        if (existingPayment.status === 'CAPTURED' || existingPayment.status === 'SUCCESS') {
+          if (inTransaction && session) {
+            await session.commitTransaction();
+            session.endSession();
+          }
+          return existingPayment;
+        }
+        throw new ApiError(409, 'Payment verification is already in progress', ERROR_CODES.CONFLICT);
       }
 
       // Enforce Payment Ownership: Customer cannot verify payment for another user's order
@@ -169,24 +198,23 @@ export const paymentService = {
         const reqUserId = requestingUser._id ? requestingUser._id.toString() : String(requestingUser);
         const payUserId = payment.userId ? payment.userId.toString() : '';
         if (payUserId && reqUserId !== payUserId) {
+          await Payment.updateOne({ _id: payment._id, status: 'PROCESSING' }, { $set: { status: 'CREATED' } });
           throw new ApiError(403, 'Unauthorized to verify payment for this order', ERROR_CODES.FORBIDDEN);
         }
       }
 
       // Prohibit external users bypassing signature verification with 'webhook_verified' magic string (SEC-01)
       if (!isInternalWebhook && razorpaySignature === 'webhook_verified') {
-        payment.status = 'FAILED';
-        payment.failureReason = 'Unauthorized signature bypass attempt';
-        await payment.save(sessionOption());
-        throw new ApiError(400, 'Invalid payment signature', ERROR_CODES.BAD_REQUEST);
-      }
-
-      if (payment.status === 'CAPTURED' || payment.status === 'SUCCESS') {
         if (inTransaction && session) {
-          await session.commitTransaction();
+          await session.abortTransaction();
           session.endSession();
+          inTransaction = false;
         }
-        return payment;
+        await Payment.updateOne(
+          { _id: payment._id },
+          { $set: { status: 'FAILED', failureReason: 'Unauthorized signature bypass attempt' } }
+        );
+        throw new ApiError(400, 'Invalid payment signature', ERROR_CODES.BAD_REQUEST);
       }
 
       const isMockDev = env.NODE_ENV === 'development' && (
@@ -197,9 +225,15 @@ export const paymentService = {
 
       if (!isInternalWebhook && !isMockDev) {
         if (!razorpaySignature) {
-          payment.status = 'FAILED';
-          payment.failureReason = 'Missing payment signature';
-          await payment.save(sessionOption());
+          if (inTransaction && session) {
+            await session.abortTransaction();
+            session.endSession();
+            inTransaction = false;
+          }
+          await Payment.updateOne(
+            { _id: payment._id },
+            { $set: { status: 'FAILED', failureReason: 'Missing payment signature' } }
+          );
           throw new ApiError(400, 'Payment signature is required', ERROR_CODES.BAD_REQUEST);
         }
 
@@ -214,9 +248,15 @@ export const paymentService = {
         const isSignatureValid = crypto.timingSafeEqual(gSigHash, rSigHash);
 
         if (!isSignatureValid) {
-          payment.status = 'FAILED';
-          payment.failureReason = 'Signature verification failed';
-          await payment.save(sessionOption());
+          if (inTransaction && session) {
+            await session.abortTransaction();
+            session.endSession();
+            inTransaction = false;
+          }
+          await Payment.updateOne(
+            { _id: payment._id },
+            { $set: { status: 'FAILED', failureReason: 'Signature verification failed' } }
+          );
           throw new ApiError(400, 'Payment signature verification failed', ERROR_CODES.BAD_REQUEST);
         }
       }
@@ -427,8 +467,12 @@ export const paymentService = {
           const directReferrerVendor = await platformCommissionService.getDirectReferrerVendor(vendorId, inTransaction ? session : null);
           const hasReferrer = Boolean(directReferrerVendor);
 
-          // Use verified saved two-stage item breakdown from the order to avoid double calculation
-          const hasSavedBreakdown = Boolean(order.commissionSummary && order.commissionSummary.version === 2);
+          // Use verified saved item breakdown only when matching v3 (0% platform fee); otherwise compute dynamically
+          const hasSavedBreakdown = Boolean(
+            order.commissionSummary &&
+            order.commissionSummary.version === 3 &&
+            Number(order.commissionSummary.platformFeeRate || 0) === 0
+          );
           const fallbackCalc = hasSavedBreakdown
             ? null
             : platformCommissionService.calculateTwoStage(
@@ -459,7 +503,7 @@ export const paymentService = {
           const vendorShare = hasSavedBreakdown
             ? Number(vItems.reduce((acc, i) => acc + (Number(i.vendorShare) || 0), 0).toFixed(2))
             : fallbackCalc.sellerNetEarnings;
-          const commissionRate = 5 + productCommissionRate;
+          const commissionRate = productCommissionRate;
 
           const newSuborders = await VendorOrder.create([{
             publicSuborderId: suborderNum,
@@ -477,7 +521,7 @@ export const paymentService = {
             shippingTotal: suborderShipping,
             grandTotal: vSubtotal,
             commissionRate,
-            platformFeeRate: 5,
+            platformFeeRate: 0,
             platformFeeAmount,
             remainingAfterPlatformFee,
             productCommissionRate,
@@ -646,9 +690,10 @@ export const paymentService = {
 
     const event = JSON.parse(rawBody);
     const eventName = event.event;
-    const eventId = event.id || `${eventName}_${event.payload?.payment?.entity?.id || Date.now()}`;
+    const rawBodyHash = crypto.createHash('sha256').update(rawBody).digest('hex').slice(0, 16);
+    const eventId = event.id || `${eventName}_${event.payload?.payment?.entity?.id || rawBodyHash}`;
 
-    // Webhook Idempotency Check & Atomic Registration (HIGH-02)
+    // Webhook Idempotency Check & Retry Recovery (allow re-processing only if previously FAILED)
     let webhookRecord;
     try {
       webhookRecord = await WebhookEvent.create({
@@ -659,10 +704,17 @@ export const paymentService = {
       });
     } catch (err) {
       if (err.code === 11000) {
-        // Event already processed or currently processing
-        return { received: true, duplicate: true };
+        webhookRecord = await WebhookEvent.findOneAndUpdate(
+          { eventId, gateway: 'RAZORPAY', status: 'FAILED' },
+          { $set: { status: 'RECEIVED', error: '' } },
+          { new: true }
+        );
+        if (!webhookRecord) {
+          return { received: true, duplicate: true };
+        }
+      } else {
+        throw err;
       }
-      throw err;
     }
 
     try {

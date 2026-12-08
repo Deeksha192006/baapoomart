@@ -464,8 +464,8 @@ export const AdminEntityList = () => {
               <label className="block text-[10px] text-slate-400 mb-1">Expiry Date</label>
               <input
                 type="date"
-                value={couponForm.endDate ? couponForm.endDate.split('T')[0] : ''}
-                onChange={(e) => setCouponForm({ ...couponForm, endDate: new Date(e.target.value).toISOString() })}
+                value={couponForm.endDate ? String(couponForm.endDate).split('T')[0] : ''}
+                onChange={(e) => setCouponForm({ ...couponForm, endDate: e.target.value ? new Date(e.target.value).toISOString() : '' })}
                 className="w-full bg-slate-800 border border-slate-700 text-xs text-white px-3 py-1.5 rounded-lg"
               />
             </div>

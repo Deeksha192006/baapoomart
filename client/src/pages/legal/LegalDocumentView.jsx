@@ -103,7 +103,7 @@ export const LegalDocumentView = ({ initialType }) => {
 
   useEffect(() => {
     setActiveTab(resolveActiveKey());
-  }, [location.pathname]);
+  }, [location.pathname, initialType]);
 
   useEffect(() => {
     let isMounted = true;
@@ -166,12 +166,20 @@ export const LegalDocumentView = ({ initialType }) => {
       }
     };
 
+    const escapeHtml = (unsafe) =>
+      String(unsafe)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     const formatInline = (str) => {
-      return str
+      return escapeHtml(str)
         .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
         .replace(/\*(.*?)\*/g, '<em>$1</em>')
         .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-xs text-blue-700">$1</code>')
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" class="text-blue-600 font-bold underline hover:text-blue-800" target="_blank" rel="noopener noreferrer">$1</a>');
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2" class="text-blue-600 font-bold underline hover:text-blue-800" target="_blank" rel="noopener noreferrer">$1</a>');
     };
 
     lines.forEach((line, index) => {

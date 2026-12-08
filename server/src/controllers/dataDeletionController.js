@@ -60,7 +60,7 @@ export const dataDeletionController = {
       });
     } catch (error) {
       console.error('Error submitting deletion request:', error);
-      return res.status(500).json({ success: false, message: 'Failed to submit deletion request', error: error.message });
+      return res.status(500).json({ success: false, message: 'Failed to submit deletion request' });
     }
   },
 
@@ -216,7 +216,7 @@ export const dataDeletionController = {
       return res.status(400).json({ success: false, message: 'Invalid action specified' });
     } catch (error) {
       console.error('Error processing deletion request:', error);
-      return res.status(500).json({ success: false, message: 'Failed to process deletion request', error: error.message });
+      return res.status(500).json({ success: false, message: 'Failed to process deletion request' });
     }
   },
 };

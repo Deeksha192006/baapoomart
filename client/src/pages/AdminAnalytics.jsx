@@ -105,7 +105,10 @@ export const AdminAnalytics = () => {
       link.setAttribute('download', `${reportType}-report-${new Date().toISOString().split('T')[0]}.csv`);
       document.body.appendChild(link);
       link.click();
-      link.remove();
+      setTimeout(() => {
+        window.URL.revokeObjectURL(url);
+        link.remove();
+      }, 150);
     } catch (e) {
       alert('Failed to download CSV export');
     }

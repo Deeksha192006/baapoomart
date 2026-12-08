@@ -47,6 +47,7 @@ import { getSuperAdminSpinWheel, updateSuperAdminSpinWheel } from '../controller
 import { processSettlements } from '../controllers/adminFinanceController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { requireSuperAdmin } from '../middleware/superAdminMiddleware.js';
+import { mutationLimiter } from '../middleware/rateLimiters.js';
 
 import {
   getSalesOverview,
@@ -73,6 +74,12 @@ const router = express.Router();
 // Every route under /api/super-admin is protected by both JWT authentication AND the SUPER_ADMIN role check.
 router.use(authenticate);
 router.use(requireSuperAdmin);
+router.use((req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    return mutationLimiter(req, res, next);
+  }
+  next();
+});
 
 // 1. Dashboard
 router.get('/dashboard', getDashboardStats);

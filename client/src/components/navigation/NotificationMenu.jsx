@@ -31,7 +31,12 @@ export const NotificationMenu = ({ portal = 'customer' }) => {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [isOpen]);
 
-  const viewAllLink = portal === 'customer' ? '/account/notifications' : `/${portal}/notifications`;
+  const viewAllLink =
+    portal === 'customer'
+      ? '/customer/notifications'
+      : portal === 'vendor'
+        ? '/vendor/notifications'
+        : '/super-admin/notifications';
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -83,15 +88,16 @@ export const NotificationMenu = ({ portal = 'customer' }) => {
                   <div
                     key={n._id}
                     onClick={() => {
-                      if (!n.read) dispatch(markAsRead(n._id));
+                      const unread = n.isRead === undefined ? !n.read : !n.isRead;
+                      if (unread) dispatch(markAsRead(n._id));
                     }}
                     className={`p-2.5 rounded-xl cursor-pointer transition text-left ${
-                      !n.read ? 'bg-blue-50/50 hover:bg-blue-50' : 'hover:bg-slate-50'
+                      (n.isRead === undefined ? !n.read : !n.isRead) ? 'bg-blue-50/50 hover:bg-blue-50' : 'hover:bg-slate-50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-xs font-semibold text-slate-800 line-clamp-1">{n.title}</p>
-                      {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-1 shrink-0" />}
+                      {(n.isRead === undefined ? !n.read : !n.isRead) && <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-1 shrink-0" />}
                     </div>
                     <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">{n.message}</p>
                     <span className="text-[9px] text-slate-400 mt-1 block">

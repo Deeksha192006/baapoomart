@@ -173,6 +173,12 @@ export const SuperAdminOrders = () => {
 
       {/* Search & Filter Toolbar */}
       <motion.div variants={itemVariants} className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-4">
+        {error && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between gap-2">
+            <span>{error}</span>
+            <button onClick={fetchOrders} className="underline font-bold">Retry</button>
+          </div>
+        )}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -301,8 +307,12 @@ export const SuperAdminOrders = () => {
                         ₹{(o.grandTotal || o.total || 0).toLocaleString('en-IN')}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          <CheckCircle className="w-3 h-3" /> {o.paymentStatus || 'PAID'}
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                          (o.paymentStatus || 'PENDING') === 'PAID'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-100 text-amber-800 border-amber-200'
+                        }`}>
+                          <CheckCircle className="w-3 h-3" /> {o.paymentStatus || 'PENDING'}
                         </span>
                       </td>
                       <td className="py-3 px-4">

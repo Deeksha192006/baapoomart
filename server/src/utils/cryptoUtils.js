@@ -1,8 +1,7 @@
 import crypto from 'crypto';
-import dotenv from 'dotenv';
-dotenv.config();
+import { env } from '../config/env.js';
 
-const ENCRYPTION_KEY_SOURCE = process.env.MFA_ENCRYPTION_KEY || process.env.JWT_SECRET || 'fairkart_mfa_secure_key_32_bytes_2026';
+const ENCRYPTION_KEY_SOURCE = env.MFA_ENCRYPTION_KEY || env.JWT_ACCESS_SECRET;
 // Derive a 32-byte key using SHA-256
 const ALGORITHM = 'aes-256-gcm';
 const KEY = crypto.createHash('sha256').update(ENCRYPTION_KEY_SOURCE).digest();

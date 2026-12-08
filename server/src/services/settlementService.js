@@ -21,7 +21,10 @@ export const settlementService = {
     const candidateSettlements = await VendorSettlement.find({
       status: 'ELIGIBLE',
       eligibleAt: { $lte: now },
-    }).populate('suborderId');
+    })
+      .limit(500)
+      .populate('suborderId')
+      .lean();
 
     // Filter out settlements affected by cancellation, return, or refund
     const eligibleSettlements = candidateSettlements.filter((st) => {
@@ -50,11 +53,30 @@ export const settlementService = {
     let totalBatchAmount = 0;
     const batchId = `AUTO-15D-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${Date.now()}`;
 
-    for (const [vendorId, settlements] of Object.entries(vendorGroups)) {
+    for (const [vendorId, vendorCandidates] of Object.entries(vendorGroups)) {
+      const candidateIds = vendorCandidates.map((s) => s._id);
+      // Atomically claim candidate settlements ELIGIBLE -> PROCESSING before debiting vendor balance
+      await VendorSettlement.updateMany(
+        { _id: { $in: candidateIds }, status: 'ELIGIBLE' },
+        { $set: { status: 'PROCESSING', settlementStatus: 'PROCESSING' } }
+      );
+      const claimedIds = await VendorSettlement.find({ _id: { $in: candidateIds }, status: 'PROCESSING' })
+        .select('_id')
+        .lean();
+      const claimedSet = new Set(claimedIds.map((c) => c._id.toString()));
+      const settlements = vendorCandidates.filter((s) => claimedSet.has(s._id.toString()));
+      if (settlements.length === 0) continue;
+
       const totalPayable = moneyUtils.roundMoney(
         settlements.reduce((sum, s) => sum + Number(s.netPayable || 0), 0)
       );
-      if (totalPayable <= 0) continue;
+      if (totalPayable <= 0) {
+        await VendorSettlement.updateMany(
+          { _id: { $in: settlements.map((s) => s._id) }, status: 'PROCESSING' },
+          { $set: { status: 'ELIGIBLE', settlementStatus: 'ELIGIBLE' } }
+        );
+        continue;
+      }
 
       // Atomically settle from vendor wallet balance directly (no pending approval step)
       const updatedVendor = await Vendor.findOneAndUpdate(
@@ -68,6 +90,10 @@ export const settlementService = {
       );
 
       if (!updatedVendor) {
+        await VendorSettlement.updateMany(
+          { _id: { $in: settlements.map((s) => s._id) }, status: 'PROCESSING' },
+          { $set: { status: 'ELIGIBLE', settlementStatus: 'ELIGIBLE' } }
+        );
         console.warn(`[15-Day Auto Settlement] Skipped vendor ${vendorId}: insufficient wallet balance for ₹${totalPayable}`);
         continue;
       }
@@ -96,37 +122,51 @@ export const settlementService = {
         idempotencyKey: `15DAY-${batchId}-${vendorId}`,
       });
 
-      for (const st of settlements) {
-        st.status = 'PAID';
-        st.settlementStatus = 'PAID';
-        st.paidAt = now;
-        st.payoutReference = payoutRef;
-        st.notes = `Auto-settled on 15-day payout cycle (${payoutRef})`;
-        await st.save();
-
-        if (st.suborderId?._id || st.suborderId) {
-          const subId = st.suborderId?._id || st.suborderId;
-          await VendorOrder.findByIdAndUpdate(subId, {
+      const settlementIds = settlements.map((s) => s._id);
+      await VendorSettlement.updateMany(
+        { _id: { $in: settlementIds } },
+        {
+          $set: {
+            status: 'PAID',
             settlementStatus: 'PAID',
-            settlementPaidAt: now,
+            paidAt: now,
             payoutReference: payoutRef,
-          });
-          if (st.suborderId?.parentOrderId) {
-            await Order.updateOne(
-              { _id: st.suborderId.parentOrderId, 'items.vendorId': updatedVendor._id },
-              {
-                $set: {
-                  'items.$[elem].settlementStatus': 'PAID',
-                  'items.$[elem].settlementPaidAt': now,
-                  'items.$[elem].payoutReference': payoutRef,
-                },
-              },
-              {
-                arrayFilters: [{ 'elem.vendorId': updatedVendor._id }],
-              }
-            );
-          }
+            notes: `Auto-settled on 15-day payout cycle (${payoutRef})`,
+          },
         }
+      );
+
+      const subIds = settlements
+        .map((s) => s.suborderId?._id || s.suborderId)
+        .filter(Boolean);
+      if (subIds.length > 0) {
+        await VendorOrder.updateMany(
+          { _id: { $in: subIds } },
+          {
+            $set: {
+              settlementStatus: 'PAID',
+              settlementPaidAt: now,
+              payoutReference: payoutRef,
+            },
+          }
+        );
+      }
+
+      const parentOrderIds = settlements
+        .map((s) => s.suborderId?.parentOrderId)
+        .filter(Boolean);
+      if (parentOrderIds.length > 0) {
+        await Order.updateMany(
+          { _id: { $in: parentOrderIds }, 'items.vendorId': updatedVendor._id },
+          {
+            $set: {
+              'items.$[elem].settlementStatus': 'PAID',
+              'items.$[elem].settlementPaidAt': now,
+              'items.$[elem].payoutReference': payoutRef,
+            },
+          },
+          { arrayFilters: [{ 'elem.vendorId': updatedVendor._id }] }
+        );
       }
 
       await VendorLedger.create({

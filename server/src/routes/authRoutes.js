@@ -9,7 +9,7 @@ const router = express.Router();
 
 router.post('/register', authLimiter, validateBody(registerSchema), register);
 router.post('/login', authLimiter, validateBody(loginSchema), login);
-router.post('/refresh-token', validateBody(refreshTokenSchema), refreshToken);
+router.post('/refresh-token', authLimiter, validateBody(refreshTokenSchema), refreshToken);
 router.post('/logout', authenticate, logout);
 router.get('/me', authenticate, getMe);
 

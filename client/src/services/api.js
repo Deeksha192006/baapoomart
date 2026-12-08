@@ -1,7 +1,9 @@
 import axios from 'axios';
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: API_BASE_URL,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -49,7 +51,7 @@ api.interceptors.response.use(
       originalRequest._retry = true;
 
       try {
-        const res = await axios.post('/api/auth/refresh-token', {}, { withCredentials: true });
+        const res = await axios.post(`${API_BASE_URL}/auth/refresh-token`, {}, { withCredentials: true });
         if (res.data && res.data.data && res.data.data.accessToken) {
           const newAccessToken = res.data.data.accessToken;
           setAccessToken(newAccessToken);
@@ -65,5 +67,20 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export const downloadAuthorizedFile = async (endpoint, filename = 'document.pdf', mimeType = 'application/pdf') => {
+  const res = await api.get(endpoint, { responseType: 'blob' });
+  const blob = new Blob([res.data], { type: mimeType });
+  const fileUrl = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = fileUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    window.URL.revokeObjectURL(fileUrl);
+    a.remove();
+  }, 150);
+};
 
 export default api;

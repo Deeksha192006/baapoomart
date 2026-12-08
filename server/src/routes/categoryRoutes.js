@@ -11,12 +11,13 @@ import {
 } from '../controllers/categoryController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { authorize } from '../middleware/roleMiddleware.js';
+import { cachePublic } from '../middleware/cacheMiddleware.js';
 
 const router = express.Router();
 
 // Public / Shared
-router.get('/', getCategories);
-router.get('/:id', getCategoryById);
+router.get('/', cachePublic(60, 120), getCategories);
+router.get('/:id', cachePublic(60, 120), getCategoryById);
 
 // Vendor shared category creation
 router.post('/vendor', authenticate, authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), createVendorCategory);

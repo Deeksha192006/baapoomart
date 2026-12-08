@@ -53,7 +53,7 @@ export const VendorFinance = () => {
       <div>
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Vendor Wallet & Financial Dashboard</h1>
         <p className="text-sm text-slate-600 mt-1">
-          View how much you have earned in your wallet, 5% platform fees, and automatic 15-day payouts (no Super Admin approval or manual request needed)
+          View how much you have earned in your wallet, dynamic product commissions (5% × products), and automatic 15-day payouts
         </p>
       </div>
 
@@ -73,27 +73,27 @@ export const VendorFinance = () => {
           <span className="text-[11px] text-slate-400 mt-1 block">Total customer order value</span>
         </div>
 
-        {/* 2. Platform Fee (5%) */}
+        {/* 2. Product Commission */}
         <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
               <Percent className="w-5 h-5" />
             </div>
-            <p className="text-xs font-bold text-rose-700 uppercase tracking-wider">Platform Fee (5%)</p>
+            <p className="text-xs font-bold text-rose-700 uppercase tracking-wider">Product Commission</p>
           </div>
           <h3 className="text-2xl font-black text-rose-600">
             ₹{(summaryData.commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </h3>
-          <span className="text-[11px] text-slate-400 mt-1 block">5% platform fee deducted</span>
+          <span className="text-[11px] text-slate-400 mt-1 block">5% per product commission</span>
         </div>
 
-        {/* 3. Total Earned in Wallet (95%) */}
+        {/* 3. Total Earned in Wallet */}
         <div className="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-xs">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
               <CheckCircle2 className="w-5 h-5" />
             </div>
-            <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Total Earned (95%)</p>
+            <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Net Earned</p>
           </div>
           <h3 className="text-2xl font-black text-emerald-600">
             ₹{(summaryData.totalEarned ?? summaryData.payouts ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -132,7 +132,7 @@ export const VendorFinance = () => {
                 <span>Automated 15-Day Wallet Payouts & Settlements</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Your 95% net earnings stay visible in your wallet and automatically transfer every 15 days after delivery — no manual request or Super Admin approval needed
+                Your net earnings stay visible in your wallet and automatically transfer every 15 days after delivery — no manual request or Super Admin approval needed
               </p>
             </div>
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto">
@@ -147,8 +147,8 @@ export const VendorFinance = () => {
                   <th className="px-4 py-3">Suborder #</th>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3 text-right">Gross Sale</th>
-                  <th className="px-4 py-3 text-right text-rose-600">Platform Fee (5%)</th>
-                  <th className="px-4 py-3 text-right text-emerald-700 font-extrabold">Net Distributed (95%)</th>
+                  <th className="px-4 py-3 text-right text-rose-600">Commission</th>
+                  <th className="px-4 py-3 text-right text-emerald-700 font-extrabold">Net Distributed</th>
                   <th className="px-4 py-3 text-center">Status</th>
                   <th className="px-4 py-3">Payout Reference</th>
                 </tr>

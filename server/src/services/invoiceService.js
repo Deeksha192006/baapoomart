@@ -283,17 +283,20 @@ export const invoiceService = {
       throw new ApiError(404, 'Order not found', ERROR_CODES.NOT_FOUND);
     }
 
-    // Role-based access check
-    if (user.role === 'CUSTOMER' && order.userId.toString() !== user._id.toString()) {
-      throw new ApiError(403, 'Access denied: You do not own this order', ERROR_CODES.FORBIDDEN);
-    }
-
+    // Strict deny-by-default role & ownership check
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(user.role);
     let query = { orderId: order._id };
 
-    if (user.role === 'VENDOR') {
-      const vendor = await Vendor.findOne({ userId: user._id });
-      if (!vendor) throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
-      query.vendorId = vendor._id;
+    if (!isAdmin) {
+      if (user.role === 'VENDOR') {
+        const vendor = await Vendor.findOne({ userId: user._id }).lean();
+        if (!vendor) throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
+        query.vendorId = vendor._id;
+      } else if (order.userId.toString() === user._id.toString()) {
+        // Order owner (customer or purchasing user) allowed
+      } else {
+        throw new ApiError(403, 'Access denied: You do not own this order', ERROR_CODES.FORBIDDEN);
+      }
     }
 
     let invoices = await Invoice.find(query).sort({ createdAt: 1 });
@@ -316,14 +319,15 @@ export const invoiceService = {
       throw new ApiError(404, 'Invoice not found', ERROR_CODES.NOT_FOUND);
     }
 
-    // Role verification
-    if (user.role === 'CUSTOMER') {
-      if (invoice.customerId.toString() !== user._id.toString()) {
-        throw new ApiError(403, 'Access denied: You do not own this invoice', ERROR_CODES.FORBIDDEN);
-      }
-    } else if (user.role === 'VENDOR') {
-      const vendor = await Vendor.findOne({ userId: user._id });
-      if (!vendor || !invoice.vendorId || invoice.vendorId.toString() !== vendor._id.toString()) {
+    // Deny-by-default ownership verification
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(user.role);
+    if (!isAdmin) {
+      if (user.role === 'VENDOR') {
+        const vendor = await Vendor.findOne({ userId: user._id }).lean();
+        if (!vendor || !invoice.vendorId || invoice.vendorId.toString() !== vendor._id.toString()) {
+          throw new ApiError(403, 'Access denied: You do not own this invoice', ERROR_CODES.FORBIDDEN);
+        }
+      } else if (invoice.customerId?.toString() !== user._id.toString()) {
         throw new ApiError(403, 'Access denied: You do not own this invoice', ERROR_CODES.FORBIDDEN);
       }
     }

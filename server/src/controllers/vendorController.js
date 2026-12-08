@@ -204,45 +204,56 @@ export const requestWithdrawal = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorOrders = asyncWrapper(async (req, res) => {
-  let vendor = await Vendor.findOne({ userId: req.user._id });
-  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN')) {
-    vendor = await Vendor.findOne();
+  let vendor = await Vendor.findOne({ userId: req.user._id }).lean();
+  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN') && req.query.vendorId) {
+    vendor = await Vendor.findById(req.query.vendorId).lean();
   }
   if (!vendor) {
     return res.status(200).json(new ApiResponse(200, { orders: [] }, 'No vendor orders found'));
   }
   const { VendorOrder } = await import('../models/VendorOrder.js');
 
-  const orders = await VendorOrder.find({ vendorId: vendor._id })
-    .populate('userId', 'name email phone')
-    .sort({ createdAt: -1 });
+  const parsedPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const parsedLimit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 100));
+  const skip = (parsedPage - 1) * parsedLimit;
 
-  return res.status(200).json(new ApiResponse(200, { orders }, 'Vendor orders retrieved'));
+  const [orders, total] = await Promise.all([
+    VendorOrder.find({ vendorId: vendor._id })
+      .populate('userId', 'name email phone')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(parsedLimit)
+      .lean(),
+    VendorOrder.countDocuments({ vendorId: vendor._id }),
+  ]);
+
+  return res.status(200).json(
+    new ApiResponse(200, { orders, total, page: parsedPage, limit: parsedLimit }, 'Vendor orders retrieved')
+  );
 });
 
 export const getVendorOrderById = asyncWrapper(async (req, res) => {
-  let vendor = await Vendor.findOne({ userId: req.user._id });
-  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN')) {
-    vendor = await Vendor.findOne();
+  let vendor = await Vendor.findOne({ userId: req.user._id }).lean();
+  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN') && req.query.vendorId) {
+    vendor = await Vendor.findById(req.query.vendorId).lean();
   }
   if (!vendor) {
     throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
   }
   const { VendorOrder } = await import('../models/VendorOrder.js');
 
-  const order = await VendorOrder.findOne({
+  const orderObj = await VendorOrder.findOne({
     _id: req.params.id,
     vendorId: vendor._id
-  }).populate('userId', 'name email phone');
+  }).populate('userId', 'name email phone').lean();
   
-  if (!order) {
+  if (!orderObj) {
     throw new (await import('../utils/ApiError.js')).ApiError(404, 'Order not found', 'NOT_FOUND');
   }
 
-  const orderObj = order.toObject();
-  if (order.parentOrderId) {
+  if (orderObj.parentOrderId) {
     const { Order } = await import('../models/Order.js');
-    const parent = await Order.findById(order.parentOrderId);
+    const parent = await Order.findById(orderObj.parentOrderId).select('shippingAddress deliveryAddressSnapshot').lean();
     if (parent) {
       orderObj.shippingAddress = parent.shippingAddress || parent.deliveryAddressSnapshot;
       orderObj.deliveryAddressSnapshot = parent.deliveryAddressSnapshot;

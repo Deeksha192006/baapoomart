@@ -18,6 +18,7 @@ import { logAdminAction } from './auditLogService.js';
 import { legalDocumentService } from './legalDocumentService.js';
 import { LEGAL_DOCUMENT_TYPES } from '../models/LegalDocument.js';
 import { emailService } from './emailService.js';
+import { env } from '../config/env.js';
 
 export const authService = {
   async register(reqBody) {
@@ -325,7 +326,7 @@ export const authService = {
       const jwt = (await import('jsonwebtoken')).default;
       const mfaToken = jwt.sign(
         { id: user._id, role: user.role, type: 'MFA_PENDING' },
-        process.env.JWT_SECRET || 'fairkart_jwt_secret_key_prod_2026',
+        env.JWT_MFA_SECRET || env.JWT_ACCESS_SECRET,
         { expiresIn: '5m' }
       );
       return {

@@ -207,7 +207,7 @@ export const VendorNetworkDashboard = () => {
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-black text-amber-600">₹{stats.pendingCommissions.toLocaleString('en-IN')}</div>
+          <div className="mt-3 text-2xl font-black text-amber-600">₹{(stats?.pendingCommissions || 0).toLocaleString('en-IN')}</div>
           <p className="text-[11px] text-slate-400 mt-1">Awaiting plan payment</p>
         </div>
 
@@ -219,7 +219,7 @@ export const VendorNetworkDashboard = () => {
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-black text-violet-700">₹{stats.earnedCommissions.toLocaleString('en-IN')}</div>
+          <div className="mt-3 text-2xl font-black text-violet-700">₹{(stats?.earnedCommissions || 0).toLocaleString('en-IN')}</div>
           <p className="text-[11px] text-slate-400 mt-1">10% of paid plans</p>
         </div>
 
@@ -231,7 +231,7 @@ export const VendorNetworkDashboard = () => {
               <Award className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 text-2xl font-black text-teal-700">₹{stats.paidCommissions.toLocaleString('en-IN')}</div>
+          <div className="mt-3 text-2xl font-black text-teal-700">₹{(stats?.paidCommissions || 0).toLocaleString('en-IN')}</div>
           <p className="text-[11px] text-slate-400 mt-1">Credited to wallet</p>
         </div>
       </div>

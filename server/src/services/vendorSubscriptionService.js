@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+import { env } from '../config/env.js';
 import { SubscriptionPlan } from '../models/SubscriptionPlan.js';
 import { SubscriptionOrder } from '../models/SubscriptionOrder.js';
 import { Subscription } from '../models/Subscription.js';
@@ -59,14 +61,30 @@ export const vendorSubscriptionService = {
     return order;
   },
   
-  verifySubscriptionPayment: async (vendorId, orderId, paymentId, paymentStatus) => {
-    // Note: paymentId and paymentStatus would normally come from the gateway webhook or verified gateway response
-    const order = await SubscriptionOrder.findOne({
-      _id: orderId,
-      vendorId,
-      status: 'PENDING_PAYMENT'
-    }).populate('planId');
-    
+  verifySubscriptionPayment: async (vendorId, orderId, paymentId, paymentStatus, { razorpayOrderId, razorpaySignature } = {}) => {
+    const requiresLiveSignature = env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo';
+    if (requiresLiveSignature) {
+      if (!razorpayOrderId || !paymentId || !razorpaySignature) {
+        throw new ApiError(400, 'Razorpay payment verification parameters are required', ERROR_CODES.BAD_REQUEST);
+      }
+      const generated = crypto
+        .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+        .update(`${razorpayOrderId}|${paymentId}`)
+        .digest('hex');
+      const a = crypto.createHash('sha256').update(generated).digest();
+      const b = crypto.createHash('sha256').update(String(razorpaySignature)).digest();
+      if (!crypto.timingSafeEqual(a, b)) {
+        throw new ApiError(400, 'Invalid Razorpay payment signature', ERROR_CODES.BAD_REQUEST);
+      }
+    }
+
+    // Atomically lock PENDING_PAYMENT -> PROCESSING to prevent duplicate concurrent commission payouts
+    const order = await SubscriptionOrder.findOneAndUpdate(
+      { _id: orderId, vendorId, status: 'PENDING_PAYMENT' },
+      { $set: { status: 'PROCESSING' } },
+      { new: true }
+    ).populate('planId');
+
     if (!order) {
       throw new ApiError(404, 'Subscription order not found or already processed', ERROR_CODES.NOT_FOUND);
     }

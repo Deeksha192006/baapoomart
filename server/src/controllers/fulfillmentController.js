@@ -263,16 +263,29 @@ export const getFulfillmentDetails = asyncWrapper(async (req, res) => {
     throw new ApiError(404, 'Fulfillment not found', ERROR_CODES.NOT_FOUND);
   }
 
-  if (req.user.role === 'VENDOR') {
-    const vendor = await Vendor.findOne({ userId: req.user._id });
-    if (!vendor || fulfillment.sourceType !== 'VENDOR' || fulfillment.sourceId.toString() !== vendor._id.toString()) {
-      throw new ApiError(403, 'Access denied', ERROR_CODES.FORBIDDEN);
-    }
-  } else if (req.user.role === 'SHOPKEEPER') {
-    const shopkeeper = await Shopkeeper.findOne({ userId: req.user._id });
-    const shop = await Shop.findOne({ shopkeeperId: shopkeeper?._id });
-    if (!shop || fulfillment.sourceType !== 'SHOP' || fulfillment.sourceId.toString() !== shop._id.toString()) {
-      throw new ApiError(403, 'Access denied', ERROR_CODES.FORBIDDEN);
+  const isGlobalStaff = ['ADMIN', 'SUPER_ADMIN', 'HUB_STAFF'].includes(req.user.role);
+  if (!isGlobalStaff) {
+    if (req.user.role === 'VENDOR') {
+      const vendor = await Vendor.findOne({ userId: req.user._id }).lean();
+      if (!vendor || fulfillment.sourceType !== 'VENDOR' || fulfillment.sourceId?.toString() !== vendor._id.toString()) {
+        throw new ApiError(403, 'Access denied', ERROR_CODES.FORBIDDEN);
+      }
+    } else if (req.user.role === 'SHOPKEEPER') {
+      const shopkeeper = await Shopkeeper.findOne({ userId: req.user._id }).lean();
+      const shop = await Shop.findOne({ shopkeeperId: shopkeeper?._id }).lean();
+      if (!shop || fulfillment.sourceType !== 'SHOP' || fulfillment.sourceId?.toString() !== shop._id.toString()) {
+        throw new ApiError(403, 'Access denied', ERROR_CODES.FORBIDDEN);
+      }
+    } else if (req.user.role === 'DELIVERY_PARTNER') {
+      const assigned = await DeliveryAssignment.exists({ fulfillmentId: id, deliveryPartnerId: req.user._id });
+      if (!assigned) {
+        throw new ApiError(403, 'Access denied: Fulfillment not assigned to you', ERROR_CODES.FORBIDDEN);
+      }
+    } else {
+      const ownerId = fulfillment.orderId?.userId?.toString() || fulfillment.orderId?.userId;
+      if (!ownerId || String(ownerId) !== req.user._id.toString()) {
+        throw new ApiError(403, 'Access denied', ERROR_CODES.FORBIDDEN);
+      }
     }
   }
 

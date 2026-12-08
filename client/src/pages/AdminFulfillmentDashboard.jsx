@@ -71,7 +71,12 @@ export const AdminFulfillmentDashboard = () => {
     e.preventDefault();
     try {
       const terRes = await api.get('/franchises/territories').catch(() => null);
-      const terId = terRes?.data?.data?.[0]?._id || '660a12345678901234567890';
+      const terList = terRes?.data?.data?.territories || terRes?.data?.data || [];
+      const terId = Array.isArray(terList) ? terList[0]?._id : '';
+      if (!hubForm.territoryId && !terId) {
+        alert('No territory found. Please create a territory first.');
+        return;
+      }
 
       await api.post('/hubs', {
         name: hubForm.name,
@@ -446,16 +451,14 @@ export const AdminFulfillmentDashboard = () => {
             <p className="text-xs text-slate-600">Select a verified delivery partner for this package dispatch.</p>
 
             <form onSubmit={handleAssignPartner} className="space-y-4">
-              <select
+              <input
+                type="text"
                 required
+                placeholder="Enter verified Delivery Partner ID"
                 value={selectedPartnerId}
                 onChange={(e) => setSelectedPartnerId(e.target.value)}
                 className="w-full bg-slate-50 text-sm text-slate-900 rounded-xl px-4 py-3 border border-slate-200 focus:outline-none focus:border-blue-600 font-medium"
-              >
-                <option value="">-- Select Delivery Partner --</option>
-                <option value="660a11112222333344445555">Rider A (Alex)</option>
-                <option value="660a55556666777788889999">Rider B (Bob)</option>
-              </select>
+              />
 
               <div className="flex gap-3 pt-2">
                 <button

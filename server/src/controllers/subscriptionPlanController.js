@@ -1,3 +1,6 @@
+import crypto from 'crypto';
+import { env } from '../config/env.js';
+import { escapeRegex } from '../utils/regex.js';
 import { CustomerSubscriptionPlan } from '../models/CustomerSubscriptionPlan.js';
 import { CustomerSubscription } from '../models/CustomerSubscription.js';
 import { SubscriptionPlan } from '../models/SubscriptionPlan.js';
@@ -167,11 +170,12 @@ export const getSubscriptionPlans = async (req, res, next) => {
     }
 
     if (search && search.trim()) {
+      const safeSearch = escapeRegex(search.trim());
       query.$or = [
-        { name: { $regex: search.trim(), $options: 'i' } },
-        { code: { $regex: search.trim(), $options: 'i' } },
-        { description: { $regex: search.trim(), $options: 'i' } },
-        { planType: { $regex: search.trim(), $options: 'i' } }
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { code: { $regex: safeSearch, $options: 'i' } },
+        { description: { $regex: safeSearch, $options: 'i' } },
+        { planType: { $regex: safeSearch, $options: 'i' } }
       ];
     }
 
@@ -180,19 +184,26 @@ export const getSubscriptionPlans = async (req, res, next) => {
     if (sortBy === 'price_desc') sortOptions = { price: -1 };
     if (sortBy === 'duration') sortOptions = { durationValue: 1 };
 
-    const rawPlans = await CustomerSubscriptionPlan.find(query).sort(sortOptions);
+    const rawPlans = await CustomerSubscriptionPlan.find(query).sort(sortOptions).lean();
 
-    // Compute subscriber counts per plan
+    // Compute subscriber counts per plan (use $and so status + expiry filters do not overwrite each other)
+    const now = new Date();
     const subscriberCounts = await CustomerSubscription.aggregate([
       {
         $match: {
-          $or: [
-            { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
-            { status: { $in: ['Active', 'ACTIVE'] } }
-          ],
-          $or: [
-            { expiryDate: { $gt: new Date() } },
-            { expiresAt: { $gt: new Date() } }
+          $and: [
+            {
+              $or: [
+                { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
+                { status: { $in: ['Active', 'ACTIVE'] } }
+              ]
+            },
+            {
+              $or: [
+                { expiryDate: { $gt: now } },
+                { expiresAt: { $gt: now } }
+              ]
+            }
           ]
         }
       },
@@ -209,12 +220,11 @@ export const getSubscriptionPlans = async (req, res, next) => {
       if (item._id) countMap[item._id.toString()] = item.count;
     });
 
-    const plans = rawPlans.map((p) => {
-      const obj = p.toObject();
-      obj.subscribers = countMap[p._id.toString()] || 0;
-      obj.isActive = obj.status === 'Active' || obj.status === 'ACTIVE';
-      return obj;
-    });
+    const plans = rawPlans.map((obj) => ({
+      ...obj,
+      subscribers: countMap[obj._id.toString()] || 0,
+      isActive: obj.status === 'Active' || obj.status === 'ACTIVE',
+    }));
 
     // Summary Statistics
     const [totalPlans, activePlans, inactivePlans, totalActiveSubscriptions] = await Promise.all([
@@ -222,13 +232,19 @@ export const getSubscriptionPlans = async (req, res, next) => {
       CustomerSubscriptionPlan.countDocuments({ isDeleted: { $ne: true }, status: { $in: ['Active', 'ACTIVE'] } }),
       CustomerSubscriptionPlan.countDocuments({ isDeleted: { $ne: true }, status: { $in: ['Inactive', 'INACTIVE'] } }),
       CustomerSubscription.countDocuments({
-        $or: [
-          { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
-          { status: { $in: ['Active', 'ACTIVE'] } }
-        ],
-        $or: [
-          { expiryDate: { $gt: new Date() } },
-          { expiresAt: { $gt: new Date() } }
+        $and: [
+          {
+            $or: [
+              { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
+              { status: { $in: ['Active', 'ACTIVE'] } }
+            ]
+          },
+          {
+            $or: [
+              { expiryDate: { $gt: now } },
+              { expiresAt: { $gt: now } }
+            ]
+          }
         ]
       })
     ]);
@@ -518,17 +534,24 @@ export const getCustomerSubscription = async (req, res, next) => {
   try {
     const userId = req.user._id;
 
+    const now = new Date();
     // First auto-expire any past-due subscriptions for this customer
     await CustomerSubscription.updateMany(
       {
         customerId: userId,
-        $or: [
-          { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
-          { status: { $in: ['Active', 'ACTIVE'] } }
-        ],
-        $or: [
-          { expiryDate: { $lte: new Date() } },
-          { expiresAt: { $lte: new Date() } }
+        $and: [
+          {
+            $or: [
+              { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
+              { status: { $in: ['Active', 'ACTIVE'] } }
+            ]
+          },
+          {
+            $or: [
+              { expiryDate: { $lte: now } },
+              { expiresAt: { $lte: now } }
+            ]
+          }
         ]
       },
       {
@@ -542,13 +565,19 @@ export const getCustomerSubscription = async (req, res, next) => {
     // Fetch active subscription
     const activeSub = await CustomerSubscription.findOne({
       customerId: userId,
-      $or: [
-        { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
-        { status: { $in: ['Active', 'ACTIVE'] } }
-      ],
-      $or: [
-        { expiryDate: { $gt: new Date() } },
-        { expiresAt: { $gt: new Date() } }
+      $and: [
+        {
+          $or: [
+            { subscriptionStatus: { $in: ['Active', 'ACTIVE'] } },
+            { status: { $in: ['Active', 'ACTIVE'] } }
+          ]
+        },
+        {
+          $or: [
+            { expiryDate: { $gt: now } },
+            { expiresAt: { $gt: now } }
+          ]
+        }
       ]
     }).populate('planId');
 
@@ -577,10 +606,64 @@ export const getCustomerSubscription = async (req, res, next) => {
 export const checkoutCustomerSubscription = async (req, res, next) => {
   try {
     const userId = req.user._id;
-    const { planId, paymentMethod = 'GATEWAY', transactionId, razorpayPaymentId } = req.body;
+    const {
+      planId,
+      paymentMethod = 'GATEWAY',
+      transactionId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
+    } = req.body;
 
     if (!planId) {
       throw new ApiError(400, 'planId is required', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const requiresLiveSignature = env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo';
+    if (requiresLiveSignature) {
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        throw new ApiError(400, 'Verified Razorpay payment details are required', ERROR_CODES.BAD_REQUEST);
+      }
+      const generated = crypto
+        .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+        .digest('hex');
+      const a = crypto.createHash('sha256').update(generated).digest();
+      const b = crypto.createHash('sha256').update(String(razorpaySignature)).digest();
+      if (!crypto.timingSafeEqual(a, b)) {
+        throw new ApiError(400, 'Invalid Razorpay payment signature', ERROR_CODES.BAD_REQUEST);
+      }
+    }
+
+    const incomingTxId = transactionId || razorpayPaymentId;
+    if (incomingTxId) {
+      const duplicateTxSub = await CustomerSubscription.findOne({ transactionId: incomingTxId }).lean();
+      if (duplicateTxSub) {
+        return res.status(200).json(
+          new ApiResponse(
+            200,
+            { subscription: duplicateTxSub, isSubscribed: true, isPremium: true, idempotent: true },
+            'Subscription already activated for this payment.'
+          )
+        );
+      }
+    }
+
+    // Prevent accidental rapid double-click duplicate purchases within 15 seconds
+    const recentDup = await CustomerSubscription.findOne({
+      customerId: userId,
+      planId,
+      status: { $in: ['Active', 'ACTIVE'] },
+      createdAt: { $gte: new Date(Date.now() - 15 * 1000) },
+    }).lean();
+    if (recentDup) {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          { subscription: recentDup, isSubscribed: true, isPremium: true, idempotent: true },
+          'Subscription already activated.'
+        )
+      );
     }
 
     const plan = await CustomerSubscriptionPlan.findById(planId);

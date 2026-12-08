@@ -218,6 +218,8 @@ invoiceSchema.index({ customerId: 1, createdAt: -1 });
 invoiceSchema.index({ vendorId: 1, createdAt: -1 });
 invoiceSchema.index({ orderId: 1, suborderId: 1 });
 invoiceSchema.index({ status: 1, issueDate: -1 });
+invoiceSchema.index({ vendorId: 1, status: 1, createdAt: -1 });
+invoiceSchema.index({ vendorId: 1, issueDate: -1 });
 
 export const Invoice = mongoose.model('Invoice', invoiceSchema);
 export default Invoice;

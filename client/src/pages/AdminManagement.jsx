@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { Loader2, Check, X, ShieldAlert, Landmark, FileText, Settings, UserCheck } from 'lucide-react';
 
@@ -326,16 +326,16 @@ export const AdminManagement = () => {
                   type="number"
                   placeholder="Price (INR)"
                   required
-                  value={planForm.price}
-                  onChange={(e) => setPlanForm({ ...planForm, price: parseFloat(e.target.value) })}
+                  value={Number.isNaN(planForm.price) ? '' : planForm.price}
+                  onChange={(e) => setPlanForm({ ...planForm, price: e.target.value === '' ? '' : parseFloat(e.target.value) || 0 })}
                   className="w-full bg-slate-800 text-xs text-slate-100 rounded-xl px-3 py-2 border border-slate-700 focus:outline-none"
                 />
                 <input
                   type="number"
                   placeholder="Duration Days (e.g. 365)"
                   required
-                  value={planForm.durationDays}
-                  onChange={(e) => setPlanForm({ ...planForm, durationDays: parseInt(e.target.value) })}
+                  value={Number.isNaN(planForm.durationDays) ? '' : planForm.durationDays}
+                  onChange={(e) => setPlanForm({ ...planForm, durationDays: e.target.value === '' ? '' : parseInt(e.target.value, 10) || 1 })}
                   className="w-full bg-slate-800 text-xs text-slate-100 rounded-xl px-3 py-2 border border-slate-700 focus:outline-none"
                 />
                 <select

@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+import { env } from '../config/env.js';
 import { Vendor } from '../models/Vendor.js';
 import { VendorOrder } from '../models/VendorOrder.js';
 import { VendorWithdrawal } from '../models/VendorWithdrawal.js';
@@ -66,18 +68,31 @@ export const vendorService = {
     await vendor.save();
 
     if (payload.business) {
-      await VendorBusiness.findOneAndUpdate({ vendorId: vendor._id }, payload.business, { upsert: true });
+      const allowedBusinessFields = ['businessType', 'legalBusinessName', 'gstNumber', 'panNumber', 'cinNumber', 'udyamNumber', 'fssaiNumber', 'businessCategory', 'websiteUrl', 'supportEmail', 'supportPhone'];
+      const safeBusiness = {};
+      for (const k of allowedBusinessFields) {
+        if (payload.business[k] !== undefined) safeBusiness[k] = payload.business[k];
+      }
+      if (Object.keys(safeBusiness).length > 0) {
+        await VendorBusiness.findOneAndUpdate({ vendorId: vendor._id }, { $set: safeBusiness }, { upsert: true });
+      }
     }
     if (payload.location) {
-      await VendorAddress.findOneAndUpdate({ vendorId: vendor._id }, payload.location, { upsert: true });
+      const allowedLocFields = ['addressLine1', 'addressLine2', 'landmark', 'city', 'state', 'district', 'pincode', 'country'];
+      const safeLoc = {};
+      for (const k of allowedLocFields) {
+        if (payload.location[k] !== undefined) safeLoc[k] = payload.location[k];
+      }
+      if (Object.keys(safeLoc).length > 0) {
+        await VendorAddress.findOneAndUpdate({ vendorId: vendor._id }, { $set: safeLoc }, { upsert: true });
+      }
     }
 
-    // Changing sensitive fields should probably trigger re-verification.
-    // For now, if they change GST/PAN, reset statuses:
+    // Changing sensitive fields triggers re-verification.
     if (payload.business && (payload.business.gstNumber || payload.business.panNumber)) {
-      await VendorBusiness.findOneAndUpdate({ vendorId: vendor._id }, { gstStatus: 'PENDING' });
+      await VendorBusiness.findOneAndUpdate({ vendorId: vendor._id }, { $set: { gstStatus: 'PENDING' } });
       vendor.kycStatus = 'PENDING';
-      vendor.status = 'UNDER_REVIEW'; // Needs review again
+      vendor.status = 'UNDER_REVIEW';
       await vendor.save();
     }
 
@@ -85,6 +100,15 @@ export const vendorService = {
   },
 
   async updateVendorDocuments(userId, docType, payload) {
+    const allowedDocTypes = ['identity', 'pan', 'gst', 'business', 'specialCategory'];
+    if (!allowedDocTypes.includes(docType)) {
+      throw new ApiError(400, 'Invalid document type specified', ERROR_CODES.BAD_REQUEST);
+    }
+    const uploadUrl = String(payload?.uploadUrl || '').trim();
+    if (!uploadUrl || (!/^https?:\/\/.+/i.test(uploadUrl) && !/^data:(image\/(jpeg|jpg|png|webp)|application\/pdf);base64,/i.test(uploadUrl))) {
+      throw new ApiError(400, 'Valid document URL or safe base64 image/PDF is required', ERROR_CODES.BAD_REQUEST);
+    }
+
     const vendor = await Vendor.findOne({ userId });
     if (!vendor) throw new ApiError(404, 'Vendor not found', ERROR_CODES.NOT_FOUND);
 
@@ -92,23 +116,23 @@ export const vendorService = {
     if (!kyc) throw new ApiError(404, 'Documents not found', ERROR_CODES.NOT_FOUND);
 
     if (docType === 'identity') {
-      kyc.identityDocumentUpload = payload.uploadUrl;
+      kyc.identityDocumentUpload = uploadUrl;
       kyc.identityDocumentStatus = 'PENDING';
       kyc.identityDocumentReason = '';
     } else if (docType === 'pan') {
-      kyc.panDocumentUpload = payload.uploadUrl;
+      kyc.panDocumentUpload = uploadUrl;
       kyc.panDocumentStatus = 'PENDING';
       kyc.panDocumentReason = '';
     } else if (docType === 'gst') {
-      kyc.gstCertificateUpload = payload.uploadUrl;
+      kyc.gstCertificateUpload = uploadUrl;
       kyc.gstCertificateStatus = 'PENDING';
       kyc.gstCertificateReason = '';
     } else if (docType === 'business') {
-      kyc.businessProofUpload = payload.uploadUrl;
+      kyc.businessProofUpload = uploadUrl;
       kyc.businessProofStatus = 'PENDING';
       kyc.businessProofReason = '';
     } else if (docType === 'specialCategory') {
-      kyc.specialCategoryProofUpload = payload.uploadUrl;
+      kyc.specialCategoryProofUpload = uploadUrl;
       kyc.specialCategoryProofStatus = 'PENDING';
       kyc.specialCategoryProofReason = '';
     }
@@ -126,12 +150,18 @@ export const vendorService = {
     const vendor = await Vendor.findOne({ userId });
     if (!vendor) throw new ApiError(404, 'Vendor not found', ERROR_CODES.NOT_FOUND);
 
+    const allowedBankFields = ['accountHolderName', 'accountNumber', 'ifscCode', 'bankName', 'branchName', 'upiId', 'cancelledChequeUpload'];
+    const safeBank = {};
+    for (const k of allowedBankFields) {
+      if (payload?.[k] !== undefined) safeBank[k] = payload[k];
+    }
+
     let bank = await VendorBankAccount.findOne({ vendorId: vendor._id });
     if (!bank) {
       bank = new VendorBankAccount({ vendorId: vendor._id });
     }
     
-    Object.assign(bank, payload);
+    Object.assign(bank, safeBank);
     bank.verificationStatus = 'PENDING';
     bank.rejectionReason = '';
     await bank.save();
@@ -182,10 +212,32 @@ export const vendorService = {
     }).populate('planId') : null;
 
     const hasActiveSub = Boolean(activeSubscription || activeLegacySub);
-    const orders = await VendorOrder.find({ vendorId }).sort({ createdAt: -1 });
+    const [orderAgg, recentOrders, productsCount, withdrawalAgg, location] = await Promise.all([
+      VendorOrder.aggregate([
+        { $match: { vendorId: vendor._id } },
+        {
+          $group: {
+            _id: null,
+            totalOrders: { $sum: 1 },
+            computedSales: { $sum: { $ifNull: ['$itemsSubtotal', { $ifNull: ['$grandTotal', { $ifNull: ['$subtotal', 0] }] }] } },
+            computedEarnings: { $sum: { $ifNull: ['$vendorEarning', 0] } },
+          },
+        },
+      ]),
+      VendorOrder.find({ vendorId }).sort({ createdAt: -1 }).limit(5).lean(),
+      Product.countDocuments({ vendorId }),
+      VendorWithdrawal.aggregate([
+        { $match: { vendorId: vendor._id, status: 'APPROVED' } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$amount', 0] } } } },
+      ]),
+      VendorAddress.findOne({ vendorId: vendor._id }).populate('state district talukArea', 'name').lean(),
+    ]);
+
+    const orderSummary = orderAgg[0] || { totalOrders: 0, computedSales: 0, computedEarnings: 0 };
+    const totalOrders = orderSummary.totalOrders || 0;
 
     // Auto-heal vendor merchant status if subscribed or vendor has balance/orders
-    if ((hasActiveSub || (vendor.balance && vendor.balance > 0) || orders.length > 0) && (!vendor.isPaid || vendor.paymentStatus !== 'PAID' || vendor.status !== 'APPROVED')) {
+    if ((hasActiveSub || (vendor.balance && vendor.balance > 0) || totalOrders > 0) && (!vendor.isPaid || vendor.paymentStatus !== 'PAID' || vendor.status !== 'APPROVED')) {
       vendor.isPaid = true;
       vendor.paymentStatus = 'PAID';
       vendor.status = 'APPROVED';
@@ -200,25 +252,13 @@ export const vendorService = {
       await vendor.save();
     }
 
-    const productsCount = await Product.countDocuments({ vendorId });
-    const withdrawals = await VendorWithdrawal.find({ vendorId }).sort({ createdAt: -1 });
-
-    let computedSales = 0;
-    let computedEarnings = 0;
-    orders.forEach((o) => {
-      computedSales += (o.itemsSubtotal || o.grandTotal || o.subtotal || 0);
-      computedEarnings += (o.vendorEarning || 0);
-    });
-
-    const totalOrders = orders.length;
+    const computedSales = orderSummary.computedSales || 0;
+    const computedEarnings = orderSummary.computedEarnings || 0;
     const totalSales = (typeof vendor.totalSales === 'number' && vendor.totalSales > 0) ? vendor.totalSales : computedSales;
     const walletBalance = Number(vendor.balance || 0);
     const totalEarned = computedEarnings > 0 ? computedEarnings : walletBalance;
     const totalEarnings = walletBalance;
-    const autoPaidOut = withdrawals
-      .filter((w) => w.status === 'APPROVED')
-      .reduce((sum, w) => sum + Number(w.amount || 0), 0);
-    const location = await VendorAddress.findOne({ vendorId: vendor._id }).populate('state district talukArea', 'name');
+    const autoPaidOut = withdrawalAgg[0]?.total || 0;
 
     return {
       vendor,
@@ -235,7 +275,7 @@ export const vendorService = {
         productsCount,
         settlementCycleDays: 15,
       },
-      recentOrders: orders.slice(0, 5),
+      recentOrders,
       withdrawals,
     };
   },
@@ -317,15 +357,35 @@ export const vendorService = {
     return withdrawal;
   },
 
-  async payVendorActivationFee(userId, { paymentMethod = 'RAZORPAY', transactionId }) {
+  async payVendorActivationFee(userId, { paymentMethod = 'RAZORPAY', transactionId, razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
     const vendor = await Vendor.findOne({ userId });
     if (!vendor) throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
+
+    if (vendor.isPaid && vendor.paymentStatus === 'PAID') {
+      return vendor;
+    }
+
+    const requiresLiveSignature = env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo';
+    if (requiresLiveSignature) {
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        throw new ApiError(400, 'Verified Razorpay payment signature is required for vendor activation', ERROR_CODES.BAD_REQUEST);
+      }
+      const generated = crypto
+        .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+        .digest('hex');
+      const a = crypto.createHash('sha256').update(generated).digest();
+      const b = crypto.createHash('sha256').update(String(razorpaySignature)).digest();
+      if (!crypto.timingSafeEqual(a, b)) {
+        throw new ApiError(400, 'Invalid Razorpay activation signature', ERROR_CODES.BAD_REQUEST);
+      }
+    }
 
     vendor.isPaid = true;
     vendor.paymentStatus = 'PAID';
     vendor.paidAmount = 1999;
     vendor.paymentDate = new Date();
-    vendor.paymentTransactionId = transactionId || `txn_vendor_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    vendor.paymentTransactionId = razorpayPaymentId || transactionId || `txn_vendor_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     vendor.status = 'APPROVED'; // Auto approve upon payment
     await vendor.save();
 

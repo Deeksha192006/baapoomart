@@ -691,10 +691,13 @@ export const shippingService = {
    * Deduplicates events via eventKey.
    */
   async handleWebhook(payload, providedApiKey) {
-    // Validate webhook secret (if configured)
+    // Validate webhook secret (fail closed in production if unconfigured)
     const expectedSecret = env.SHIPROCKET_WEBHOOK_SECRET;
+    if (env.NODE_ENV === 'production' && (!expectedSecret || expectedSecret === 'sr_webhook_demo')) {
+      throw new ApiError(503, 'Shiprocket webhook secret is not configured', ERROR_CODES.SERVICE_UNAVAILABLE || ERROR_CODES.INTERNAL_SERVER_ERROR);
+    }
     if (expectedSecret && expectedSecret !== 'sr_webhook_demo') {
-      if (providedApiKey !== expectedSecret) {
+      if (!providedApiKey || providedApiKey !== expectedSecret) {
         console.warn('[Shiprocket Webhook] Invalid x-api-key received');
         throw new ApiError(401, 'Webhook authentication failed', ERROR_CODES.UNAUTHORIZED);
       }

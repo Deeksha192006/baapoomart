@@ -67,27 +67,45 @@ export const productService = {
     const safePage = Math.max(Number(page) || 1, 1);
     const skip = (safePage - 1) * safeLimit;
 
-    const productsRaw = await Product.find(query)
-      .populate('categoryId', 'name slug')
-      .populate('brandId', 'name slug')
-      .populate({ 
-        path: 'vendorId', 
-        match: { status: { $in: ['APPROVED', 'ACTIVE'] } }, 
-        select: 'storeName slug logo' 
-      })
-      .sort(sortOptions)
+    // Exclude inactive/unapproved vendors at query level so MongoDB skip/limit/count remain exact without loading all products
+    const { Vendor } = await import('../models/Vendor.js');
+    const activeVendors = await Vendor.find({ status: { $in: ['APPROVED', 'ACTIVE'] } })
+      .select('_id')
       .lean();
+    const activeVendorIds = activeVendors.map((v) => v._id);
 
-    // Filter out vendor products where vendor is not APPROVED/ACTIVE (vendorId will be null after match)
-    const activeProducts = productsRaw.filter((p) => p.sourceType === 'SUPER_ADMIN' || p.vendorId !== null);
-    
-    const paginatedProducts = activeProducts.slice(skip, skip + safeLimit);
+    if (vendor) {
+      query.vendorId = vendor;
+      query.sourceType = { $ne: 'SUPER_ADMIN' };
+    } else {
+      query.$and = [
+        ...(query.$and || []),
+        {
+          $or: [
+            { sourceType: 'SUPER_ADMIN' },
+            { vendorId: { $in: activeVendorIds } },
+          ],
+        },
+      ];
+    }
+
+    const [products, total] = await Promise.all([
+      Product.find(query)
+        .populate('categoryId', 'name slug')
+        .populate('brandId', 'name slug')
+        .populate('vendorId', 'storeName slug logo')
+        .sort(sortOptions)
+        .skip(skip)
+        .limit(safeLimit)
+        .lean(),
+      Product.countDocuments(query),
+    ]);
 
     return {
-      products: paginatedProducts,
-      total: activeProducts.length,
+      products,
+      total,
       page: safePage,
-      pages: Math.ceil(activeProducts.length / safeLimit) || 1,
+      pages: Math.ceil(total / safeLimit) || 1,
       limit: safeLimit,
     };
   },

@@ -54,6 +54,7 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'AdminRole',
       default: null,
+      index: true,
     },
     avatar: {
       type: String,
@@ -248,6 +249,9 @@ userSchema.pre('save', async function (next) {
   }
   next();
 });
+
+userSchema.index({ role: 1, status: 1, createdAt: -1 });
+userSchema.index({ referredBy: 1, status: 1 });
 
 export const User = mongoose.model('User', userSchema);
 

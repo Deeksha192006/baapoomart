@@ -64,9 +64,9 @@ export const AuthLayoutWrapper = () => {
         <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="font-semibold">© {new Date().getFullYear()} BAAPOO MART • BUY INDIAN • BUILD INDIA. All Rights Reserved.</p>
           <div className="flex items-center gap-4 text-[11px] font-bold text-slate-400">
-            <Link to="/" className="hover:text-[#ED1C2E] transition">Terms of Service</Link>
-            <Link to="/" className="hover:text-[#ED1C2E] transition">Privacy Policy</Link>
-            <Link to="/" className="hover:text-[#ED1C2E] transition">Merchant Agreement</Link>
+            <Link to="/terms" className="hover:text-[#ED1C2E] transition">Terms of Service</Link>
+            <Link to="/privacy" className="hover:text-[#ED1C2E] transition">Privacy Policy</Link>
+            <Link to="/terms/vendor" className="hover:text-[#ED1C2E] transition">Merchant Agreement</Link>
           </div>
         </div>
       </footer>

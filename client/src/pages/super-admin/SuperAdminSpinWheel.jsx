@@ -403,7 +403,7 @@ export const SuperAdminSpinWheel = () => {
                               <input
                                 type="number"
                                 min="1"
-                                value={reward.value || 100}
+                                value={reward.value === undefined || reward.value === null ? '' : reward.value}
                                 onChange={(e) => handleRewardChange(idx, 'value', e.target.value)}
                                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold focus:outline-none focus:ring-2 focus:ring-amber-500"
                               />

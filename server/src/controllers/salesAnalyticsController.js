@@ -102,7 +102,8 @@ export function isQualifyingPaidSale(order) {
 export function resolveOrderCommissionSummary(order) {
   if (
     order?.commissionSummary &&
-    order.commissionSummary.version === 2 &&
+    order.commissionSummary.version === 3 &&
+    Number(order.commissionSummary.platformFeeRate || 0) === 0 &&
     Number(order.commissionSummary.totalProductsCount || 0) > 0
   ) {
     return order.commissionSummary;
@@ -139,17 +140,15 @@ export function allocateLineItem(order, item, cachedSummary = null) {
   const orderSummary = cachedSummary || resolveOrderCommissionSummary(order);
   const hasSavedItemSplit =
     typeof item.platformFeeAmount === 'number' &&
+    Number(item.platformFeeRate || 0) === 0 &&
+    Number(item.platformFeeAmount || 0) === 0 &&
     typeof item.productCommissionAmount === 'number' &&
     typeof item.platformCommission === 'number' &&
     (item.platformCommission > 0 || lineTotal === 0);
 
-  const platformFeeRate = 5;
-  const platformFeeAmount = hasSavedItemSplit
-    ? item.platformFeeAmount
-    : moneyUtils.calculatePercentage(lineTotal, platformFeeRate);
-  const remainingAfterPlatformFee = hasSavedItemSplit
-    ? item.remainingAfterPlatformFee
-    : moneyUtils.subtractMoney(lineTotal, platformFeeAmount);
+  const platformFeeRate = 0;
+  const platformFeeAmount = 0;
+  const remainingAfterPlatformFee = lineTotal;
   const productCommissionRate = hasSavedItemSplit
     ? item.productCommissionRate
     : (orderSummary.productCommissionRate || (Number(item.quantity || 1) * 5));
@@ -158,11 +157,11 @@ export function allocateLineItem(order, item, cachedSummary = null) {
     : Math.min(remainingAfterPlatformFee, moneyUtils.calculatePercentage(remainingAfterPlatformFee, productCommissionRate));
   const commissionAmount = hasSavedItemSplit
     ? item.platformCommission
-    : moneyUtils.addMoney(platformFeeAmount, productCommissionAmount);
+    : productCommissionAmount;
   const vendorNetAmount = hasSavedItemSplit && typeof item.vendorShare === 'number'
     ? item.vendorShare
     : moneyUtils.subtractMoney(lineTotal, commissionAmount);
-  const commissionRate = platformFeeRate + productCommissionRate;
+  const commissionRate = productCommissionRate;
 
   return {
     itemId: item._id,
@@ -1123,7 +1122,7 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
         `"${new Date(order.createdAt).toISOString()}"`,
         s.totalProductsCount || 0,
         s.totalSalesAmount || 0,
-        `"${s.platformFeeRate || 5}%"`,
+        `"${s.platformFeeRate ?? 0}%"`,
         s.platformFeeAmount || 0,
         s.remainingAfterPlatformFee || 0,
         `"${s.productCommissionRate || 0}%"`,
@@ -1135,7 +1134,7 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
       ];
       csvContent += row.join(',') + '\n';
     });
-    csvContent += `"TOTALS","","","",${tProds},${tSales.toFixed(2)},"5%",${tPF.toFixed(2)},${tRem.toFixed(2)},"Dynamic",${tPC.toFixed(2)},${tSA.toFixed(2)},${tSeller.toFixed(2)},"",""\n`;
+    csvContent += `"TOTALS","","","",${tProds},${tSales.toFixed(2)},"0%",${tPF.toFixed(2)},${tRem.toFixed(2)},"Dynamic",${tPC.toFixed(2)},${tSA.toFixed(2)},${tSeller.toFixed(2)},"",""\n`;
   } else if (format === 'sellers') {
     // Seller summaries export
     csvContent = 'Seller Type,Seller / Store Name,Total Units Sold,Gross Sales (INR),Discounts (INR),Taxes (INR),Shipping (INR),Net Sales (INR)\n';

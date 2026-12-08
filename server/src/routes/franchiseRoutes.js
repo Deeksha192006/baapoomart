@@ -26,12 +26,12 @@ router.use(authenticate);
 
 // Territory Management
 router.post('/territories', authorize('SUPER_ADMIN', 'ADMIN'), validateBody(createTerritorySchema), createTerritory);
-router.get('/territories', listTerritories);
+router.get('/territories', authorize('SUPER_ADMIN', 'ADMIN', 'STATE_FRANCHISE', 'DISTRICT_FRANCHISE', 'TALUK_FRANCHISE', 'SHOPKEEPER', 'VENDOR'), listTerritories);
 
 // Franchise Appointment & Approval
 router.post('/', authorize('SUPER_ADMIN', 'ADMIN', 'STATE_FRANCHISE', 'DISTRICT_FRANCHISE'), validateBody(createFranchiseSchema), appointFranchise);
 router.put('/:id/approve', authorize('SUPER_ADMIN', 'ADMIN'), approveFranchise);
-router.put('/:id/status', validateBody(updateFranchiseStatusSchema), updateFranchiseStatus);
+router.put('/:id/status', authorize('SUPER_ADMIN', 'ADMIN', 'STATE_FRANCHISE', 'DISTRICT_FRANCHISE'), validateBody(updateFranchiseStatusSchema), updateFranchiseStatus);
 
 // Retrieval & Dashboards
 router.get('/', authorize('SUPER_ADMIN', 'ADMIN', 'STATE_FRANCHISE', 'DISTRICT_FRANCHISE', 'TALUK_FRANCHISE'), listFranchises);

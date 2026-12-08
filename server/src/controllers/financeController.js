@@ -35,43 +35,47 @@ export const markSettlementPaid = asyncWrapper(async (req, res) => {
   const { id } = req.params;
   const { payoutReference, notes } = req.body;
 
-  const settlement = await VendorSettlement.findById(id);
-  
+  // Atomically transition ELIGIBLE -> PAID so two admins/cron cannot pay the same settlement twice
+  const settlement = await VendorSettlement.findOneAndUpdate(
+    { _id: id, status: 'ELIGIBLE' },
+    {
+      $set: {
+        status: 'PAID',
+        paidAt: new Date(),
+        payoutReference: payoutReference || '',
+        notes: notes || '',
+      },
+    },
+    { new: true }
+  );
+
   if (!settlement) {
-    throw new ApiError(404, 'Settlement not found', ERROR_CODES.NOT_FOUND);
+    const existing = await VendorSettlement.findById(id).lean();
+    if (!existing) {
+      throw new ApiError(404, 'Settlement not found', ERROR_CODES.NOT_FOUND);
+    }
+    throw new ApiError(400, `Settlement cannot be paid. Current status: ${existing.status}`, ERROR_CODES.BAD_REQUEST);
   }
 
-  if (settlement.status !== 'ELIGIBLE') {
-    throw new ApiError(400, `Settlement cannot be paid. Current status: ${settlement.status}`, ERROR_CODES.BAD_REQUEST);
+  const vendor = await Vendor.findByIdAndUpdate(
+    settlement.vendorId,
+    { $inc: { balance: -settlement.netPayable } },
+    { new: true }
+  );
+  if (!vendor) {
+    throw new ApiError(404, 'Associated vendor not found', ERROR_CODES.NOT_FOUND);
   }
 
-  // Check bank account verification theoretically
-  const vendor = await Vendor.findById(settlement.vendorId);
-  // Assuming vendor.bankDetails.status would be checked here in real implementation
-
-  settlement.status = 'PAID';
-  settlement.paidAt = new Date();
-  settlement.payoutReference = payoutReference || '';
-  settlement.notes = notes || '';
-  
-  await settlement.save();
-
-  // Create Payout Ledger Entry
-  const newVendorBalance = vendor.balance - settlement.netPayable; // Since netPayable is debited from their internal balance upon payout
-  
   await VendorLedger.create({
     vendorId: vendor._id,
     suborderId: settlement.suborderId,
     transactionType: 'PAYOUT',
     credit: 0,
     debit: settlement.netPayable,
-    balanceSnapshot: newVendorBalance,
+    balanceSnapshot: vendor.balance,
     description: `Payout for settlement ${settlement._id}`,
-    referenceId: payoutReference
+    referenceId: payoutReference,
   });
-
-  vendor.balance = newVendorBalance;
-  await vendor.save();
 
   return res.status(200).json(new ApiResponse(200, { settlement }, 'Settlement marked as paid'));
 });

@@ -27,21 +27,28 @@ import {
 } from '../controllers/franchiseVendorController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { requireSuperAdmin } from '../middleware/superAdminMiddleware.js';
+import { authLimiter, mutationLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
 // ==========================================
 // 1. PUBLIC INVITATION & ACTIVATION ENDPOINTS
 // ==========================================
-router.get('/invitation/:token', validateInvitationToken);
-router.post('/invitation/:token/activate', activateFranchiseVendor);
-router.post('/invitation/:token/submit-application', submitFranchiseApplication);
+router.get('/invitation/:token', authLimiter, validateInvitationToken);
+router.post('/invitation/:token/activate', authLimiter, activateFranchiseVendor);
+router.post('/invitation/:token/submit-application', authLimiter, submitFranchiseApplication);
 
 // ==========================================
 // 2. SUPER ADMIN PRIVILEGED MANAGEMENT ENDPOINTS
 // ==========================================
 router.use(authenticate);
 router.use(requireSuperAdmin);
+router.use((req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    return mutationLimiter(req, res, next);
+  }
+  next();
+});
 
 // Franchise Applications & KYC Management
 router.get('/applications/stats', getFranchiseApplicationsStats);

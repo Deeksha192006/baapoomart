@@ -14,6 +14,7 @@ import {
 } from '../controllers/vendorSubscriptionController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { authorize } from '../middleware/roleMiddleware.js';
+import { paymentLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
@@ -29,15 +30,15 @@ router.get('/', getCurrentVendorSubscription);
 router.get('/current', getCurrentVendorSubscription);
 
 // Purchase / Checkout
-router.post('/checkout', checkoutVendorSubscription);
-router.post('/subscribe', checkoutVendorSubscription);
+router.post('/checkout', paymentLimiter, checkoutVendorSubscription);
+router.post('/subscribe', paymentLimiter, checkoutVendorSubscription);
 
 // Audit history
 router.get('/history', getVendorSubscriptionHistory);
 
 // Legacy backwards-compatible endpoints
-router.post('/order', createSubscriptionOrder);
-router.post('/verify', verifySubscriptionPayment);
+router.post('/order', paymentLimiter, createSubscriptionOrder);
+router.post('/verify', paymentLimiter, verifySubscriptionPayment);
 router.get('/legacy-plans', legacyGetAvailablePlans);
 
 export default router;

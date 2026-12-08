@@ -134,17 +134,8 @@ export const VendorSubscriptionHistory = () => {
       window.URL.revokeObjectURL(fileUrl);
       a.remove();
     } catch (err) {
-      console.warn('Authenticated blob download fallback:', err);
-      const token =
-        localStorage.getItem('fk_access_token') ||
-        localStorage.getItem('token') ||
-        localStorage.getItem('accessToken');
-      window.open(
-        `http://localhost:5000/api/vendor-subscriptions/invoices/${invoiceId}/pdf${
-          token ? `?token=${token}` : ''
-        }`,
-        '_blank'
-      );
+      console.error('Vendor subscription invoice download failed:', err);
+      alert(err.response?.data?.message || 'Failed to download subscription invoice PDF.');
     } finally {
       setDownloadingId(null);
     }

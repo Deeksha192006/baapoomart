@@ -43,9 +43,8 @@ export const Orders = () => {
       window.URL.revokeObjectURL(fileUrl);
       a.remove();
     } catch (e) {
-      console.warn('Authenticated invoice fetch error, falling back:', e);
-      const token = localStorage.getItem('fk_access_token') || localStorage.getItem('token') || localStorage.getItem('accessToken');
-      window.open(`http://localhost:5000/api/orders/${orderId}/invoice${token ? `?token=${token}` : ''}`, '_blank');
+      console.error('Invoice download failed:', e);
+      alert(e.response?.data?.message || 'Unable to download invoice PDF right now. Please try again.');
     }
   };
 

@@ -5,23 +5,24 @@ import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { brandInputSchema } from '../utils/validators.js';
+import { escapeRegex } from '../utils/regex.js';
 
 export const getBrands = asyncWrapper(async (req, res) => {
   const { search, active, page = 1, limit = 20 } = req.query;
   const query = {};
 
   if (search) {
-    query.name = { $regex: search, $options: 'i' };
+    query.name = { $regex: escapeRegex(String(search).trim()), $options: 'i' };
   }
   if (active !== undefined) {
     query.isActive = active === 'true' || active === true;
   }
 
   const parsedPage = Math.max(1, parseInt(page) || 1);
-  const parsedLimit = Math.max(1, parseInt(limit) || 20);
+  const parsedLimit = Math.min(100, Math.max(1, parseInt(limit) || 20));
   const skip = (parsedPage - 1) * parsedLimit;
 
-  const brands = await Brand.find(query).sort({ name: 1 }).skip(skip).limit(parsedLimit);
+  const brands = await Brand.find(query).sort({ name: 1 }).skip(skip).limit(parsedLimit).lean();
   const total = await Brand.countDocuments(query);
 
   return res.status(200).json(

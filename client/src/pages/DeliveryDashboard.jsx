@@ -18,6 +18,8 @@ export const DeliveryDashboard = () => {
   const [recipientName, setRecipientName] = useState('');
   const [deliveryNote, setDeliveryNote] = useState('');
   const [failureReason, setFailureReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     fetchAssignments();
@@ -25,23 +27,27 @@ export const DeliveryDashboard = () => {
 
   const fetchAssignments = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await api.get('/deliveries/my');
-      setAssignments(res.data.data.assignments || []);
+      setAssignments(res?.data?.data?.assignments || []);
     } catch (e) {
       console.error(e);
+      setError(e.response?.data?.message || 'Failed to load assigned deliveries.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleUpdateStatus = async (status) => {
+  const handleUpdateStatus = async (status, overrideFailureReason = null) => {
+    if (!selectedAssignment?._id || submitting) return;
+    setSubmitting(true);
     try {
       await api.put(`/deliveries/${selectedAssignment._id}/status`, {
         status,
         recipientName,
         deliveryNote,
-        failureReason,
+        failureReason: overrideFailureReason ?? failureReason,
       });
       alert(`Status updated to ${status} successfully!`);
       setShowStatusModal(false);
@@ -52,6 +58,8 @@ export const DeliveryDashboard = () => {
       fetchAssignments();
     } catch (e) {
       alert(e.response?.data?.message || 'Failed to update delivery status');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -91,7 +99,7 @@ export const DeliveryDashboard = () => {
         ) : (
           <div className="space-y-4">
             {assignments.map((a) => (
-              <div key={a._id} className="bg-slate-850 border border-slate-800 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs">
+              <div key={a._id} className="bg-slate-800/70 border border-slate-800 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs">
                 <div className="space-y-1">
                   <div className="font-bold text-white">Assignment ID: {a._id}</div>
                   <div className="text-slate-400">Tracking Code: {a.packageId?.trackingNumber || 'Awaiting PKG'}</div>
@@ -127,28 +135,31 @@ export const DeliveryDashboard = () => {
             <div className="flex flex-col gap-2 pt-2">
               {selectedAssignment.status === 'ASSIGNED' && (
                 <button
+                  disabled={submitting}
                   onClick={() => handleUpdateStatus('ACCEPTED')}
-                  className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-550 text-white text-xs font-bold"
+                  className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white text-xs font-bold"
                 >
-                  Accept Assignment
+                  {submitting ? 'Updating...' : 'Accept Assignment'}
                 </button>
               )}
 
               {selectedAssignment.status === 'ACCEPTED' && (
                 <button
+                  disabled={submitting}
                   onClick={() => handleUpdateStatus('PICKED_UP')}
-                  className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-550 text-white text-xs font-bold"
+                  className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white text-xs font-bold"
                 >
-                  Confirm Hub Pickup
+                  {submitting ? 'Updating...' : 'Confirm Hub Pickup'}
                 </button>
               )}
 
               {selectedAssignment.status === 'PICKED_UP' && (
                 <button
+                  disabled={submitting}
                   onClick={() => handleUpdateStatus('OUT_FOR_DELIVERY')}
-                  className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-550 text-white text-xs font-bold"
+                  className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white text-xs font-bold"
                 >
-                  Set Out For Delivery
+                  {submitting ? 'Updating...' : 'Set Out For Delivery'}
                 </button>
               )}
 
@@ -174,20 +185,22 @@ export const DeliveryDashboard = () => {
 
                   <div className="flex gap-2">
                     <button
+                      disabled={submitting}
                       onClick={() => handleUpdateStatus('DELIVERED')}
-                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-550 text-white text-xs font-bold"
+                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold"
                     >
-                      Confirm Delivered
+                      {submitting ? 'Saving...' : 'Confirm Delivered'}
                     </button>
                     <button
+                      disabled={submitting}
                       onClick={() => {
                         const reason = prompt('Please enter failure reason:');
-                        if (reason) {
-                          setFailureReason(reason);
-                          handleUpdateStatus('FAILED');
+                        if (reason && reason.trim()) {
+                          setFailureReason(reason.trim());
+                          handleUpdateStatus('FAILED', reason.trim());
                         }
                       }}
-                      className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-550 text-white text-xs font-bold"
+                      className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold"
                     >
                       Fail Delivery
                     </button>

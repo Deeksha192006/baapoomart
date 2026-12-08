@@ -10,8 +10,8 @@ import { PlatformLedger } from '../models/PlatformLedger.js';
 import { User } from '../models/User.js';
 import { moneyUtils } from '../utils/moneyUtils.js';
 
-const FIXED_COMMISSION_PERCENT = 5; // Stage 1: Fixed 5% Platform Fee on total order sales
-const PRODUCT_UNIT_COMMISSION_PERCENT = 5; // Stage 2: 5% per product purchased on remaining amount
+const FIXED_COMMISSION_PERCENT = 0; // Stage 1: Platform Fee removed (0%)
+const PRODUCT_UNIT_COMMISSION_PERCENT = 5; // Stage 2: 5% per product purchased directly on order sales
 const FIXED_REFERRAL_COMMISSION_PERCENT = 3; // Direct Vendor Referral Commission (if applicable)
 
 export const platformCommissionService = {
@@ -116,7 +116,7 @@ export const platformCommissionService = {
   calculateTwoStage(salesAmount, totalProductsCount = 1, hasReferrer = false) {
     const totalSales = moneyUtils.roundMoney(Math.max(0, Number(salesAmount) || 0));
     const productCount = Math.max(0, Math.round(Number(totalProductsCount) || 0));
-    const platformFeeRate = FIXED_COMMISSION_PERCENT; // Always 5%
+    const platformFeeRate = FIXED_COMMISSION_PERCENT; // 0% (platform fee removed)
     const productCommissionRate = productCount * PRODUCT_UNIT_COMMISSION_PERCENT; // N * 5%
     const referralRate = hasReferrer ? FIXED_REFERRAL_COMMISSION_PERCENT : 0;
 
@@ -211,7 +211,7 @@ export const platformCommissionService = {
       totalSuperAdminCommission: summaryCalc.totalSuperAdminCommission,
       sellerNetEarnings: summaryCalc.sellerNetEarnings,
       calculatedAt: new Date(),
-      version: 2,
+      version: 3,
     };
 
     let allocatedPlatformFee = 0;
@@ -396,16 +396,17 @@ export const platformCommissionService = {
       const eligibleUnits = suborderUnits || suborder.items?.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
       const grossAmount = suborderGross || suborder.subtotal || suborder.itemsSubtotal || 0;
       const fallbackCalc = this.calculateTwoStage(grossAmount, eligibleUnits, hasReferrer);
+      const hasSavedZeroFee = Boolean(suborderCommission > 0 && suborderPlatformFee === 0 && (suborder.platformFeeRate === 0 || suborder.platformFeeRate === undefined));
 
-      const platformFeeRate = 5;
-      const platformFeeAmount = suborderCommission > 0 ? suborderPlatformFee : fallbackCalc.platformFeeAmount;
-      const remainingAfterPlatformFee = suborderCommission > 0 ? suborderRemaining : fallbackCalc.remainingAfterPlatformFee;
-      const productCommissionRate = orderSummary.productCommissionRate || fallbackCalc.productCommissionRate;
-      const productCommissionAmount = suborderCommission > 0 ? suborderProductCommission : fallbackCalc.productCommissionAmount;
-      const platformCommission = suborderCommission > 0 ? suborderCommission : fallbackCalc.totalSuperAdminCommission;
+      const platformFeeRate = 0;
+      const platformFeeAmount = 0;
+      const remainingAfterPlatformFee = grossAmount;
+      const productCommissionRate = hasSavedZeroFee ? (orderSummary.productCommissionRate || fallbackCalc.productCommissionRate) : fallbackCalc.productCommissionRate;
+      const productCommissionAmount = hasSavedZeroFee ? suborderProductCommission : fallbackCalc.productCommissionAmount;
+      const platformCommission = hasSavedZeroFee ? suborderCommission : fallbackCalc.totalSuperAdminCommission;
       const commissionRate = platformFeeRate + productCommissionRate;
-      const referralCommission = suborderCommission > 0 ? suborderReferralCommission : fallbackCalc.referralCommission;
-      const vendorShare = suborderCommission > 0 ? suborderVendorShare : fallbackCalc.sellerNetEarnings;
+      const referralCommission = hasSavedZeroFee ? suborderReferralCommission : fallbackCalc.referralCommission;
+      const vendorShare = hasSavedZeroFee ? suborderVendorShare : fallbackCalc.sellerNetEarnings;
 
       suborder.platformFeeRate = platformFeeRate;
       suborder.platformFeeAmount = platformFeeAmount;
@@ -680,12 +681,17 @@ export const platformCommissionService = {
 
       const eligibleUnits = suborder.eligibleItemCount || suborder.items?.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
       const grossAmount = suborder.subtotal || suborder.itemsSubtotal || 0;
-      const hasSavedSuborder = Boolean(suborder.platformCommission > 0 && suborder.productCommissionAmount !== undefined && (suborder.platformFeeAmount > 0 || grossAmount === 0));
+      const hasSavedSuborder = Boolean(
+        suborder.platformCommission > 0 &&
+        suborder.productCommissionAmount !== undefined &&
+        Number(suborder.platformFeeRate || 0) === 0 &&
+        Number(suborder.platformFeeAmount || 0) === 0
+      );
       const calcFallback = this.calculateTwoStage(grossAmount, eligibleUnits, hasReferrer);
 
-      const platformFeeRate = 5;
-      const platformFeeAmount = hasSavedSuborder ? suborder.platformFeeAmount : calcFallback.platformFeeAmount;
-      const remainingAfterPlatformFee = hasSavedSuborder ? suborder.remainingAfterPlatformFee : calcFallback.remainingAfterPlatformFee;
+      const platformFeeRate = 0;
+      const platformFeeAmount = 0;
+      const remainingAfterPlatformFee = grossAmount;
       const productCommissionRate = hasSavedSuborder ? suborder.productCommissionRate : calcFallback.productCommissionRate;
       const productCommissionAmount = hasSavedSuborder ? suborder.productCommissionAmount : calcFallback.productCommissionAmount;
       const platformCommission = hasSavedSuborder ? suborder.platformCommission : calcFallback.totalSuperAdminCommission;
@@ -952,7 +958,12 @@ export const platformCommissionService = {
 
       const eligibleUnits = suborder.eligibleItemCount || suborder.items?.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
       const grossAmount = suborder.subtotal || suborder.itemsSubtotal || 0;
-      const hasSavedSuborder = Boolean(suborder.platformCommission > 0 && suborder.productCommissionAmount !== undefined && (suborder.platformFeeAmount > 0 || grossAmount === 0));
+      const hasSavedSuborder = Boolean(
+        suborder.platformCommission > 0 &&
+        suborder.productCommissionAmount !== undefined &&
+        Number(suborder.platformFeeRate || 0) === 0 &&
+        Number(suborder.platformFeeAmount || 0) === 0
+      );
       const calcFallback = this.calculateTwoStage(grossAmount, eligibleUnits, hasReferrer);
 
       const commissionRate = hasSavedSuborder ? suborder.commissionRate : calcFallback.commissionRate;

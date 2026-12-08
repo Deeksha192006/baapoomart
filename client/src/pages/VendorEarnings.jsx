@@ -331,7 +331,7 @@ export default function VendorEarnings() {
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-rose-600 uppercase tracking-wider">
-                  Platform Fee (5%)
+                  Product Commission
                 </span>
                 <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
                   <Percent className="w-4 h-4" />
@@ -454,7 +454,7 @@ export default function VendorEarnings() {
                     <th className="py-3 px-4">Order ID</th>
                     <th className="py-3 px-4 text-center">Qty</th>
                     <th className="py-3 px-4 text-right">Sale Amount</th>
-                    <th className="py-3 px-4 text-right text-rose-600">Platform Fee (5%)</th>
+                    <th className="py-3 px-4 text-right text-rose-600">Product Comm. (N×5%)</th>
                     <th className="py-3 px-4 text-right font-extrabold text-emerald-700">Vendor Proceeds</th>
                     <th className="py-3 px-4 text-center">Payment Status</th>
                     <th className="py-3 px-4 text-center">Delivery Status</th>

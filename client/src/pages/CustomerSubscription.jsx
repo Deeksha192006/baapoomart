@@ -173,16 +173,7 @@ export const CustomerSubscription = () => {
       a.remove();
     } catch (err) {
       console.error('Invoice download failed:', err);
-      const token =
-        localStorage.getItem('fk_access_token') ||
-        localStorage.getItem('token') ||
-        localStorage.getItem('accessToken');
-      window.open(
-        `http://localhost:5000/api/customer/subscription/download-invoice/${subId}${
-          token ? `?token=${token}` : ''
-        }`,
-        '_blank'
-      );
+      setError(err.response?.data?.message || 'Failed to download subscription invoice PDF.');
     } finally {
       setDownloadingSubId(null);
     }

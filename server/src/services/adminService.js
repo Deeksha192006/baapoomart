@@ -246,50 +246,73 @@ export const adminService = {
       query._id = { $in: vendorIdsToKeep };
     }
 
-    // Also need to allow search by email and mobile
     if (search) {
-      const users = await User.find({ 
+      const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const users = await User.find({
         $or: [
-          { name: { $regex: search, $options: 'i' } },
-          { email: { $regex: search, $options: 'i' } },
-          { phone: { $regex: search, $options: 'i' } }
+          { name: { $regex: safeSearch, $options: 'i' } },
+          { email: { $regex: safeSearch, $options: 'i' } },
+          { phone: { $regex: safeSearch, $options: 'i' } }
         ]
-      }).select('_id');
+      }).select('_id').lean();
       const userIds = users.map(u => u._id);
-      
+
       query.$or.push({ userId: { $in: userIds } });
-      query.$or.push({ phone: { $regex: search, $options: 'i' } });
+      query.$or.push({ phone: { $regex: safeSearch, $options: 'i' } });
     }
 
-    const skip = (page - 1) * limit;
-    const vendors = await Vendor.find(query)
-      .populate('userId', 'name email role status')
-      .skip(skip)
-      .limit(parseInt(limit))
-      .sort({ createdAt: -1 });
+    const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+    const parsedLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+    const skip = (parsedPage - 1) * parsedLimit;
 
-    // Populate the missing fields for the admin list
-    const populatedVendors = await Promise.all(vendors.map(async (v) => {
-      const loc = await VendorAddress.findOne({ vendorId: v._id }).populate('state district talukArea', 'name');
-      const bus = await VendorBusiness.findOne({ vendorId: v._id });
-      const bank = await VendorBankAccount.findOne({ vendorId: v._id });
+    const [vendors, total] = await Promise.all([
+      Vendor.find(query)
+        .populate('userId', 'name email role status')
+        .skip(skip)
+        .limit(parsedLimit)
+        .sort({ createdAt: -1 })
+        .lean(),
+      Vendor.countDocuments(query),
+    ]);
+
+    // Eliminate 3N+1 query loop using 3 batched $in queries
+    const vendorIds = vendors.map((v) => v._id);
+    const [locations, businesses, bankAccounts] = vendorIds.length > 0
+      ? await Promise.all([
+          VendorAddress.find({ vendorId: { $in: vendorIds } })
+            .populate('state district talukArea', 'name')
+            .lean(),
+          VendorBusiness.find({ vendorId: { $in: vendorIds } }).lean(),
+          VendorBankAccount.find({ vendorId: { $in: vendorIds } }),
+        ])
+      : [[], [], []];
+
+    const locMap = new Map(locations.map((l) => [l.vendorId.toString(), l]));
+    const busMap = new Map(businesses.map((b) => [b.vendorId.toString(), b]));
+    const bankMap = new Map(
+      bankAccounts.map((bk) => [
+        bk.vendorId.toString(),
+        bk.toMaskedJSON ? bk.toMaskedJSON() : bk.toObject(),
+      ])
+    );
+
+    const populatedVendors = vendors.map((v) => {
+      const idStr = v._id.toString();
       return {
-        ...v.toObject(),
-        location: loc,
-        business: bus,
-        bank: bank ? (bank.toMaskedJSON ? bank.toMaskedJSON() : bank) : null
+        ...v,
+        location: locMap.get(idStr) || null,
+        business: busMap.get(idStr) || null,
+        bank: bankMap.get(idStr) || null,
       };
-    }));
-
-    const total = await Vendor.countDocuments(query);
+    });
 
     return {
       vendors: populatedVendors,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page: parsedPage,
+        limit: parsedLimit,
         total,
-        pages: Math.ceil(total / limit)
+        pages: Math.ceil(total / parsedLimit)
       }
     };
   },

@@ -109,7 +109,7 @@ export const PortalSidebar = ({
       bgGradient: 'from-[#30358F] to-slate-900',
       badgeColor: 'bg-indigo-50 text-[#30358F]',
       activeItemClass: 'bg-[#30358F] text-white font-black shadow-md shadow-indigo-900/20',
-      settingsPath: '/admin/network-settings',
+      settingsPath: '/super-admin/settings',
     },
     'super-admin': {
       icon: Crown,

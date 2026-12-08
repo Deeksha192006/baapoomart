@@ -13,6 +13,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { ROLES, USER_STATUS } from '../constants/roles.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
+import { escapeRegex } from '../utils/regex.js';
 import { logAdminAction } from '../services/auditLogService.js';
 import { SubscriptionPlan } from '../models/SubscriptionPlan.js';
 import { CustomerSubscriptionPlan } from '../models/CustomerSubscriptionPlan.js';
@@ -304,7 +305,7 @@ export const getUsers = asyncWrapper(async (req, res) => {
   const filter = {};
 
   if (search) {
-    const searchRegex = new RegExp(search.trim(), 'i');
+    const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [
       { name: searchRegex },
       { email: searchRegex },
@@ -1331,7 +1332,7 @@ export const getReferralPairs = asyncWrapper(async (req, res) => {
   const query = { referredBy: { $ne: null } };
 
   if (search) {
-    const searchRegex = new RegExp(search.trim(), 'i');
+    const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
     const matchingUsers = await User.find({
       $or: [
         { name: searchRegex },
@@ -1809,19 +1810,25 @@ export const approvePayoutRequest = asyncWrapper(async (req, res) => {
   const { id } = req.params;
   const { adminNotes } = req.body;
 
-  const withdrawal = await VendorWithdrawal.findById(id);
-  if (!withdrawal) throw new ApiError(404, 'Withdrawal request not found', ERROR_CODES.NOT_FOUND);
-
-  if (withdrawal.status !== 'PENDING') {
-    throw new ApiError(400, `Withdrawal request is already ${withdrawal.status}`, ERROR_CODES.BAD_REQUEST);
+  const paidTimestamp = new Date();
+  // Atomically claim withdrawal PENDING -> APPROVED to prevent double-approval races
+  const withdrawal = await VendorWithdrawal.findOneAndUpdate(
+    { _id: id, status: 'PENDING' },
+    { $set: { status: 'APPROVED', adminNotes: adminNotes || 'Approved by Super Admin', processedAt: paidTimestamp } },
+    { new: true }
+  );
+  if (!withdrawal) {
+    const existing = await VendorWithdrawal.findById(id).lean();
+    if (!existing) throw new ApiError(404, 'Withdrawal request not found', ERROR_CODES.NOT_FOUND);
+    throw new ApiError(400, `Withdrawal request is already ${existing.status}`, ERROR_CODES.BAD_REQUEST);
   }
 
-  const vendor = await Vendor.findById(withdrawal.vendorId);
+  const vendor = await Vendor.findByIdAndUpdate(
+    withdrawal.vendorId,
+    [{ $set: { pendingBalance: { $max: [0, { $subtract: [{ $ifNull: ['$pendingBalance', 0] }, withdrawal.amount] }] } } }],
+    { new: true }
+  );
   if (!vendor) throw new ApiError(404, 'Associated vendor profile not found', ERROR_CODES.NOT_FOUND);
-
-  // 1. Reconcile Vendor Pending Balance
-  vendor.pendingBalance = Math.max(0, (vendor.pendingBalance || 0) - withdrawal.amount);
-  await vendor.save();
 
   // 2. Record in immutable VendorLedger as PAYOUT (confirmation of settlement)
   await VendorLedger.create({
@@ -1859,12 +1866,7 @@ export const approvePayoutRequest = asyncWrapper(async (req, res) => {
     console.error('Failed to log platform withdrawal ledger:', ledgerErr);
   }
 
-  // 4. Update withdrawal record & linked 7-day settlements
-  const paidTimestamp = new Date();
-  withdrawal.status = 'APPROVED';
-  withdrawal.adminNotes = adminNotes || 'Approved by Super Admin';
-  withdrawal.processedAt = paidTimestamp;
-  await withdrawal.save();
+  // 4. Withdrawal record already marked APPROVED atomically; sync linked settlements
 
   try {
     const { VendorSettlement } = await import('../models/VendorSettlement.js');
@@ -1921,25 +1923,31 @@ export const rejectPayoutRequest = asyncWrapper(async (req, res) => {
     throw new ApiError(400, 'Reason for rejection is required', ERROR_CODES.BAD_REQUEST);
   }
 
-  const withdrawal = await VendorWithdrawal.findById(id);
-  if (!withdrawal) throw new ApiError(404, 'Withdrawal request not found', ERROR_CODES.NOT_FOUND);
-
-  if (withdrawal.status !== 'PENDING') {
-    throw new ApiError(400, `Withdrawal request is already ${withdrawal.status}`, ERROR_CODES.BAD_REQUEST);
+  // Atomically transition PENDING -> REJECTED so concurrent approve/reject cannot corrupt balances
+  const withdrawal = await VendorWithdrawal.findOneAndUpdate(
+    { _id: id, status: 'PENDING' },
+    { $set: { status: 'REJECTED', adminNotes: adminNotes.trim(), processedAt: new Date() } },
+    { new: true }
+  );
+  if (!withdrawal) {
+    const existing = await VendorWithdrawal.findById(id).lean();
+    if (!existing) throw new ApiError(404, 'Withdrawal request not found', ERROR_CODES.NOT_FOUND);
+    throw new ApiError(400, `Withdrawal request is already ${existing.status}`, ERROR_CODES.BAD_REQUEST);
   }
 
-  const vendor = await Vendor.findById(withdrawal.vendorId);
+  const vendor = await Vendor.findByIdAndUpdate(
+    withdrawal.vendorId,
+    [
+      {
+        $set: {
+          pendingBalance: { $max: [0, { $subtract: [{ $ifNull: ['$pendingBalance', 0] }, withdrawal.amount] }] },
+          balance: { $add: [{ $ifNull: ['$balance', 0] }, withdrawal.amount] },
+        },
+      },
+    ],
+    { new: true }
+  );
   if (!vendor) throw new ApiError(404, 'Associated vendor profile not found', ERROR_CODES.NOT_FOUND);
-
-  // Restore funds back to vendor available balance
-  vendor.pendingBalance = Math.max(0, (vendor.pendingBalance || 0) - withdrawal.amount);
-  vendor.balance = (vendor.balance || 0) + withdrawal.amount;
-  await vendor.save();
-
-  withdrawal.status = 'REJECTED';
-  withdrawal.adminNotes = adminNotes.trim();
-  withdrawal.processedAt = new Date();
-  await withdrawal.save();
 
   try {
     const { VendorSettlement } = await import('../models/VendorSettlement.js');

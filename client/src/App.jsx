@@ -5,6 +5,7 @@ import { fetchCurrentUser } from './store/authSlice';
 import { AppRoutes } from './routes/AppRoutes';
 import { getAccessToken } from './services/api';
 import { CookieConsentBanner } from './components/legal/CookieConsentBanner';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 export const App = () => {
   const dispatch = useDispatch();
@@ -23,10 +24,12 @@ export const App = () => {
   }, [dispatch]);
 
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <AppRoutes />
-      <CookieConsentBanner />
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <AppRoutes />
+        <CookieConsentBanner />
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 };
 

@@ -8,7 +8,7 @@ const vendorSettlementSchema = new mongoose.Schema(
     orderValue: { type: Number, default: function() { return this.grossAmount; } },
     eligibleItemCount: { type: Number, default: 1 },
     commissionRate: { type: Number, default: 5 },
-    platformFeeRate: { type: Number, default: 5 },
+    platformFeeRate: { type: Number, default: 0 },
     platformFeeAmount: { type: Number, default: 0 },
     remainingAfterPlatformFee: { type: Number, default: 0 },
     productCommissionRate: { type: Number, default: 5 },
@@ -37,5 +37,10 @@ const vendorSettlementSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+vendorSettlementSchema.index({ status: 1, eligibleAt: 1 });
+vendorSettlementSchema.index({ vendorId: 1, status: 1, createdAt: -1 });
+vendorSettlementSchema.index({ payoutReference: 1, status: 1 });
+vendorSettlementSchema.index({ createdAt: -1, status: 1 });
 
 export const VendorSettlement = mongoose.model('VendorSettlement', vendorSettlementSchema);

@@ -203,5 +203,9 @@ const vendorSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+vendorSchema.index({ status: 1, totalSales: -1, rating: -1 });
+vendorSchema.index({ vendorType: 1, status: 1, createdAt: -1 });
+vendorSchema.index({ referredByVendorId: 1, status: 1 });
+
 export const Vendor = mongoose.model('Vendor', vendorSchema);
 export default Vendor;

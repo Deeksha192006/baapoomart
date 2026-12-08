@@ -273,7 +273,10 @@ export const SuperAdminSubscriptions = () => {
       link.setAttribute('download', `BAAPOO_MART_Subscriptions_${activeTab}_${Date.now()}.csv`);
       document.body.appendChild(link);
       link.click();
-      link.remove();
+      setTimeout(() => {
+        window.URL.revokeObjectURL(url);
+        link.remove();
+      }, 150);
 
       showToast('success', 'Subscription CSV report downloaded successfully');
     } catch (err) {

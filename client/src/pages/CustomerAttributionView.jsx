@@ -50,7 +50,7 @@ export default function CustomerAttributionView() {
           </h2>
         </div>
         
-        {data.primaryVendor ? (
+        {data?.primaryVendor ? (
           <div className="p-6">
             <div className="flex flex-col md:flex-row items-center md:items-start md:space-x-6">
               <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0 mb-4 md:mb-0">
@@ -66,7 +66,7 @@ export default function CustomerAttributionView() {
                   </p>
                   <p className="text-sm text-gray-600 flex items-center justify-center md:justify-start">
                     <Calendar className="w-4 h-4 mr-2 text-gray-400" />
-                    Associated Since: {new Date(data.primarySince).toLocaleDateString()}
+                    Associated Since: {data.primarySince ? new Date(data.primarySince).toLocaleDateString() : 'N/A'}
                   </p>
                 </div>
               </div>
@@ -84,7 +84,7 @@ export default function CustomerAttributionView() {
       </div>
 
       {/* Attribution History */}
-      {data.history && data.history.length > 0 && (
+      {data?.history && data.history.length > 0 && (
         <div className="bg-white rounded-xl shadow-md border border-gray-100 overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100 bg-gray-50">
             <h2 className="text-lg font-semibold text-gray-800">Attribution History</h2>

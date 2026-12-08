@@ -13,16 +13,9 @@ export const requirePermission = (requiredPermission) => {
         return next();
       }
 
-      return next(new ApiError(403, 'Access denied. Super Admin role required.', ERROR_CODES.FORBIDDEN));
-
-      // Need to eagerly load or fetch the AdminRole
-      // In a real app, you might attach `adminRoleId` fully populated during authMiddleware.
-      // Here, we'll fetch it if it's not populated, though this is a slightly heavier per-request operation.
-      // Assuming req.user has been populated or we do it here.
-      
       const { User } = await import('../models/User.js');
-      const userWithRole = await User.findById(req.user._id).populate('adminRoleId');
-      
+      const userWithRole = await User.findById(req.user._id).populate('adminRoleId').lean();
+
       if (!userWithRole || !userWithRole.adminRoleId || !userWithRole.adminRoleId.isActive) {
         return next(new ApiError(403, 'Access denied. No active admin role assigned.', ERROR_CODES.FORBIDDEN));
       }

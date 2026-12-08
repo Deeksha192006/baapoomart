@@ -7,6 +7,7 @@ import {
   downloadCustomerSubscriptionInvoice
 } from '../controllers/subscriptionPlanController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
+import { paymentLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
@@ -18,8 +19,8 @@ router.get('/plans', getActiveCustomerPlans);
 router.use(authenticate);
 
 router.get('/', getCustomerSubscription);
-router.post('/checkout', checkoutCustomerSubscription);
-router.post('/subscribe', checkoutCustomerSubscription);
+router.post('/checkout', paymentLimiter, checkoutCustomerSubscription);
+router.post('/subscribe', paymentLimiter, checkoutCustomerSubscription);
 router.get('/history', getCustomerSubscriptionHistory);
 
 // Download Customer Subscription Invoice PDF (with 18% GST breakdown)

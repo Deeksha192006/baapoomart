@@ -305,7 +305,11 @@ export const ProductDetail = () => {
   const details = getActiveDetails();
   const totalReviewsCount = reviewsSummary.totalReviews || 1;
   const ratingAvg = reviewsSummary.averageRating || 0;
-  const isIndianProduct = product.isMadeInIndia || product.origin?.toLowerCase() === 'india' || product.countryOfOrigin?.toLowerCase() === 'india' || true;
+  const isIndianProduct = Boolean(
+    product.isMadeInIndia ||
+    product.origin?.toLowerCase() === 'india' ||
+    product.countryOfOrigin?.toLowerCase() === 'india'
+  );
 
   const currentImage = details.images[activeImageIndex] || details.images[0];
 

@@ -16,7 +16,7 @@ const orderItemSchema = new mongoose.Schema({
   image: { type: String, default: '' },
   productImageSnapshot: { type: String, default: '' },
   commissionRate: { type: Number, default: 5 },
-  platformFeeRate: { type: Number, default: 5 },
+  platformFeeRate: { type: Number, default: 0 },
   platformFeeAmount: { type: Number, default: 0 },
   remainingAfterPlatformFee: { type: Number, default: 0 },
   productCommissionRate: { type: Number, default: 5 },
@@ -116,12 +116,12 @@ const orderSchema = new mongoose.Schema(
     couponCode: { type: String, default: '' },
     isBuyNow: { type: Boolean, default: false },
     attributedShopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', default: null, index: true },
-    customerAttributionId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerShopAttribution', default: null },
-    attributedVendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null },
+    customerAttributionId: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerShopAttribution', default: null, index: true },
+    attributedVendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null, index: true },
     commissionSummary: {
       totalSalesAmount: { type: Number, default: 0 },
       totalProductsCount: { type: Number, default: 0 },
-      platformFeeRate: { type: Number, default: 5 },
+      platformFeeRate: { type: Number, default: 0 },
       platformFeeAmount: { type: Number, default: 0 },
       remainingAfterPlatformFee: { type: Number, default: 0 },
       productCommissionRate: { type: Number, default: 5 },
@@ -129,11 +129,18 @@ const orderSchema = new mongoose.Schema(
       totalSuperAdminCommission: { type: Number, default: 0 },
       sellerNetEarnings: { type: Number, default: 0 },
       calculatedAt: { type: Date, default: null },
-      version: { type: Number, default: 2 },
+      version: { type: Number, default: 3 },
     },
   },
   { timestamps: true }
 );
+
+orderSchema.index({ createdAt: -1 });
+orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ paymentStatus: 1, createdAt: -1 });
+orderSchema.index({ orderStatus: 1, createdAt: -1 });
+orderSchema.index({ 'items.vendorId': 1, createdAt: -1 });
+orderSchema.index({ attributedShopId: 1, createdAt: -1 });
 
 export const Order = mongoose.model('Order', orderSchema);
 export default Order;

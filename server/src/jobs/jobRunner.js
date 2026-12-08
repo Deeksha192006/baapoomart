@@ -6,59 +6,126 @@ let isSubscriptionExpiryRunning = false;
 let isFailedSettlementRunning = false;
 let isSevenDaySettlementRunning = false;
 
+const jobTimers = [];
+const jobBootTimeouts = [];
+
+const jobTelemetry = {
+  startedAt: null,
+  jobs: {
+    subscriptionExpiry: { lastRunAt: null, lastStatus: 'IDLE', lastError: null, runs: 0 },
+    failedSettlement: { lastRunAt: null, lastStatus: 'IDLE', lastError: null, runs: 0 },
+    fifteenDaySettlement: { lastRunAt: null, lastStatus: 'IDLE', lastError: null, runs: 0 },
+  },
+};
+
+async function runWithTelemetry(key, lockGetter, lockSetter, fn) {
+  if (lockGetter()) {
+    console.log(`[JobRunner] ${key} is already running. Skipping.`);
+    return;
+  }
+  lockSetter(true);
+  const startedAt = new Date().toISOString();
+  jobTelemetry.jobs[key].lastRunAt = startedAt;
+  jobTelemetry.jobs[key].lastStatus = 'RUNNING';
+  try {
+    await fn();
+    jobTelemetry.jobs[key].lastStatus = 'SUCCESS';
+    jobTelemetry.jobs[key].lastError = null;
+    jobTelemetry.jobs[key].runs += 1;
+  } catch (err) {
+    jobTelemetry.jobs[key].lastStatus = 'FAILED';
+    jobTelemetry.jobs[key].lastError = err?.message || 'Job execution failed';
+    console.error(`[JobRunner] ${key} failed:`, err);
+  } finally {
+    lockSetter(false);
+  }
+}
+
 export const startJobs = () => {
   console.log('Initializing scheduled background jobs...');
+  jobTelemetry.startedAt = new Date().toISOString();
+
+  const triggerSubscriptionExpiry = () =>
+    runWithTelemetry(
+      'subscriptionExpiry',
+      () => isSubscriptionExpiryRunning,
+      (v) => { isSubscriptionExpiryRunning = v; },
+      runSubscriptionExpiryJob
+    );
+
+  const triggerFailedSettlement = () =>
+    runWithTelemetry(
+      'failedSettlement',
+      () => isFailedSettlementRunning,
+      (v) => { isFailedSettlementRunning = v; },
+      runFailedSettlementJob
+    );
+
+  const triggerFifteenDaySettlement = () =>
+    runWithTelemetry(
+      'fifteenDaySettlement',
+      () => isSevenDaySettlementRunning,
+      (v) => { isSevenDaySettlementRunning = v; },
+      runSevenDaySettlementJob
+    );
 
   // Run subscription expiry sync every 12 hours
-  setInterval(async () => {
-    if (isSubscriptionExpiryRunning) {
-      console.log('Subscription expiry job is already running. Skipping.');
-      return;
-    }
-    isSubscriptionExpiryRunning = true;
-    try {
-      await runSubscriptionExpiryJob();
-    } finally {
-      isSubscriptionExpiryRunning = false;
-    }
-  }, 12 * 60 * 60 * 1000);
+  jobTimers.push(setInterval(triggerSubscriptionExpiry, 12 * 60 * 60 * 1000));
 
   // Run failed settlement monitor every 12 hours
-  setInterval(async () => {
-    if (isFailedSettlementRunning) {
-      console.log('Failed settlement job is already running. Skipping.');
-      return;
-    }
-    isFailedSettlementRunning = true;
-    try {
-      await runFailedSettlementJob();
-    } finally {
-      isFailedSettlementRunning = false;
-    }
-  }, 12 * 60 * 60 * 1000);
+  jobTimers.push(setInterval(triggerFailedSettlement, 12 * 60 * 60 * 1000));
 
   // Run 15-day automated vendor settlement payout every 12 hours (plus once 60s after boot)
-  const triggerSevenDaySplit = async () => {
-    if (isSevenDaySettlementRunning) {
-      console.log('15-Day automated settlement job is already running. Skipping.');
-      return;
-    }
-    isSevenDaySettlementRunning = true;
-    try {
-      await runSevenDaySettlementJob();
-    } finally {
-      isSevenDaySettlementRunning = false;
-    }
-  };
-  setTimeout(triggerSevenDaySplit, 60 * 1000);
-  setInterval(triggerSevenDaySplit, 12 * 60 * 60 * 1000);
+  jobBootTimeouts.push(setTimeout(triggerFifteenDaySettlement, 60 * 1000));
+  jobTimers.push(setInterval(triggerFifteenDaySettlement, 12 * 60 * 60 * 1000));
 };
 
-// Immediate manual trigger for integration tests
+export const stopJobs = () => {
+  while (jobTimers.length > 0) {
+    clearInterval(jobTimers.pop());
+  }
+  while (jobBootTimeouts.length > 0) {
+    clearTimeout(jobBootTimeouts.pop());
+  }
+  console.log('[JobRunner] Scheduled timers cleared.');
+};
+
+export const getJobRunnerStatus = () => {
+  const latestRun = Object.values(jobTelemetry.jobs)
+    .map((j) => j.lastRunAt)
+    .filter(Boolean)
+    .sort()
+    .pop() || null;
+
+  return {
+    status: jobTelemetry.startedAt ? 'active' : 'stopped',
+    startedAt: jobTelemetry.startedAt,
+    lastRun: latestRun,
+    jobs: jobTelemetry.jobs,
+  };
+};
+
+// Immediate manual trigger respecting concurrency locks
 export const triggerJobsManually = async () => {
   console.log('Triggering background jobs manually...');
-  await runSubscriptionExpiryJob();
-  await runFailedSettlementJob();
-  await runSevenDaySettlementJob();
+  await runWithTelemetry(
+    'subscriptionExpiry',
+    () => isSubscriptionExpiryRunning,
+    (v) => { isSubscriptionExpiryRunning = v; },
+    runSubscriptionExpiryJob
+  );
+  await runWithTelemetry(
+    'failedSettlement',
+    () => isFailedSettlementRunning,
+    (v) => { isFailedSettlementRunning = v; },
+    runFailedSettlementJob
+  );
+  await runWithTelemetry(
+    'fifteenDaySettlement',
+    () => isSevenDaySettlementRunning,
+    (v) => { isSevenDaySettlementRunning = v; },
+    runSevenDaySettlementJob
+  );
 };
+
 export { runSubscriptionExpiryJob, runFailedSettlementJob, runSevenDaySettlementJob };

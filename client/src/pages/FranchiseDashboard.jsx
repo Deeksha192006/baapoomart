@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { Loader2, Plus, Users, Landmark, MapPin, Percent, HelpCircle } from 'lucide-react';
 
@@ -27,14 +27,20 @@ export const FranchiseDashboard = () => {
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      const dbRes = await api.get('/franchises/null/dashboard');
-      setDashboard(dbRes.data.data.dashboard);
+      const [fRes, tRes] = await Promise.all([
+        api.get('/franchises'),
+        api.get('/franchises/territories'),
+      ]);
+      const franchiseList = fRes?.data?.data?.franchises || [];
+      setFranchises(franchiseList);
+      setTerritories(tRes?.data?.data?.territories || []);
 
-      const fRes = await api.get('/franchises');
-      setFranchises(fRes.data.data.franchises);
-
-      const tRes = await api.get('/franchises/territories');
-      setTerritories(tRes.data.data.territories);
+      if (franchiseList[0]?._id) {
+        const dbRes = await api.get(`/franchises/${franchiseList[0]._id}/dashboard`).catch(() => null);
+        setDashboard(dbRes?.data?.data?.dashboard || null);
+      } else {
+        setDashboard(null);
+      }
     } catch (e) {
       console.error(e);
     } finally {

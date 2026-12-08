@@ -20,3 +20,15 @@ export const mutationLimiter = rateLimit({
     errorCode: ERROR_CODES.BAD_REQUEST,
   },
 });
+
+export const paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many payment/order attempts, please try again shortly',
+    errorCode: ERROR_CODES.BAD_REQUEST,
+  },
+});

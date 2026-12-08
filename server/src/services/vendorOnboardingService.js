@@ -249,11 +249,21 @@ export const vendorOnboardingService = {
     vendor.description = payload.description || vendor.description;
     await vendor.save();
 
+    const allowedBusinessFields = [
+      'businessType', 'legalBusinessName', 'gstNumber', 'panNumber',
+      'cinNumber', 'udyamNumber', 'fssaiNumber', 'businessCategory',
+      'annualTurnover', 'yearEstablished', 'websiteUrl', 'supportEmail', 'supportPhone',
+    ];
+    const safeBusinessPayload = {};
+    for (const key of allowedBusinessFields) {
+      if (payload[key] !== undefined) safeBusinessPayload[key] = payload[key];
+    }
+
     let business = await VendorBusiness.findOne({ vendorId: vendor._id });
     if (business) {
-      Object.assign(business, payload);
+      Object.assign(business, safeBusinessPayload);
     } else {
-      business = new VendorBusiness({ vendorId: vendor._id, ...payload });
+      business = new VendorBusiness({ vendorId: vendor._id, ...safeBusinessPayload });
     }
     await business.save();
     return business;
@@ -266,11 +276,20 @@ export const vendorOnboardingService = {
       throw new ApiError(400, 'Cannot edit location info in current status', ERROR_CODES.BAD_REQUEST);
     }
 
+    const allowedLocationFields = [
+      'addressLine1', 'addressLine2', 'landmark', 'city', 'state',
+      'district', 'pincode', 'country', 'latitude', 'longitude',
+    ];
+    const safeLocationPayload = {};
+    for (const key of allowedLocationFields) {
+      if (payload[key] !== undefined) safeLocationPayload[key] = payload[key];
+    }
+
     let location = await VendorAddress.findOne({ vendorId: vendor._id });
     if (location) {
-      Object.assign(location, payload);
+      Object.assign(location, safeLocationPayload);
     } else {
-      location = new VendorAddress({ vendorId: vendor._id, ...payload });
+      location = new VendorAddress({ vendorId: vendor._id, ...safeLocationPayload });
     }
     await location.save();
     return location;
@@ -283,11 +302,20 @@ export const vendorOnboardingService = {
       throw new ApiError(400, 'Cannot edit KYC info in current status', ERROR_CODES.BAD_REQUEST);
     }
 
+    const allowedKycFields = [
+      'identityDocumentType', 'identityDocumentNumber', 'identityDocumentUpload',
+      'panDocumentUpload', 'gstCertificateUpload', 'businessProofUpload', 'specialCategoryProofUpload',
+    ];
+    const safeKycPayload = {};
+    for (const key of allowedKycFields) {
+      if (payload[key] !== undefined) safeKycPayload[key] = payload[key];
+    }
+
     let kyc = await VendorDocument.findOne({ vendorId: vendor._id });
     if (kyc) {
-      Object.assign(kyc, payload);
+      Object.assign(kyc, safeKycPayload);
     } else {
-      kyc = new VendorDocument({ vendorId: vendor._id, ...payload });
+      kyc = new VendorDocument({ vendorId: vendor._id, ...safeKycPayload });
     }
     await kyc.save();
     return kyc;
@@ -300,12 +328,19 @@ export const vendorOnboardingService = {
       throw new ApiError(400, 'Cannot edit bank info in current status', ERROR_CODES.BAD_REQUEST);
     }
 
+    const allowedBankFields = ['accountHolderName', 'accountNumber', 'ifscCode', 'bankName', 'branchName', 'upiId', 'cancelledChequeUpload'];
+    const safeBankPayload = {};
+    for (const key of allowedBankFields) {
+      if (payload[key] !== undefined) safeBankPayload[key] = payload[key];
+    }
+
     let bank = await VendorBankAccount.findOne({ vendorId: vendor._id });
     if (bank) {
-      Object.assign(bank, payload);
+      Object.assign(bank, safeBankPayload);
     } else {
-      bank = new VendorBankAccount({ vendorId: vendor._id, ...payload });
+      bank = new VendorBankAccount({ vendorId: vendor._id, ...safeBankPayload });
     }
+    bank.verificationStatus = 'PENDING';
     await bank.save();
     return bank.toMaskedJSON ? bank.toMaskedJSON() : bank;
   },

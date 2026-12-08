@@ -31,6 +31,7 @@ import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { resolveVendorForRequest } from '../utils/resolveVendor.js';
+import { env } from '../config/env.js';
 
 // ─── Helper: resolve vendor or Super Admin HQ scope ───────────────────────────
 async function getVendorForUser(userId, req = null) {
@@ -129,7 +130,7 @@ export const addVendorShippingAddress = asyncWrapper(async (req, res) => {
     try {
       await shiprocketPickupService.ensurePickupLocation(scope.vendorId, address, true);
     } catch (regErr) {
-      registrationWarning = regErr.message;
+      registrationWarning = 'Delhivery pickup registration requires retry or manual sync';
       console.warn('[Shipping] Delhivery pickup auto-registration notice:', regErr.message);
     }
   }
@@ -250,13 +251,13 @@ export const publicServiceabilityCheck = asyncWrapper(async (req, res) => {
     const result = await delhiveryProvider.getServiceability(pickupPincode, deliveryPincode, weight);
     return res.status(200).json(new ApiResponse(200, result, 'Delhivery serviceability result'));
   } catch (err) {
+    console.warn('[Shipping] Public serviceability lookup failed:', err.message);
     return res.status(200).json(new ApiResponse(200, {
       serviceable: true,
       availableCouriers: [
         { id: 1, name: 'Delhivery Surface', rate: 55, estimatedDelivery: '2-4 Days', cod: true }
       ],
-      error: err.message,
-      note: 'Delhivery fallback active'
+      note: 'Standard carrier fallback active'
     }, 'Serviceability check completed (standard carrier)'));
   }
 });
@@ -598,7 +599,26 @@ export const createReturnShipment = asyncWrapper(async (req, res) => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 export const handleDelhiveryWebhook = asyncWrapper(async (req, res) => {
-  // Always return HTTP 200 immediately to prevent courier timeouts / retries
+  const expectedSecret = env.DELHIVERY_WEBHOOK_SECRET;
+  if (env.NODE_ENV === 'production' && (!expectedSecret || expectedSecret === 'delhivery_webhook_demo')) {
+    throw new ApiError(503, 'Delhivery webhook secret is not configured', ERROR_CODES.SERVICE_UNAVAILABLE || ERROR_CODES.INTERNAL_SERVER_ERROR);
+  }
+  if (expectedSecret && expectedSecret !== 'delhivery_webhook_demo') {
+    const authHeader = String(req.headers.authorization || '');
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const providedSecret = String(
+      req.headers['x-delhivery-webhook-secret'] ||
+      req.headers['x-webhook-secret'] ||
+      req.headers['x-api-key'] ||
+      bearerToken ||
+      ''
+    ).trim();
+    if (!providedSecret || providedSecret !== expectedSecret) {
+      throw new ApiError(401, 'Unauthorized Delhivery webhook request', ERROR_CODES.UNAUTHORIZED);
+    }
+  }
+
+  // Acknowledge only after webhook authenticity has been verified
   res.status(200).json({ status: 'received', message: 'Delhivery webhook acknowledged' });
 
   // Asynchronous tracking update

@@ -9,7 +9,7 @@ const vendorOrderSchema = new mongoose.Schema(
     sourceType: { type: String, enum: ['VENDOR', 'SUPER_ADMIN'], default: 'VENDOR', index: true },
     vendorNameSnapshot: { type: String, required: true },
     businessNameSnapshot: { type: String, required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     items: [
       {
         productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
@@ -37,7 +37,7 @@ const vendorOrderSchema = new mongoose.Schema(
     platformCommission: { type: Number, required: true }, // Total Super Admin Commission (Platform Fee + Product Commission)
     vendorEarning: { type: Number, required: true }, // Net payout to seller after all commissions
     commissionRate: { type: Number, default: 5 },
-    platformFeeRate: { type: Number, default: 5 },
+    platformFeeRate: { type: Number, default: 0 },
     platformFeeAmount: { type: Number, default: 0 },
     remainingAfterPlatformFee: { type: Number, default: 0 },
     productCommissionRate: { type: Number, default: 5 },
@@ -94,5 +94,12 @@ const vendorOrderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+vendorOrderSchema.index({ vendorId: 1, createdAt: -1 });
+vendorOrderSchema.index({ vendorId: 1, status: 1, createdAt: -1 });
+vendorOrderSchema.index({ parentOrderId: 1, vendorId: 1 });
+vendorOrderSchema.index({ parentOrderId: 1, sourceType: 1 });
+vendorOrderSchema.index({ settlementStatus: 1, deliveredAt: 1 });
+vendorOrderSchema.index({ referrerVendorId: 1, referralSettlementStatus: 1 });
 
 export const VendorOrder = mongoose.model('VendorOrder', vendorOrderSchema);

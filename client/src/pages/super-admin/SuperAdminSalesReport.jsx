@@ -814,24 +814,18 @@ export const SuperAdminSalesReport = () => {
           <div>
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <Percent className="w-4 h-4 text-emerald-600" />
-              Dynamic Two-Stage Commission Summary (5% Platform Fee + Dynamic 5% × Products)
+              Dynamic Product-Based Commission Summary (5% × Number of Products)
             </h2>
             <p className="text-[11px] text-slate-500">
-              Stage 1: Fixed 5% Platform Fee on total order sales • Stage 2: (Products × 5%) on remaining amount • Total Super Admin = Stage 1 + Stage 2
+              Formula: Commission Rate = Total Products × 5% applied directly on Total Sales • Seller Net Earnings = Total Sales − Super Admin Commission
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Total Sales Revenue</span>
             <strong className="text-sm font-black text-slate-900 font-mono">
               {formatINR(filteredCommissionTotals.totalSalesRevenue)}
-            </strong>
-          </div>
-          <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/70">
-            <span className="text-[10px] font-bold text-indigo-700 uppercase block">Platform Fee (5%)</span>
-            <strong className="text-sm font-black text-indigo-800 font-mono">
-              {formatINR(filteredCommissionTotals.totalPlatformFeeEarnings)}
             </strong>
           </div>
           <div className="p-3 rounded-xl bg-orange-50/70 border border-orange-200/70">
@@ -1000,9 +994,6 @@ export const SuperAdminSalesReport = () => {
                       <th className="py-3.5 px-3">Seller</th>
                       <th className="py-3.5 px-3 text-center">Products</th>
                       <th className="py-3.5 px-3 text-right">Total Sales</th>
-                      <th className="py-3.5 px-3 text-center">Fee %</th>
-                      <th className="py-3.5 px-3 text-right text-indigo-700">Platform Fee</th>
-                      <th className="py-3.5 px-3 text-right">Remaining</th>
                       <th className="py-3.5 px-3 text-center">Prod. %</th>
                       <th className="py-3.5 px-3 text-right text-orange-700">Prod. Comm.</th>
                       <th className="py-3.5 px-3 text-right text-rose-700">Total Admin Comm.</th>
@@ -1014,14 +1005,14 @@ export const SuperAdminSalesReport = () => {
                   <tbody className="divide-y divide-slate-100">
                     {loading ? (
                       <tr>
-                        <td colSpan={14} className="py-12 text-center text-slate-400 font-bold">
+                        <td colSpan={11} className="py-12 text-center text-slate-400 font-bold">
                           <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#30358F]" />
                           Loading order commission breakdown...
                         </td>
                       </tr>
                     ) : salesItems.length === 0 ? (
                       <tr>
-                        <td colSpan={14} className="py-12 text-center text-slate-400 font-semibold">
+                        <td colSpan={11} className="py-12 text-center text-slate-400 font-semibold">
                           No orders found matching selected criteria.
                         </td>
                       </tr>
@@ -1061,15 +1052,6 @@ export const SuperAdminSalesReport = () => {
                             </td>
                             <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                               {formatINR(s.totalSalesAmount ?? ord.itemsSubtotal ?? ord.subtotal)}
-                            </td>
-                            <td className="py-3 px-3 text-center font-mono font-semibold text-slate-600">
-                              {s.platformFeeRate ?? 5}%
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono font-semibold text-indigo-700 whitespace-nowrap">
-                              {formatINR(s.platformFeeAmount)}
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                              {formatINR(s.remainingAfterPlatformFee)}
                             </td>
                             <td className="py-3 px-3 text-center font-mono font-bold text-orange-700">
                               {s.productCommissionRate ?? 0}%
@@ -1175,7 +1157,7 @@ export const SuperAdminSalesReport = () => {
                     </tr>
                   ) : salesItems.length === 0 ? (
                     <tr>
-                      <td colSpan={14} className="py-12 text-center text-slate-400 font-medium">
+                      <td colSpan={15} className="py-12 text-center text-slate-400 font-medium">
                         <Package className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                         No sales transactions found matching selected filters.
                       </td>
@@ -1758,10 +1740,13 @@ export const SuperAdminSalesReport = () => {
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
-                    data={topProducts.slice(0, 7).map((p) => ({
-                      name: p.productName.length > 15 ? p.productName.slice(0, 15) + '...' : p.productName,
-                      netSales: p.netSales,
-                    }))}
+                    data={topProducts.slice(0, 7).map((p) => {
+                      const label = p?.productName || 'Unknown Product';
+                      return {
+                        name: label.length > 15 ? label.slice(0, 15) + '...' : label,
+                        netSales: p?.netSales || 0,
+                      };
+                    })}
                     layout="vertical"
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />

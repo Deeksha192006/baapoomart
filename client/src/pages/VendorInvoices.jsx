@@ -62,9 +62,8 @@ export const VendorInvoices = () => {
       a.remove();
       return;
     } catch (err) {
-      console.warn('Authenticated download fallback:', err);
-      const token = localStorage.getItem('fk_access_token') || localStorage.getItem('token') || localStorage.getItem('accessToken');
-      window.open(`http://localhost:5000/api/invoices/${invoiceId}/pdf${token ? `?token=${token}` : ''}`, '_blank');
+      console.error('Invoice PDF download failed:', err);
+      alert(err.response?.data?.message || 'Failed to download invoice PDF.');
     }
   };
 

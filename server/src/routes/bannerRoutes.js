@@ -11,11 +11,12 @@ import {
 } from '../controllers/bannerController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { requireSuperAdmin } from '../middleware/superAdminMiddleware.js';
+import { cachePublic } from '../middleware/cacheMiddleware.js';
 
 const router = express.Router();
 
 // Public customer endpoint: active banners for homepage
-router.get('/active', getActiveBanners);
+router.get('/active', cachePublic(60, 120), getActiveBanners);
 
 // Protected Super Admin endpoints
 router.get('/', authenticate, requireSuperAdmin, getSuperAdminBanners);

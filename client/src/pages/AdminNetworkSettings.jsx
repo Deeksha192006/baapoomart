@@ -22,7 +22,8 @@ export const AdminNetworkSettings = () => {
     setLoading(true);
     try {
       const res = await api.get('/admin/settings');
-      const networkSettings = res.data.data.settings.find(s => s.key === 'NETWORK_SETTINGS')?.value;
+      const settingsList = Array.isArray(res?.data?.data?.settings) ? res.data.data.settings : [];
+      const networkSettings = settingsList.find((s) => s.key === 'NETWORK_SETTINGS')?.value;
       if (networkSettings) {
         setFormData({
           required_direct_members: networkSettings.required_direct_members || 6,

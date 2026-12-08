@@ -4,7 +4,20 @@ import { ERROR_CODES } from '../constants/responseCodes.js';
 export const errorHandler = (err, req, res, next) => {
   let error = err;
 
-  console.error('[Error Details]', err);
+  // Structured server-side error logging (never leaks secrets or stack traces to client)
+  const logPayload = {
+    ts: new Date().toISOString(),
+    level: 'ERROR',
+    requestId: req.requestId,
+    method: req.method,
+    path: req.originalUrl?.split('?')[0],
+    userId: req.user?._id?.toString(),
+    name: err?.name,
+    code: err?.code,
+    message: err?.message,
+    ...(process.env.NODE_ENV !== 'production' ? { stack: err?.stack } : {}),
+  };
+  console.error('[Error]', JSON.stringify(logPayload));
 
   // Catch Mongoose CastError (invalid ObjectId)
   if (err.name === 'CastError' || err.kind === 'ObjectId') {
@@ -15,9 +28,15 @@ export const errorHandler = (err, req, res, next) => {
   } else if (err.name === 'ValidationError') {
     const messages = Object.values(err.errors || {}).map((e) => e.message);
     error = new ApiError(400, messages.join(', ') || 'Validation error', ERROR_CODES.BAD_REQUEST, messages);
+  } else if (err.type === 'entity.too.large') {
+    error = new ApiError(413, 'Request payload exceeds maximum allowed size', ERROR_CODES.BAD_REQUEST);
+  } else if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    error = new ApiError(400, 'Malformed JSON request body', ERROR_CODES.BAD_REQUEST);
   } else if (!(error instanceof ApiError)) {
     const statusCode = error.statusCode || 500;
-    const message = statusCode === 500 ? 'An unexpected internal server error occurred' : (error.message || 'Internal Server Error');
+    const message = statusCode === 500
+      ? 'An unexpected internal server error occurred'
+      : (error.message || 'Internal Server Error');
     error = new ApiError(statusCode, message, ERROR_CODES.INTERNAL_SERVER_ERROR);
   }
 

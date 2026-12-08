@@ -156,7 +156,7 @@ router.use(authorize('SUPER_ADMIN'));
 
 // Rate limit all mutative (non-GET) admin requests
 router.use((req, res, next) => {
-  if (['POST', 'PUT', 'DELETE'].includes(req.method)) {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     return mutationLimiter(req, res, next);
   }
   next();

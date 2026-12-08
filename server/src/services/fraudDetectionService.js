@@ -1,4 +1,5 @@
 import { OfflineBill } from '../models/OfflineBill.js';
+import { escapeRegex } from '../utils/regex.js';
 
 export const fraudDetectionService = {
   
@@ -13,7 +14,7 @@ export const fraudDetectionService = {
 
     const duplicateMatch = await OfflineBill.findOne({
       billNumber: payload.billNumber,
-      storeName: { $regex: new RegExp(`^${payload.storeName}$`, 'i') }, // Case insensitive match
+      storeName: { $regex: new RegExp(`^${escapeRegex(payload.storeName)}$`, 'i') }, // Case insensitive match
       billDate: { $gte: startOfDay, $lte: endOfDay }
     });
 

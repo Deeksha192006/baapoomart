@@ -245,24 +245,24 @@ export function VendorDailySalesReport() {
           <p className="text-[11px] text-slate-400 mt-1">Total items sold</p>
         </div>
 
-        {/* Platform Commission (5%) */}
+        {/* Product Commission */}
         <div className="bg-white p-5 rounded-2xl border border-rose-200 bg-rose-50/20 shadow-xs">
           <div className="flex items-center justify-between text-rose-600 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Platform Fee (5%)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">Product Commission (N×5%)</span>
             <Percent className="w-4 h-4 text-rose-500" />
           </div>
           <div className="text-2xl font-black text-rose-600">-{formatINR(summary.platformCommission)}</div>
-          <p className="text-[11px] text-rose-500 mt-1">Fixed 5% platform share</p>
+          <p className="text-[11px] text-rose-500 mt-1">5% per product commission</p>
         </div>
 
-        {/* Vendor Earnings (95%) */}
+        {/* Vendor Earnings */}
         <div className="bg-white p-5 rounded-2xl border border-emerald-200 bg-emerald-50/20 shadow-xs">
           <div className="flex items-center justify-between text-emerald-700 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Net Earnings (95%)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">Net Earnings</span>
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-2xl font-black text-emerald-700">{formatINR(summary.vendorEarnings)}</div>
-          <p className="text-[11px] text-emerald-600 mt-1">Your 95% share</p>
+          <p className="text-[11px] text-emerald-600 mt-1">Net share after commission</p>
         </div>
 
         {/* Pending Settlements */}

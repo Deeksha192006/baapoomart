@@ -26,11 +26,11 @@ const commissionSchema = new mongoose.Schema(
       required: true 
     },
     recipientUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null },
+    vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null, index: true },
     ruleSnapshotId: { type: mongoose.Schema.Types.ObjectId, ref: 'CommissionRule', default: null }, // Or NetworkCommissionRule
     orderAmount: { type: Number, required: true },
     totalProductsCount: { type: Number, default: 1 },
-    platformFeeRate: { type: Number, default: 5 },
+    platformFeeRate: { type: Number, default: 0 },
     platformFeeAmount: { type: Number, default: 0 },
     remainingAfterPlatformFee: { type: Number, default: 0 },
     productCommissionRate: { type: Number, default: 5 },
@@ -51,6 +51,9 @@ commissionSchema.index(
   }
 );
 commissionSchema.index({ orderId: 1, recipientUserId: 1 }, { sparse: true });
+commissionSchema.index({ recipientUserId: 1, status: 1, createdAt: -1 });
+commissionSchema.index({ createdAt: -1, status: 1 });
+commissionSchema.index({ vendorId: 1, status: 1 });
 
 export const Commission = mongoose.model('Commission', commissionSchema);
 export default Commission;

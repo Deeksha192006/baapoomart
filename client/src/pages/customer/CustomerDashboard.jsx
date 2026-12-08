@@ -31,9 +31,13 @@ export const CustomerDashboard = () => {
     const fetchDashboardData = async () => {
       try {
         const res = await api.get('/orders/my-orders');
-        if (res.data?.data) {
-          setOrders(Array.isArray(res.data.data) ? res.data.data.slice(0, 4) : []);
-        }
+        const payload = res?.data?.data;
+        const ordersList = Array.isArray(payload?.orders)
+          ? payload.orders
+          : Array.isArray(payload)
+            ? payload
+            : [];
+        setOrders(ordersList.slice(0, 4));
       } catch (err) {
         // Fallback or empty
         setOrders([]);

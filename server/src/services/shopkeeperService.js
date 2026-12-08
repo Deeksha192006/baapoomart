@@ -176,18 +176,36 @@ export const shopkeeperService = {
 
   // Active Subscription
   async activateSubscription(user, { subscriptionId, planId, entityType, entityId, paymentId }) {
+    const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user.role);
     if (subscriptionId) {
+      const subDoc = await Subscription.findById(subscriptionId);
+      if (!subDoc) {
+        throw new ApiError(404, 'Subscription not found', ERROR_CODES.NOT_FOUND);
+      }
+      if (!isAdmin && subDoc.ownerUserId?.toString() !== user._id.toString()) {
+        throw new ApiError(403, 'Access denied: You do not own this subscription', ERROR_CODES.FORBIDDEN);
+      }
       return await subscriptionService.activateSubscription(subscriptionId, paymentId);
     }
     let sub = await Subscription.findOne({ entityId, planId, status: 'PENDING' });
     if (!sub) {
       const result = await subscriptionService.createSubscription(user._id, { planId, entityType, entityId });
       sub = result.subscription;
+    } else if (!isAdmin && sub.ownerUserId?.toString() !== user._id.toString()) {
+      throw new ApiError(403, 'Access denied: You do not own this subscription', ERROR_CODES.FORBIDDEN);
     }
     return await subscriptionService.activateSubscription(sub._id, paymentId);
   },
 
   async renewSubscription(user, subscriptionId, paymentId) {
+    const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user.role);
+    const subDoc = await Subscription.findById(subscriptionId);
+    if (!subDoc) {
+      throw new ApiError(404, 'Subscription not found', ERROR_CODES.NOT_FOUND);
+    }
+    if (!isAdmin && subDoc.ownerUserId?.toString() !== user._id.toString()) {
+      throw new ApiError(403, 'Access denied: You do not own this subscription', ERROR_CODES.FORBIDDEN);
+    }
     if (paymentId) {
       return await subscriptionService.activateSubscription(subscriptionId, paymentId);
     }

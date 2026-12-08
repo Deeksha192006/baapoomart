@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+import { env } from '../config/env.js';
 import { CustomerSubscriptionPlan } from '../models/CustomerSubscriptionPlan.js';
 import { CustomerSubscription } from '../models/CustomerSubscription.js';
 import { premiumService } from '../services/premiumService.js';
@@ -59,6 +61,9 @@ export const getPlans = asyncWrapper(async (req, res) => {
 });
 
 export const subscribe = asyncWrapper(async (req, res) => {
+  if (env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo') {
+    throw new ApiError(400, 'Direct mock subscription is disabled in live payment mode. Complete Razorpay checkout verification.', ERROR_CODES.BAD_REQUEST);
+  }
   const { planId } = req.body;
   if (!planId) throw new ApiError(400, 'planId is required', ERROR_CODES.BAD_REQUEST);
 
@@ -118,18 +123,40 @@ export const subscribe = asyncWrapper(async (req, res) => {
 });
 
 export const verifyPayment = asyncWrapper(async (req, res) => {
-  const { planId, razorpayPaymentId, razorpayOrderId } = req.body;
+  const { planId, razorpayPaymentId, razorpayOrderId, razorpaySignature } = req.body;
 
-  let plan;
-  if (planId) {
-    plan = await CustomerSubscriptionPlan.findById(planId);
-  }
-  if (!plan) {
-    plan = await CustomerSubscriptionPlan.findOne({ isDeleted: { $ne: true }, status: { $in: ['Active', 'ACTIVE'] } });
+  if (!planId) {
+    throw new ApiError(400, 'planId is required', ERROR_CODES.BAD_REQUEST);
   }
 
+  const requiresLiveSignature = env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo';
+  if (requiresLiveSignature) {
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      throw new ApiError(400, 'razorpayOrderId, razorpayPaymentId, and razorpaySignature are required', ERROR_CODES.BAD_REQUEST);
+    }
+    const generated = crypto
+      .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
+      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+      .digest('hex');
+    const a = crypto.createHash('sha256').update(generated).digest();
+    const b = crypto.createHash('sha256').update(String(razorpaySignature)).digest();
+    if (!crypto.timingSafeEqual(a, b)) {
+      throw new ApiError(400, 'Invalid Razorpay payment signature', ERROR_CODES.BAD_REQUEST);
+    }
+  }
+
+  const plan = await CustomerSubscriptionPlan.findById(planId);
   if (!plan || plan.isDeleted || (plan.status !== 'Active' && plan.status !== 'ACTIVE')) {
     throw new ApiError(400, 'Invalid or inactive subscription plan', ERROR_CODES.BAD_REQUEST);
+  }
+
+  if (razorpayPaymentId) {
+    const existingByTxn = await CustomerSubscription.findOne({ paymentId: razorpayPaymentId }).lean();
+    if (existingByTxn) {
+      return res.status(200).json(
+        new ApiResponse(200, { subscription: existingByTxn, isPremium: true, idempotent: true }, 'Subscription already verified')
+      );
+    }
   }
 
   // Deactivate existing active customer subscriptions for this user

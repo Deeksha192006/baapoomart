@@ -345,9 +345,11 @@ export const customerSubscriptionInvoiceService = {
       invoice.pdfStoragePath = null;
     }
 
-    // Check if file exists on disk, otherwise regenerate
-    let filePath = invoice.pdfStoragePath;
-    if (!filePath || !fs.existsSync(filePath)) {
+    // Check if file exists safely within expected storage directory, otherwise regenerate
+    const storageRoot = path.resolve(process.cwd(), 'storage/invoices/customer-subscriptions');
+    let filePath = invoice.pdfStoragePath ? path.resolve(invoice.pdfStoragePath) : '';
+    const isInsideRoot = filePath && filePath.startsWith(storageRoot + path.sep);
+    if (!isInsideRoot || !fs.existsSync(filePath)) {
       filePath = await this.generateAndSavePdf(invoice);
     }
 

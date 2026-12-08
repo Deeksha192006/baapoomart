@@ -205,5 +205,10 @@ const returnRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+returnRequestSchema.index({ customerId: 1, createdAt: -1 });
+returnRequestSchema.index({ vendorId: 1, status: 1, createdAt: -1 });
+returnRequestSchema.index({ status: 1, requestedAt: -1 });
+returnRequestSchema.index({ orderId: 1, status: 1 });
+
 export const ReturnRequest = mongoose.model('ReturnRequest', returnRequestSchema);
 export default ReturnRequest;

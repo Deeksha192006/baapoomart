@@ -12,8 +12,9 @@ import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { encryptSecret, decryptSecret, hashRecoveryCode, generateRecoveryCodes } from '../utils/cryptoUtils.js';
 import { tokenService } from '../services/tokenService.js';
 import { logAdminAction } from '../services/auditLogService.js';
+import { env } from '../config/env.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fairkart_jwt_secret_key_prod_2026';
+const MFA_JWT_SECRET = env.JWT_MFA_SECRET || env.JWT_ACCESS_SECRET;
 
 function resolveMfaUser(req) {
   if (req.user) {
@@ -24,7 +25,7 @@ function resolveMfaUser(req) {
     throw new ApiError(401, 'MFA session token is required', ERROR_CODES.UNAUTHORIZED);
   }
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, MFA_JWT_SECRET);
     if (decoded.type !== 'MFA_PENDING') {
       throw new ApiError(401, 'Invalid token scope for MFA operation', ERROR_CODES.UNAUTHORIZED);
     }
@@ -212,7 +213,7 @@ export const verifyRecoveryCode = asyncWrapper(async (req, res) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(mfaToken, JWT_SECRET);
+    decoded = jwt.verify(mfaToken, MFA_JWT_SECRET);
     if (decoded.type !== 'MFA_PENDING') {
       throw new ApiError(401, 'Invalid MFA token scope', ERROR_CODES.UNAUTHORIZED);
     }
@@ -222,6 +223,12 @@ export const verifyRecoveryCode = asyncWrapper(async (req, res) => {
 
   const user = await User.findById(decoded.id);
   if (!user) throw new ApiError(404, 'User not found', ERROR_CODES.NOT_FOUND);
+  if (user.role !== ROLES.SUPER_ADMIN) {
+    throw new ApiError(403, 'MFA access restricted to Super Admin accounts', ERROR_CODES.FORBIDDEN);
+  }
+  if (user.mfaLockedUntil && user.mfaLockedUntil > new Date()) {
+    throw new ApiError(429, 'Account MFA is temporarily locked due to too many failed attempts. Please try again later.', ERROR_CODES.TOO_MANY_REQUESTS || ERROR_CODES.BAD_REQUEST);
+  }
 
   const hashedInput = hashRecoveryCode(recoveryCode);
   const matchedCode = user.mfaRecoveryCodes.find(c => c.codeHash === hashedInput && !c.used);

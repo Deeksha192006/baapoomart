@@ -11,6 +11,7 @@ import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { parseDateRange } from './salesAnalyticsController.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { resolveVendorForRequest } from '../utils/resolveVendor.js';
+import { platformCommissionService } from '../services/platformCommissionService.js';
 
 function round2(val) {
   return Math.round((Number(val) || 0) * 100) / 100;
@@ -587,7 +588,7 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
       if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', `attachment; filename="vendor-sales-${range.toLowerCase()}-${Date.now()}.csv"`);
-        return res.status(200).send('Order ID,Date,Product,Qty,Price,Sale Amount,5% Platform Fee,95% Vendor Earnings,Payment Status,Delivery Status,Settlement Status\n');
+        return res.status(200).send('Order ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n');
       }
       throw new ApiError(403, 'Vendor profile not found', ERROR_CODES.FORBIDDEN);
     }
@@ -598,13 +599,15 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
     }).lean();
 
     filename = `vendor-sales-${range.toLowerCase()}-${Date.now()}.csv`;
-    csvContent = 'Order ID,Date,Product,Qty,Price,Sale Amount,5% Platform Fee,95% Vendor Earnings,Payment Status,Delivery Status,Settlement Status\n';
+    csvContent = 'Order ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n';
     orders.forEach((o) => {
-      o.items.forEach((item) => {
+      const { itemBreakdowns } = platformCommissionService.calculateOrderCommission(o.items || []);
+      o.items.forEach((item, idx) => {
         if (item.vendorId?.toString() === vendor._id.toString()) {
           const total = item.lineTotal || item.price * item.quantity;
-          const comm = item.platformCommission || round2(total * 0.05);
-          const earn = item.vendorShare || round2(total * 0.95);
+          const b = itemBreakdowns?.[idx];
+          const comm = b ? b.platformCommission : round2(total * ((Number(item.quantity) || 1) * 0.05));
+          const earn = b ? b.vendorShare : round2(total - comm);
           csvContent += `"${o.orderNumber || o.publicOrderId}","${new Date(o.createdAt).toISOString()}","${item.name || item.productNameSnapshot}",${item.quantity},${item.price},${total},${comm},${earn},"${o.paymentStatus}","${o.orderStatus}","${item.settlementStatus || 'PENDING_DELIVERY'}"\n`;
         }
       });

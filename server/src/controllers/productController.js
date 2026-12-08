@@ -20,7 +20,8 @@ export const getFeaturedProducts = asyncWrapper(async (req, res) => {
     .populate('categoryId', 'name slug')
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
-    .limit(12);
+    .limit(12)
+    .lean();
   return res.status(200).json(new ApiResponse(200, { products }, 'Featured products retrieved'));
 });
 
@@ -30,7 +31,8 @@ export const getNewArrivals = asyncWrapper(async (req, res) => {
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
     .sort({ createdAt: -1 })
-    .limit(12);
+    .limit(12)
+    .lean();
   return res.status(200).json(new ApiResponse(200, { products }, 'New arrivals retrieved'));
 });
 
@@ -40,7 +42,8 @@ export const getBestSelling = asyncWrapper(async (req, res) => {
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
     .sort({ reviewCount: -1 })
-    .limit(12);
+    .limit(12)
+    .lean();
   return res.status(200).json(new ApiResponse(200, { products }, 'Best selling products retrieved'));
 });
 
@@ -50,7 +53,8 @@ export const getTopRated = asyncWrapper(async (req, res) => {
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
     .sort({ rating: -1 })
-    .limit(12);
+    .limit(12)
+    .lean();
   return res.status(200).json(new ApiResponse(200, { products }, 'Top rated products retrieved'));
 });
 
@@ -60,62 +64,57 @@ export const getHomeShowcase = asyncWrapper(async (req, res) => {
   const { Vendor } = await import('../models/Vendor.js');
   const { Banner } = await import('../models/Banner.js');
 
-  const settingsDocs = await Settings.find({
-    key: {
-      $in: [
-        'BANNER_FLASH_SALE_BADGE',
-        'BANNER_FLASH_SALE_TITLE',
-        'BANNER_FLASH_SALE_SUBTITLE',
-        'BANNER_FLASH_SALE_BUTTON_TEXT',
-        'BANNER_FLASH_SALE_BUTTON_LINK',
-        'BANNER_FLASH_SALE_HOURS',
-        'BANNER_FLASH_SALE_MINUTES',
-        'BANNER_FLASH_SALE_SECONDS',
-        'SHOW_TOP_SELLING_PRODUCTS',
-        'TOP_SELLING_PRODUCTS_TITLE',
-        'SHOW_TOP_SELLING_BRANDS',
-        'TOP_SELLING_BRANDS_TITLE',
-        'SHOW_TOP_SELLERS',
-        'TOP_SELLERS_TITLE',
+  const now = new Date();
+  const [settingsDocs, topSellingProducts, topSellingBrands, topVendors, activeBanners] = await Promise.all([
+    Settings.find({
+      key: {
+        $in: [
+          'BANNER_FLASH_SALE_BADGE',
+          'BANNER_FLASH_SALE_TITLE',
+          'BANNER_FLASH_SALE_SUBTITLE',
+          'BANNER_FLASH_SALE_BUTTON_TEXT',
+          'BANNER_FLASH_SALE_BUTTON_LINK',
+          'BANNER_FLASH_SALE_HOURS',
+          'BANNER_FLASH_SALE_MINUTES',
+          'BANNER_FLASH_SALE_SECONDS',
+          'SHOW_TOP_SELLING_PRODUCTS',
+          'TOP_SELLING_PRODUCTS_TITLE',
+          'SHOW_TOP_SELLING_BRANDS',
+          'TOP_SELLING_BRANDS_TITLE',
+          'SHOW_TOP_SELLERS',
+          'TOP_SELLERS_TITLE',
+        ],
+      },
+    }).lean(),
+    Product.find({ status: 'APPROVED', isDeleted: false })
+      .populate('categoryId', 'name slug')
+      .populate('brandId', 'name slug')
+      .populate('vendorId', 'storeName slug logo')
+      .sort({ reviewCount: -1, rating: -1 })
+      .limit(12)
+      .lean(),
+    Brand.find({ isActive: true }).sort({ createdAt: -1 }).limit(8).lean(),
+    Vendor.find({ status: 'APPROVED' })
+      .select('storeName logo rating category totalSales storeAddress')
+      .sort({ totalSales: -1, rating: -1 })
+      .limit(6)
+      .lean(),
+    Banner.find({
+      isActive: true,
+      $and: [
+        { $or: [{ startDate: null }, { startDate: { $exists: false } }, { startDate: { $lte: now } }] },
+        { $or: [{ endDate: null }, { endDate: { $exists: false } }, { endDate: { $gte: now } }] },
       ],
-    },
-  });
+    })
+      .sort({ displayOrder: 1, createdAt: -1 })
+      .select('title imageUrl heading subtitle buttonLabel buttonDestinationUrl altText displayOrder')
+      .lean(),
+  ]);
 
   const bannerSettings = {};
   settingsDocs.forEach((s) => {
     bannerSettings[s.key] = s.value;
   });
-
-  const topSellingProducts = await Product.find({ status: 'APPROVED', isDeleted: false })
-    .populate('categoryId', 'name slug')
-    .populate('brandId', 'name slug')
-    .populate('vendorId', 'storeName slug logo')
-    .sort({ reviewCount: -1, rating: -1 })
-    .limit(12);
-
-  const topSellingBrands = await Brand.find({ isActive: true })
-    .sort({ createdAt: -1 })
-    .limit(8);
-
-  const topVendors = await Vendor.find({ status: 'APPROVED' })
-    .select('storeName logo rating category totalSales storeAddress')
-    .sort({ totalSales: -1, rating: -1 })
-    .limit(6);
-
-  const now = new Date();
-  const activeBanners = await Banner.find({
-    isActive: true,
-    $and: [
-      {
-        $or: [{ startDate: null }, { startDate: { $exists: false } }, { startDate: { $lte: now } }],
-      },
-      {
-        $or: [{ endDate: null }, { endDate: { $exists: false } }, { endDate: { $gte: now } }],
-      },
-    ],
-  })
-    .sort({ displayOrder: 1, createdAt: -1 })
-    .select('title imageUrl heading subtitle buttonLabel buttonDestinationUrl altText displayOrder');
 
   return res.status(200).json(
     new ApiResponse(

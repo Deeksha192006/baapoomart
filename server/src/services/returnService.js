@@ -911,28 +911,45 @@ export const returnService = {
     const opts = inTransaction ? { session } : {};
 
     try {
-      let orderQuery = Order.findById(orderId);
-      if (inTransaction) orderQuery = orderQuery.session(session);
-      const order = await orderQuery;
-      if (!order) {
+      const orderCheck = await (inTransaction ? Order.findById(orderId).session(session) : Order.findById(orderId));
+      if (!orderCheck) {
         throw new ApiError(404, 'Order not found', ERROR_CODES.NOT_FOUND);
       }
 
       const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(actor.role);
-      if (!isAdmin && order.userId.toString() !== actor._id.toString()) {
+      if (!isAdmin && orderCheck.userId.toString() !== actor._id.toString()) {
         throw new ApiError(403, 'Access denied: You do not own this order', ERROR_CODES.FORBIDDEN);
       }
 
-      if (order.orderStatus === 'CANCELLED' || order.paymentStatus === 'REFUNDED') {
+      if (orderCheck.orderStatus === 'CANCELLED' || orderCheck.paymentStatus === 'REFUNDED') {
         if (inTransaction) {
           await session.abortTransaction();
           session.endSession();
         }
-        return order;
+        return orderCheck;
       }
 
-      if (['SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED'].includes(order.orderStatus)) {
+      if (['SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED'].includes(orderCheck.orderStatus)) {
         throw new ApiError(400, 'Order is not in a cancellable state', ERROR_CODES.BAD_REQUEST);
+      }
+
+      // Atomically lock transition to CANCELLED so concurrent cancel requests cannot double-restock/double-debit
+      const order = await Order.findOneAndUpdate(
+        {
+          _id: orderId,
+          orderStatus: { $nin: ['CANCELLED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED'] },
+          paymentStatus: { $ne: 'REFUNDED' },
+        },
+        { $set: { orderStatus: 'CANCELLED', cancelledAt: new Date() } },
+        { new: true, ...opts }
+      );
+      if (!order) {
+        const latest = await Order.findById(orderId);
+        if (inTransaction) {
+          await session.abortTransaction();
+          session.endSession();
+        }
+        return latest;
       }
 
       const wasPaid = order.paymentStatus === 'PAID';

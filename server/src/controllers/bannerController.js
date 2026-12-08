@@ -3,6 +3,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { escapeRegex } from '../utils/regex.js';
 
 /**
  * Super Admin: List all banners with sorting and optional filtering
@@ -12,10 +13,11 @@ export const getSuperAdminBanners = asyncWrapper(async (req, res) => {
   const query = {};
 
   if (search && search.trim()) {
+    const safeSearch = escapeRegex(search.trim());
     query.$or = [
-      { title: { $regex: search.trim(), $options: 'i' } },
-      { heading: { $regex: search.trim(), $options: 'i' } },
-      { subtitle: { $regex: search.trim(), $options: 'i' } },
+      { title: { $regex: safeSearch, $options: 'i' } },
+      { heading: { $regex: safeSearch, $options: 'i' } },
+      { subtitle: { $regex: safeSearch, $options: 'i' } },
     ];
   }
 
@@ -25,7 +27,7 @@ export const getSuperAdminBanners = asyncWrapper(async (req, res) => {
     query.isActive = false;
   }
 
-  const banners = await Banner.find(query).sort({ displayOrder: 1, createdAt: -1 });
+  const banners = await Banner.find(query).sort({ displayOrder: 1, createdAt: -1 }).lean();
 
   return res.status(200).json(
     new ApiResponse(
@@ -93,17 +95,39 @@ export const createBanner = asyncWrapper(async (req, res) => {
     throw new ApiError(400, 'Banner image is required', ERROR_CODES.BAD_REQUEST);
   }
 
-  // Validate image URL or data
-  const trimmedImage = imageUrl.trim();
-  if (imageSourceType === 'URL') {
-    if (!/^https?:\/\/.+/i.test(trimmedImage)) {
+function validateBannerImagePayload(sourceType, imageStr) {
+  const trimmed = String(imageStr || '').trim();
+  if (sourceType === 'URL') {
+    if (!/^https?:\/\/.+/i.test(trimmed)) {
       throw new ApiError(400, 'Please enter a valid HTTP or HTTPS image URL', ERROR_CODES.BAD_REQUEST);
     }
-  } else if (imageSourceType === 'UPLOAD') {
-    if (!trimmedImage.startsWith('data:image/') && !/^https?:\/\/.+/i.test(trimmedImage)) {
-      throw new ApiError(400, 'Invalid uploaded image data format', ERROR_CODES.BAD_REQUEST);
-    }
+    return trimmed;
   }
+
+  if (/^https?:\/\/.+/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const matches = trimmed.match(/^data:(image\/(jpeg|png|webp|jpg));base64,(.+)$/i);
+  if (!matches) {
+    throw new ApiError(400, 'Only JPEG, PNG, and WebP base64 images or HTTP(S) URLs are allowed (SVG is disallowed)', ERROR_CODES.BAD_REQUEST);
+  }
+  const buffer = Buffer.from(matches[3], 'base64');
+  if (buffer.length > 5 * 1024 * 1024) {
+    throw new ApiError(400, 'Image file size exceeds maximum limit of 5MB', ERROR_CODES.BAD_REQUEST);
+  }
+  // Verify magic bytes match JPEG, PNG, or WebP
+  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isPng = buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+  const isWebp = buffer.length >= 12 && buffer.slice(0, 4).toString('ascii') === 'RIFF' && buffer.slice(8, 12).toString('ascii') === 'WEBP';
+  if (!isJpeg && !isPng && !isWebp) {
+    throw new ApiError(400, 'Uploaded image bytes do not match a valid JPEG, PNG, or WebP signature', ERROR_CODES.BAD_REQUEST);
+  }
+  return trimmed;
+}
+
+  // Validate image URL or data
+  const trimmedImage = validateBannerImagePayload(imageSourceType, imageUrl);
 
   // Determine display order if not specified
   let order = Number(displayOrder);
@@ -162,13 +186,8 @@ export const updateBanner = asyncWrapper(async (req, res) => {
   if (imageSourceType !== undefined) banner.imageSourceType = imageSourceType;
 
   if (imageUrl !== undefined) {
-    const trimmedImage = imageUrl.trim();
-    if (imageSourceType === 'URL' || banner.imageSourceType === 'URL') {
-      if (!/^https?:\/\/.+/i.test(trimmedImage)) {
-        throw new ApiError(400, 'Please enter a valid HTTP or HTTPS image URL', ERROR_CODES.BAD_REQUEST);
-      }
-    }
-    banner.imageUrl = trimmedImage;
+    const effectiveSource = imageSourceType || banner.imageSourceType;
+    banner.imageUrl = validateBannerImagePayload(effectiveSource, imageUrl);
   }
 
   if (heading !== undefined) banner.heading = heading.trim();
@@ -260,25 +279,15 @@ export const uploadBannerImage = asyncWrapper(async (req, res) => {
     throw new ApiError(400, 'Image data is required', ERROR_CODES.BAD_REQUEST);
   }
 
-  // Validate format and mime type (support JPEG, PNG, WebP)
-  const matches = imageData.match(/^data:(image\/(jpeg|png|webp|jpg));base64,(.+)$/i);
+  // Validate format, mime type, size, and magic bytes (JPEG, PNG, WebP)
+  const sanitized = validateBannerImagePayload('UPLOAD', imageData);
+  const matches = sanitized.match(/^data:(image\/(jpeg|png|webp|jpg));base64,(.+)$/i);
   if (!matches) {
-    throw new ApiError(
-      400,
-      'Invalid image format. Supported formats are JPEG, PNG, and WebP.',
-      ERROR_CODES.BAD_REQUEST
-    );
+    throw new ApiError(400, 'Invalid image format. Supported formats are JPEG, PNG, and WebP.', ERROR_CODES.BAD_REQUEST);
   }
-
   const mimeType = matches[1];
   const base64Data = matches[3];
   const buffer = Buffer.from(base64Data, 'base64');
-
-  // Validate file size limit: 5MB
-  const MAX_SIZE_BYTES = 5 * 1024 * 1024;
-  if (buffer.length > MAX_SIZE_BYTES) {
-    throw new ApiError(400, 'Image file size exceeds maximum limit of 5MB', ERROR_CODES.BAD_REQUEST);
-  }
 
   // Persistently stored as standardized high-efficiency image URI
   return res.status(200).json(

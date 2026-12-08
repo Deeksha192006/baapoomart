@@ -2,8 +2,8 @@ import { Vendor } from '../models/Vendor.js';
 
 /**
  * Resolves the Vendor document for any vendor-portal request.
- * Checks by userId first, then lowercase email, and falls back to the first
- * vendor record when an ADMIN or SUPER_ADMIN views Vendor Portal screens.
+ * Checks by userId first, then lowercase email. For ADMIN/SUPER_ADMIN users,
+ * only resolves an explicit vendorId when provided (never grabs an arbitrary vendor).
  */
 export async function resolveVendorForRequest(req, { lean = false } = {}) {
   const userId = req?.user?._id;
@@ -16,9 +16,10 @@ export async function resolveVendorForRequest(req, { lean = false } = {}) {
     vendor = await runFind({ email: String(req.user.email).toLowerCase() });
   }
   if (!vendor && ['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
-    vendor = await runFind({ status: 'APPROVED', isPaid: true });
-    if (!vendor) vendor = await runFind({ status: 'APPROVED' });
-    if (!vendor) vendor = await runFind({});
+    const requestedVendorId = req.query?.vendorId || req.body?.vendorId || req.params?.vendorId;
+    if (requestedVendorId) {
+      vendor = await runFind({ _id: requestedVendorId });
+    }
   }
   return vendor;
 }

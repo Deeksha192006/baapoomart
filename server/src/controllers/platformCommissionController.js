@@ -17,7 +17,8 @@ import { parseDateRange } from './salesAnalyticsController.js';
 const resolveOrderCommissionData = (order) => {
   if (
     order?.commissionSummary &&
-    order.commissionSummary.version === 2 &&
+    order.commissionSummary.version === 3 &&
+    Number(order.commissionSummary.platformFeeRate || 0) === 0 &&
     Number(order.commissionSummary.totalProductsCount || 0) > 0
   ) {
     return {
@@ -32,6 +33,8 @@ const getItemTwoStageAmounts = (order, item, idx, orderResolved) => {
   const lineAmount = item.lineTotal || (item.unitPrice || item.price || 0) * (item.quantity || 1);
   const hasSavedItem =
     typeof item.platformFeeAmount === 'number' &&
+    Number(item.platformFeeRate || 0) === 0 &&
+    Number(item.platformFeeAmount || 0) === 0 &&
     typeof item.productCommissionAmount === 'number' &&
     typeof item.platformCommission === 'number' &&
     (item.platformCommission > 0 || lineAmount === 0);
@@ -39,12 +42,12 @@ const getItemTwoStageAmounts = (order, item, idx, orderResolved) => {
   if (hasSavedItem) {
     return {
       lineAmount,
-      platformFeeRate: item.platformFeeRate ?? 5,
-      platformFeeAmount: item.platformFeeAmount,
-      remainingAfterPlatformFee: item.remainingAfterPlatformFee ?? moneyUtils.subtractMoney(lineAmount, item.platformFeeAmount),
+      platformFeeRate: 0,
+      platformFeeAmount: 0,
+      remainingAfterPlatformFee: lineAmount,
       productCommissionRate: item.productCommissionRate ?? ((item.quantity || 1) * 5),
       productCommissionAmount: item.productCommissionAmount,
-      commissionRate: item.commissionRate ?? (5 + (item.productCommissionRate ?? 5)),
+      commissionRate: item.commissionRate ?? (item.productCommissionRate ?? ((item.quantity || 1) * 5)),
       platformCommission: item.platformCommission,
       vendorShare: typeof item.vendorShare === 'number'
         ? item.vendorShare

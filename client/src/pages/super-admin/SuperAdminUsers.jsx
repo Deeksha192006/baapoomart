@@ -120,6 +120,7 @@ const openDocument = (url) => {
       const blob = new Blob(byteArrays, { type: contentType });
       const blobUrl = URL.createObjectURL(blob);
       window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
     } catch (err) {
       window.open(url, '_blank');
     }
@@ -856,20 +857,20 @@ export const SuperAdminUsers = () => {
                     <td className="px-4 py-4 text-slate-800 text-xs font-bold whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 font-bold text-blue-900 bg-blue-50/80 px-2.5 py-1 rounded-lg border border-blue-200/60">
                         <Building className="w-3 h-3 text-blue-600 shrink-0" />
-                        {u.district || 'Chennai'}
+                        {u.district || '—'}
                       </span>
                     </td>
 
                     <td className="px-4 py-4 text-slate-700 text-xs font-semibold whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80">
                         <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
-                        {u.taluk || 'Egmore'}
+                        {u.taluk || '—'}
                       </span>
                     </td>
 
                     <td className="px-4 py-4 text-slate-600 text-xs font-medium whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 font-medium text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60">
-                        {u.state || 'Tamil Nadu'}
+                        {u.state || '—'}
                       </span>
                     </td>
 

@@ -18,6 +18,7 @@ export const SystemHealth = () => {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState('');
 
   useEffect(() => {
     fetchHealthData();
@@ -25,15 +26,18 @@ export const SystemHealth = () => {
 
   const fetchHealthData = async () => {
     setRefreshing(true);
+    setFetchError('');
     try {
       const [healthRes, alertsRes] = await Promise.all([
         api.get('/health'),
         api.get('/admin/alerts').catch(() => ({ data: { data: { alerts: [] } } })),
       ]);
-      setHealth(healthRes.data.data);
-      setAlerts(alertsRes.data.data.alerts || []);
+      setHealth(healthRes?.data?.data || null);
+      setAlerts(alertsRes?.data?.data?.alerts || []);
     } catch (e) {
       console.error('Error fetching system health', e);
+      setHealth(null);
+      setFetchError(e.response?.data?.message || 'Unable to reach /api/health endpoint.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -86,6 +90,12 @@ export const SystemHealth = () => {
         </button>
       </div>
 
+      {fetchError && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 px-5 py-4 rounded-2xl text-sm font-semibold">
+          Health Check Failed: {fetchError}
+        </div>
+      )}
+
       {/* Services Health Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Application Core */}
@@ -95,14 +105,18 @@ export const SystemHealth = () => {
               <Server className="w-4 h-4 text-blue-600" />
               <span>Application Host</span>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              HEALTHY
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+              health?.status === 'UP'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200'
+            }`}>
+              {health?.status || 'UNREACHABLE'}
             </span>
           </div>
           <div className="space-y-2.5 text-sm">
             <div className="flex justify-between">
               <span className="text-slate-500">Server Uptime</span>
-              <span className="text-slate-900 font-bold">{Math.round(health?.uptime || 0)} seconds</span>
+              <span className="text-slate-900 font-bold">{health ? `${Math.round(health.uptime || 0)} seconds` : 'N/A'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">App Environment</span>
@@ -118,19 +132,23 @@ export const SystemHealth = () => {
               <Database className="w-4 h-4 text-blue-600" />
               <span>MongoDB Primary Replica</span>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              CONNECTED
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+              health?.database?.status === 'connected'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200'
+            }`}>
+              {health?.database?.status === 'connected' ? 'CONNECTED' : (health?.database?.status?.toUpperCase() || 'OFFLINE')}
             </span>
           </div>
           <div className="space-y-2.5 text-sm">
             <div className="flex justify-between">
               <span className="text-slate-500">DB State</span>
-              <span className="text-slate-900 font-bold capitalize">{health?.database?.status || 'connected'}</span>
+              <span className="text-slate-900 font-bold capitalize">{health?.database?.status || 'disconnected'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Response Latency</span>
               <span className="text-slate-900 font-bold">
-                {health?.database?.latencyMs !== null ? `${health.database.latencyMs} ms` : '1.2 ms'}
+                {typeof health?.database?.latencyMs === 'number' ? `${health.database.latencyMs} ms` : 'Unavailable'}
               </span>
             </div>
           </div>
@@ -143,8 +161,12 @@ export const SystemHealth = () => {
               <Activity className="w-4 h-4 text-blue-600" />
               <span>Cron Job Scheduler</span>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              ACTIVE
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+              health?.jobRunner?.status === 'active'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-amber-50 text-amber-700 border-amber-200'
+            }`}>
+              {health?.jobRunner?.status ? String(health.jobRunner.status).toUpperCase() : 'UNKNOWN'}
             </span>
           </div>
           <div className="space-y-2.5 text-sm">

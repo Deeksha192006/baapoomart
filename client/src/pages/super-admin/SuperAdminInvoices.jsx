@@ -82,9 +82,8 @@ export const SuperAdminInvoices = () => {
       window.URL.revokeObjectURL(fileUrl);
       a.remove();
     } catch (err) {
-      console.warn('Authenticated download fallback:', err);
-      const token = localStorage.getItem('fk_access_token') || localStorage.getItem('token') || localStorage.getItem('accessToken');
-      window.open(`http://localhost:5000/api/invoices/${invoiceId}/pdf${token ? `?token=${token}` : ''}`, '_blank');
+      console.error('Super Admin invoice PDF download failed:', err);
+      setActionError(err.response?.data?.message || 'Failed to download invoice PDF.');
     }
   };
 

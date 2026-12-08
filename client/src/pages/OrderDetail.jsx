@@ -236,27 +236,14 @@ export const OrderDetail = () => {
       a.download = `Invoice_${safeName}.pdf`;
       document.body.appendChild(a);
       a.click();
-      window.URL.revokeObjectURL(fileUrl);
-      a.remove();
-      return;
+      setTimeout(() => {
+        window.URL.revokeObjectURL(fileUrl);
+        a.remove();
+      }, 150);
     } catch (err) {
-      console.warn('Authenticated blob download fallback:', err);
+      console.error('Invoice PDF download failed:', err);
+      alert(err.response?.data?.message || 'Unable to download invoice PDF right now. Please try again.');
     }
-
-    const authToken = localStorage.getItem('fk_access_token') || localStorage.getItem('token') || localStorage.getItem('accessToken');
-    const validTargetId =
-      typeof targetInvoiceId === 'string' &&
-      targetInvoiceId.trim() &&
-      targetInvoiceId !== '[object Object]' &&
-      /^[0-9a-fA-F]{24}$/.test(targetInvoiceId.trim())
-        ? targetInvoiceId.trim()
-        : null;
-    const invId = validTargetId || (invoices && invoices.length > 0 && invoices[0]?._id ? String(invoices[0]._id) : null);
-    if (invId) {
-      window.open(`http://localhost:5000/api/invoices/${invId}/pdf${authToken ? `?token=${authToken}` : ''}`, '_blank');
-      return;
-    }
-    window.open(`http://localhost:5000/api/orders/${id}/invoice${authToken ? `?token=${authToken}` : ''}`, '_blank');
   };
 
   if (loading) {
@@ -658,7 +645,7 @@ export const OrderDetail = () => {
                   <p>
                     {isPaid
                       ? 'Cancelling will immediately restore any Fair Coins used and initiate a full automated refund of ₹' +
-                        order.total.toLocaleString('en-IN') +
+                        (order?.total || 0).toLocaleString('en-IN') +
                         ' to your original payment method.'
                       : 'Cancelling will release your order and restore any Fair Coins reserved.'}
                   </p>
