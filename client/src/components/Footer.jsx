@@ -118,7 +118,7 @@ export const Footer = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/customer/help?tab=contact" className="hover:text-[#ED1C2E] transition">
+                <Link to="/contact" className="hover:text-[#ED1C2E] transition">
                   Contact Us
                 </Link>
               </li>
@@ -198,6 +198,8 @@ export const Footer = () => {
             <Link to="/refund-policy" className="hover:text-slate-600">Refunds</Link>
             <span>•</span>
             <Link to="/shipping-policy" className="hover:text-slate-600">Shipping</Link>
+            <span>•</span>
+            <Link to="/contact" className="hover:text-slate-600">Contact Us</Link>
             <span>•</span>
             <Link to="/grievance-policy" className="hover:text-slate-600">Grievances</Link>
             <span>•</span>
