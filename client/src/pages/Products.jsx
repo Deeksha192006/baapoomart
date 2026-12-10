@@ -422,7 +422,7 @@ export const Products = () => {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight">Marketplace Catalog</h1>
             <span className="text-xs font-black text-[#30358F] bg-[#30358F]/10 border border-[#30358F]/20 px-2.5 py-0.5 rounded-full">
-              {totalCount} Products
+              {loading ? 'Loading Catalog...' : `${totalCount} Products`}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">Discover verified products from Indian merchants • BUY INDIAN • BUILD INDIA</p>
