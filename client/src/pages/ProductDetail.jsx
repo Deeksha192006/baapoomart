@@ -22,6 +22,7 @@ import {
   Zap
 } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
+import { usePageSeo } from '../utils/usePageSeo';
 
 export const ProductDetail = () => {
   const { slug } = useParams();
@@ -59,6 +60,37 @@ export const ProductDetail = () => {
   const [reviewSuccessMsg, setReviewSuccessMsg] = useState('');
   const [reviewErrorMsg, setReviewErrorMsg] = useState('');
   const [cartError, setCartError] = useState('');
+
+  usePageSeo({
+    title: product?.name
+      ? `${product.name} — Buy Online at BAAPOO MART (baapoomart.com)`
+      : 'Product Details — BAAPOO MART (baapoomart.com)',
+    description:
+      product?.description?.slice(0, 155) ||
+      'Shop authentic Made in India products from verified sellers on BAAPOO MART (baapoomart.com).',
+    keywords: product?.name
+      ? `${product.name}, baapoomart, baapoo mart, ${(product.tags || []).join(', ')}`
+      : 'baapoomart, baapoo mart, made in india',
+    canonicalPath: `/products/${slug || ''}`,
+    jsonLd: product
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: product.name,
+          description: product.description || '',
+          sku: product.sku || '',
+          image: Array.isArray(product.images) ? product.images.slice(0, 3) : [],
+          brand: product.brandId?.name ? { '@type': 'Brand', name: product.brandId.name } : undefined,
+          offers: {
+            '@type': 'Offer',
+            url: `https://baapoomart.com/products/${product.slug || slug}`,
+            priceCurrency: 'INR',
+            price: product.price || 0,
+            availability: (product.stock ?? 1) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+          },
+        }
+      : null,
+  });
 
   useEffect(() => {
     fetchProduct();

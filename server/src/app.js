@@ -19,6 +19,7 @@ import { env } from './config/env.js';
 import { observabilityMiddleware } from './middleware/observabilityMiddleware.js';
 import { compressionMiddleware } from './middleware/compressionMiddleware.js';
 import { checkMaintenanceMode } from './middleware/superAdminMiddleware.js';
+import { getRobotsTxt, getSitemapXml } from './controllers/seoController.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -128,6 +129,10 @@ app.use('/api', (req, res, next) => {
   }
   return checkMaintenanceMode(req, res, next);
 });
+
+// Search Engine Crawling Endpoints (must run before SPA static catch-all)
+app.get('/robots.txt', getRobotsTxt);
+app.get('/sitemap.xml', getSitemapXml);
 
 // Base API Routes
 app.use('/api', routes);

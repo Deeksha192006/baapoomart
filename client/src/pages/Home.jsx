@@ -46,6 +46,7 @@ import {
 import { motion } from 'framer-motion';
 import HeroSection from '../components/home/HeroSection';
 import ProductCard from '../components/ProductCard';
+import { usePageSeo } from '../utils/usePageSeo';
 
 const CATEGORY_CARDS = [
   { name: 'Electronics', slug: 'electronics-gadgets', icon: Laptop, color: 'bg-blue-50 text-[#30358F] border-blue-100', count: '180+ Items', tag: 'Trending' },
@@ -73,6 +74,15 @@ export const Home = () => {
   // Referral Calculator State
   const [calcDirectInvites, setCalcDirectInvites] = useState(5);
   const [calcFriendSpend, setCalcFriendSpend] = useState(2000);
+
+  usePageSeo({
+    title: 'BAAPOO MART (baapoomart.com) — BUY INDIAN • BUILD INDIA',
+    description:
+      'BAAPOO MART (baapoomart.com) — Buy Indian, Build India. Official multi-vendor Indian marketplace connecting verified artisans, manufacturers, and sellers with conscious shoppers.',
+    keywords:
+      'baapoomart, baapoo mart, baapoomart.com, buy indian build india, made in india marketplace, indian online shopping, local sellers india, fairkart',
+    canonicalPath: '/',
+  });
 
   useEffect(() => {
     fetchFeaturedProducts();

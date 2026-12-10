@@ -5,6 +5,7 @@ import api, { getAccessToken } from '../services/api';
 import { Search, Filter, ShoppingBag, Coins, Star, ArrowUpDown, Heart, X, Check, ArrowRight, Flag } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ProductCard from '../components/ProductCard';
+import { usePageSeo } from '../utils/usePageSeo';
 
 export const Products = () => {
   const { isAuthenticated } = useSelector((state) => state.auth);
@@ -30,6 +31,18 @@ export const Products = () => {
   const [rating, setRating] = useState(searchParams.get('rating') || '');
   const [availability, setAvailability] = useState(searchParams.get('availability') || 'all');
   const [sort, setSort] = useState(searchParams.get('sort') || 'newest');
+
+  usePageSeo({
+    title: selectedCategory
+      ? `${selectedCategory.replace(/-/g, ' ')} Products — BAAPOO MART (baapoomart.com)`
+      : search
+        ? `Search: ${search} — BAAPOO MART (baapoomart.com)`
+        : 'All Made in India Products — BAAPOO MART (baapoomart.com)',
+    description:
+      'Browse verified Made in India products across electronics, fashion, groceries, home, and artisan goods on BAAPOO MART (baapoomart.com).',
+    keywords: 'baapoomart products, baapoo mart online shopping, made in india products, buy indian',
+    canonicalPath: '/products',
+  });
 
   useEffect(() => {
     fetchCategories();

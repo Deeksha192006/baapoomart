@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+Allow: /products
+Allow: /terms
+Allow: /privacy
+Allow: /refund-policy
+Allow: /shipping-policy
+Allow: /contact
+
+Disallow: /admin/
+Disallow: /super-admin/
+Disallow: /vendor/
+Disallow: /customer/
+Disallow: /account/
+Disallow: /cart
+Disallow: /checkout
+Disallow: /api/
+
+Sitemap: https://baapoomart.com/sitemap.xml
