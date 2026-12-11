@@ -76,10 +76,10 @@ export const getAdminDailySales = asyncWrapper(async (req, res) => {
   const trendMap = {};
 
   allOrdersInRange.forEach((order) => {
-    const isPaid = order.paymentStatus === 'PAID';
-    const isPending = order.paymentStatus === 'PENDING';
-    const isFailed = order.paymentStatus === 'FAILED';
     const isRefunded = order.paymentStatus === 'REFUNDED' || order.orderStatus === 'CANCELLED';
+    const isPaid = order.paymentStatus === 'PAID' && !isRefunded;
+    const isPending = order.paymentStatus === 'PENDING' && !isRefunded;
+    const isFailed = order.paymentStatus === 'FAILED' && !isRefunded;
 
     if (order.userId?._id) {
       uniqueCustomerIds.add(order.userId._id.toString());
@@ -265,6 +265,8 @@ export const getVendorDailySales = asyncWrapper(async (req, res) => {
           {
             summary: {
               todaySales: 0,
+              todayOrders: 0,
+              todayProductsSold: 0,
               ordersCount: 0,
               productsSold: 0,
               platformCommission: 0,
@@ -464,9 +466,9 @@ export const getCustomerDailyPurchases = asyncWrapper(async (req, res) => {
   const trendMap = {};
 
   orders.forEach((order) => {
-    const isPaid = order.paymentStatus === 'PAID';
-    const isPending = order.paymentStatus === 'PENDING';
     const isRefunded = order.paymentStatus === 'REFUNDED' || order.orderStatus === 'CANCELLED';
+    const isPaid = order.paymentStatus === 'PAID' && !isRefunded;
+    const isPending = order.paymentStatus === 'PENDING' && !isRefunded;
 
     const orderGrandTotal = Number(order.grandTotal || 0);
 
@@ -563,71 +565,87 @@ export const getCustomerDailyPurchases = asyncWrapper(async (req, res) => {
 /**
  * CSV Export Helpers
  */
+const escapeCsvCell = (val = '') => `"${String(val).replace(/"/g, '""')}"`;
+
 export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
-  const { type = 'admin', range = 'TODAY', startDate, endDate } = req.query;
+  const { type = 'admin', range = 'TODAY', startDate, endDate, paymentStatus = 'ALL', orderStatus = 'ALL', search = '' } = req.query;
   const { start, end } = parseDateRange(range, startDate, endDate);
+  const searchLower = search.trim().toLowerCase();
+
+  const filterQuery = { createdAt: { $gte: start, $lte: end } };
+  if (paymentStatus && paymentStatus !== 'ALL') filterQuery.paymentStatus = paymentStatus.toUpperCase();
+  if (orderStatus && orderStatus !== 'ALL') filterQuery.orderStatus = orderStatus.toUpperCase();
 
   let filename = `daily-sales-${range.toLowerCase()}-${Date.now()}.csv`;
-  let csvContent = '';
+  let csvContent = '\uFEFF';
 
   if (type === 'admin') {
-    const orders = await Order.find({ createdAt: { $gte: start, $lte: end } })
+    const orders = await Order.find(filterQuery)
       .populate('userId', 'name')
       .lean();
 
-    csvContent = 'Order ID,Date,Customer,Product,Qty,Unit Price,Total,Seller Type,Seller Name,Payment Status,Order Status\n';
+    csvContent += 'Order ID,Date,Customer,Product,Qty,Unit Price,Total,Seller Type,Seller Name,Payment Status,Order Status\n';
     orders.forEach((o) => {
       o.items.forEach((item) => {
+        const orderNum = o.orderNumber || o.publicOrderId || '';
+        const prodName = item.name || item.productNameSnapshot || '';
+        if (searchLower && !orderNum.toLowerCase().includes(searchLower) && !prodName.toLowerCase().includes(searchLower)) return;
         const isVendor = Boolean(item.vendorId);
-        csvContent += `"${o.orderNumber || o.publicOrderId}","${new Date(o.createdAt).toISOString()}","${o.userId?.name || 'Customer'}","${item.name || item.productNameSnapshot}",${item.quantity},${item.price},${item.lineTotal || item.price * item.quantity},"${isVendor ? 'VENDOR' : 'ADMIN_STORE'}","${isVendor ? item.vendorNameSnapshot || 'Vendor' : 'Admin Store'}","${o.paymentStatus}","${o.orderStatus}"\n`;
+        csvContent += `${escapeCsvCell(orderNum)},${escapeCsvCell(new Date(o.createdAt).toISOString())},${escapeCsvCell(o.userId?.name || 'Customer')},${escapeCsvCell(prodName)},${item.quantity},${item.price},${item.lineTotal || item.price * item.quantity},${escapeCsvCell(isVendor ? 'VENDOR' : 'ADMIN_STORE')},${escapeCsvCell(isVendor ? item.vendorNameSnapshot || 'Vendor' : 'Admin Store')},${escapeCsvCell(o.paymentStatus)},${escapeCsvCell(o.orderStatus)}\n`;
       });
     });
   } else if (type === 'vendor') {
     const vendor = await resolveVendorForRequest(req, { lean: true });
     if (!vendor) {
       if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
-        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="vendor-sales-${range.toLowerCase()}-${Date.now()}.csv"`);
-        return res.status(200).send('Order ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n');
+        return res.status(200).send('\uFEFFOrder ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n');
       }
       throw new ApiError(403, 'Vendor profile not found', ERROR_CODES.FORBIDDEN);
     }
 
     const orders = await Order.find({
+      ...filterQuery,
       'items.vendorId': vendor._id,
-      createdAt: { $gte: start, $lte: end },
     }).lean();
 
     filename = `vendor-sales-${range.toLowerCase()}-${Date.now()}.csv`;
-    csvContent = 'Order ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n';
+    csvContent += 'Order ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n';
     orders.forEach((o) => {
       const { itemBreakdowns } = platformCommissionService.calculateOrderCommission(o.items || []);
       o.items.forEach((item, idx) => {
         if (item.vendorId?.toString() === vendor._id.toString()) {
+          const orderNum = o.orderNumber || o.publicOrderId || '';
+          const prodName = item.name || item.productNameSnapshot || '';
+          if (searchLower && !orderNum.toLowerCase().includes(searchLower) && !prodName.toLowerCase().includes(searchLower)) return;
           const total = item.lineTotal || item.price * item.quantity;
           const b = itemBreakdowns?.[idx];
-          const comm = b ? b.platformCommission : round2(total * ((Number(item.quantity) || 1) * 0.05));
-          const earn = b ? b.vendorShare : round2(total - comm);
-          csvContent += `"${o.orderNumber || o.publicOrderId}","${new Date(o.createdAt).toISOString()}","${item.name || item.productNameSnapshot}",${item.quantity},${item.price},${total},${comm},${earn},"${o.paymentStatus}","${o.orderStatus}","${item.settlementStatus || 'PENDING_DELIVERY'}"\n`;
+          const comm = Number(item.platformCommission !== undefined ? item.platformCommission : (b ? b.platformCommission : round2(total * ((Number(item.quantity) || 1) * 0.05))));
+          const earn = Number(item.vendorShare !== undefined ? item.vendorShare : (b ? b.vendorShare : round2(total - comm)));
+          csvContent += `${escapeCsvCell(orderNum)},${escapeCsvCell(new Date(o.createdAt).toISOString())},${escapeCsvCell(prodName)},${item.quantity},${item.price},${total},${comm},${earn},${escapeCsvCell(o.paymentStatus)},${escapeCsvCell(o.orderStatus)},${escapeCsvCell(item.settlementStatus || 'PENDING_DELIVERY')}\n`;
         }
       });
     });
   } else if (type === 'customer') {
     const orders = await Order.find({
+      ...filterQuery,
       userId: req.user._id,
-      createdAt: { $gte: start, $lte: end },
     }).lean();
 
     filename = `customer-purchases-${range.toLowerCase()}-${Date.now()}.csv`;
-    csvContent = 'Order ID,Date,Product,Seller,Qty,Price,Total Amount,Payment Status,Order Status\n';
+    csvContent += 'Order ID,Date,Product,Seller,Qty,Price,Total Amount,Payment Status,Order Status\n';
     orders.forEach((o) => {
       o.items.forEach((item) => {
-        csvContent += `"${o.orderNumber || o.publicOrderId}","${new Date(o.createdAt).toISOString()}","${item.name || item.productNameSnapshot}","${item.vendorNameSnapshot || 'BAAPOO MART Admin Store'}",${item.quantity},${item.price},${item.lineTotal || item.price * item.quantity},"${o.paymentStatus}","${o.orderStatus}"\n`;
+        const orderNum = o.orderNumber || o.publicOrderId || '';
+        const prodName = item.name || item.productNameSnapshot || '';
+        if (searchLower && !orderNum.toLowerCase().includes(searchLower) && !prodName.toLowerCase().includes(searchLower)) return;
+        csvContent += `${escapeCsvCell(orderNum)},${escapeCsvCell(new Date(o.createdAt).toISOString())},${escapeCsvCell(prodName)},${escapeCsvCell(item.vendorNameSnapshot || 'BAAPOO MART Admin Store')},${item.quantity},${item.price},${item.lineTotal || item.price * item.quantity},${escapeCsvCell(o.paymentStatus)},${escapeCsvCell(o.orderStatus)}\n`;
       });
     });
   }
 
-  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   return res.status(200).send(csvContent);
 });

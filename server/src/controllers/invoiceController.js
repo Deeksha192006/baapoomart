@@ -38,11 +38,11 @@ export const getVendorInvoices = asyncWrapper(async (req, res) => {
     throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
   }
 
-  const { invoiceNumber, orderNumber, status, dateFrom, dateTo, page = 1, limit = 20 } = req.query;
+  const { search, invoiceNumber, orderNumber, status, dateFrom, dateTo, page = 1, limit = 20 } = req.query;
 
   const result = await invoiceService.getVendorInvoices(
     vendor._id,
-    { invoiceNumber, orderNumber, status, dateFrom, dateTo },
+    { search, invoiceNumber, orderNumber, status, dateFrom, dateTo },
     parseInt(page),
     parseInt(limit)
   );
@@ -51,10 +51,10 @@ export const getVendorInvoices = asyncWrapper(async (req, res) => {
 });
 
 export const getAdminInvoices = asyncWrapper(async (req, res) => {
-  const { vendorId, customerId, invoiceNumber, orderNumber, status, invoiceType, dateFrom, dateTo, page = 1, limit = 20 } = req.query;
+  const { vendorId, customerId, search, invoiceNumber, orderNumber, status, invoiceType, dateFrom, dateTo, page = 1, limit = 20 } = req.query;
 
   const result = await invoiceService.getAdminInvoices(
-    { vendorId, customerId, invoiceNumber, orderNumber, status, invoiceType, dateFrom, dateTo },
+    { vendorId, customerId, search, invoiceNumber, orderNumber, status, invoiceType, dateFrom, dateTo },
     parseInt(page),
     parseInt(limit)
   );

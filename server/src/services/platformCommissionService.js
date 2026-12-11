@@ -319,7 +319,11 @@ export const platformCommissionService = {
       }
     }
 
-    const hasSavedSummary = order.commissionSummary && order.commissionSummary.version === 2;
+    const hasSavedSummary =
+      order.commissionSummary &&
+      order.commissionSummary.version === 3 &&
+      Number(order.commissionSummary.platformFeeRate || 0) === 0 &&
+      Number(order.commissionSummary.totalProductsCount || 0) > 0;
     if (!hasSavedSummary && Array.isArray(order.items) && order.items.length > 0) {
       const { summary, itemBreakdowns } = this.calculateOrderCommission(order.items, hasReferrerByVendor);
       order.commissionSummary = summary;

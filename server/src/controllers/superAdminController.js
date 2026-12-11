@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { Vendor } from '../models/Vendor.js';
 import { Order } from '../models/Order.js';
+import { VendorOrder } from '../models/VendorOrder.js';
 import { Product } from '../models/Product.js';
 import { Settings } from '../models/Settings.js';
 import { AuditLog } from '../models/AuditLog.js';
@@ -378,16 +379,19 @@ export const getUsers = asyncWrapper(async (req, res) => {
       userAddresses.find((a) => a.userId.toString() === u._id.toString());
     const vend = vendors.find((v) => v.userId.toString() === u._id.toString());
 
-    const fallbackLoc = defaultLocations[idx % defaultLocations.length];
-
-    const userDistrict = uAddr?.district || uAddr?.city || vend?.address?.city || fallbackLoc.district;
-    const userTaluk = uAddr?.taluk || fallbackLoc.taluk;
-    const userState = uAddr?.state || vend?.address?.state || fallbackLoc.state;
+    const userDistrict = uAddr?.district || uAddr?.city || vend?.address?.city || '';
+    const userTaluk = uAddr?.taluk || '';
+    const userState = uAddr?.state || vend?.address?.state || '';
 
     uObj.district = userDistrict;
     uObj.taluk = userTaluk;
     uObj.state = userState;
-    uObj.place = `${userDistrict} Dist, ${userTaluk} Taluk, ${userState}`;
+    const placeParts = [
+      userDistrict ? `${userDistrict} Dist` : '',
+      userTaluk ? `${userTaluk} Taluk` : '',
+      userState,
+    ].filter(Boolean);
+    uObj.place = placeParts.length > 0 ? placeParts.join(', ') : 'Not specified';
 
     return uObj;
   });
@@ -449,8 +453,8 @@ export const getUserById = asyncWrapper(async (req, res) => {
     CustomerSubscription.find({ customerId: user._id }).populate('planId'),
     Order.countDocuments({ userId: user._id }),
     Order.aggregate([
-      { $match: { userId: user._id, 'paymentInfo.status': { $in: ['COMPLETED', 'PAID'] } } },
-      { $group: { _id: null, total: { $sum: '$totalAmount' } } },
+      { $match: { userId: user._id, paymentStatus: 'PAID', orderStatus: { $ne: 'CANCELLED' } } },
+      { $group: { _id: null, total: { $sum: { $ifNull: ['$grandTotal', '$total'] } } } },
     ]),
     Referral.countDocuments({ userId: user._id }),
   ]);
@@ -470,11 +474,10 @@ export const getUserById = asyncWrapper(async (req, res) => {
       VendorDocument.findOne({ vendorId: vendor._id }),
       VendorBankAccount.findOne({ vendorId: vendor._id }),
       Product.countDocuments({ vendorId: vendor._id }),
-      Order.countDocuments({ 'vendorOrders.vendorId': vendor._id }),
-      Order.aggregate([
-        { $unwind: '$vendorOrders' },
-        { $match: { 'vendorOrders.vendorId': vendor._id, 'paymentInfo.status': { $in: ['COMPLETED', 'PAID'] } } },
-        { $group: { _id: null, total: { $sum: '$vendorOrders.subtotal' } } },
+      VendorOrder.countDocuments({ vendorId: vendor._id }),
+      VendorOrder.aggregate([
+        { $match: { vendorId: vendor._id, status: { $ne: 'CANCELLED' } } },
+        { $group: { _id: null, total: { $sum: '$itemsSubtotal' } } },
       ]),
     ]);
 
@@ -2329,6 +2332,7 @@ export const getSuperAdminProducts = asyncWrapper(async (req, res) => {
     search = '',
     category = '',
     sourceType = '',
+    vendorId = '',
     status = '',
     stockFilter = '',
   } = req.query;
@@ -2354,13 +2358,14 @@ export const getSuperAdminProducts = asyncWrapper(async (req, res) => {
 
   if (category) filter.categoryId = category;
   if (sourceType) filter.sourceType = sourceType;
+  if (vendorId && mongoose.Types.ObjectId.isValid(vendorId)) filter.vendorId = vendorId;
   if (status) filter.status = status;
 
   if (stockFilter === 'IN_STOCK') filter.stock = { $gt: 5 };
   if (stockFilter === 'LOW_STOCK') filter.stock = { $gt: 0, $lte: 5 };
   if (stockFilter === 'OUT_OF_STOCK') filter.stock = { $eq: 0 };
 
-  const [products, total, categories] = await Promise.all([
+  const [products, total, categories, vendors] = await Promise.all([
     Product.find(filter)
       .populate('categoryId', 'name')
       .populate('vendorId', 'storeName businessName')
@@ -2369,12 +2374,14 @@ export const getSuperAdminProducts = asyncWrapper(async (req, res) => {
       .limit(limitNum),
     Product.countDocuments(filter),
     mongoose.model('Category').find({ isActive: true }).select('name'),
+    Vendor.find({ status: { $in: ['APPROVED', 'ACTIVE'] } }).select('storeName businessName').sort({ storeName: 1 }),
   ]);
 
   return res.status(200).json(
     new ApiResponse(200, {
       products,
       categories,
+      vendors,
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -2426,17 +2433,51 @@ export const createSuperAdminProduct = asyncWrapper(async (req, res) => {
     isFeatured = false,
     status = 'APPROVED',
     sourceType = 'SUPER_ADMIN',
+    vendorId = null,
   } = req.body;
 
   if (!name || !categoryId || price === undefined || mrp === undefined) {
     throw new ApiError(400, 'Product name, category, MRP and selling price are required', ERROR_CODES.BAD_REQUEST);
   }
+  const numPrice = Number(price);
+  const numMrp = Number(mrp);
+  const numStock = stock !== undefined ? Number(stock) : 0;
+  if (isNaN(numPrice) || numPrice <= 0) {
+    throw new ApiError(400, 'Selling price must be greater than zero', ERROR_CODES.BAD_REQUEST);
+  }
+  if (isNaN(numMrp) || numMrp < numPrice) {
+    throw new ApiError(400, 'MRP must be greater than or equal to selling price', ERROR_CODES.BAD_REQUEST);
+  }
+  if (isNaN(numStock) || numStock < 0) {
+    throw new ApiError(400, 'Stock cannot be negative', ERROR_CODES.BAD_REQUEST);
+  }
+
+  let resolvedVendorId = null;
+  if (sourceType === 'VENDOR') {
+    if (!vendorId || !mongoose.Types.ObjectId.isValid(vendorId)) {
+      throw new ApiError(400, 'Please select a valid vendor for Vendor Merchant products', ERROR_CODES.BAD_REQUEST);
+    }
+    const vendorDoc = await Vendor.findById(vendorId);
+    if (!vendorDoc) {
+      throw new ApiError(404, 'Selected vendor not found', ERROR_CODES.NOT_FOUND);
+    }
+    resolvedVendorId = vendorDoc._id;
+  }
+
+  let validatedImages = ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop'];
+  if (Array.isArray(images) && images.length > 0) {
+    const { productService } = await import('../services/productService.js');
+    validatedImages = productService.validateProductImages(images);
+  }
 
   const generatedSku = sku?.trim()?.toUpperCase() || `SKU-SA-${Date.now().toString().slice(-6)}`;
-  const cleanSlug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+  const cleanSlug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '')}-${Date.now().toString().slice(-4)}${Math.floor(100 + Math.random() * 900)}`;
 
   const coinsPerRupee = 10;
-  const calculatedFairCoinPrice = fairCoinPrice ? Number(fairCoinPrice) : Math.round(Number(price) * coinsPerRupee);
+  const calculatedFairCoinPrice = fairCoinPrice ? Number(fairCoinPrice) : Math.round(numPrice * coinsPerRupee);
+
+  const allowedStatuses = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'ACTIVE', 'INACTIVE'];
+  const safeStatus = allowedStatuses.includes(status) ? status : 'APPROVED';
 
   const product = await Product.create({
     name: name.trim(),
@@ -2446,14 +2487,14 @@ export const createSuperAdminProduct = asyncWrapper(async (req, res) => {
     categoryId,
     subCategory: subCategory || '',
     brandName: brandName || 'FairKart Direct',
-    images: Array.isArray(images) && images.length > 0 ? images : ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop'],
-    mrp: Number(mrp),
-    price: Number(price),
+    images: validatedImages,
+    mrp: numMrp,
+    price: numPrice,
     fairCoinPrice: calculatedFairCoinPrice,
-    discountValue: Number(discountValue) || (Number(mrp) > Number(price) ? Math.round(((Number(mrp) - Number(price)) / Number(mrp)) * 100) : 0),
+    discountValue: Number(discountValue) || (numMrp > numPrice ? Math.round(((numMrp - numPrice) / numMrp) * 100) : 0),
     taxRate: Number(taxRate) || 5,
     hsnCode: hsnCode || '',
-    stock: Number(stock) || 0,
+    stock: numStock,
     minStockLevel: Number(minStockLevel) || 5,
     lowStockThreshold: Number(minStockLevel) || 5,
     sku: generatedSku,
@@ -2474,9 +2515,9 @@ export const createSuperAdminProduct = asyncWrapper(async (req, res) => {
       : (Array.isArray(tags) ? tags : []),
     isFeatured: Boolean(isFeatured),
     specifications: typeof specifications === 'object' && specifications !== null ? specifications : {},
-    status: sourceType === 'SUPER_ADMIN' ? (status === 'INACTIVE' ? 'INACTIVE' : 'APPROVED') : (status || 'APPROVED'),
+    status: sourceType === 'SUPER_ADMIN' ? (safeStatus === 'INACTIVE' ? 'INACTIVE' : 'APPROVED') : safeStatus,
     sourceType: sourceType || 'SUPER_ADMIN',
-    vendorId: null,
+    vendorId: resolvedVendorId,
   });
 
   await logAdminAction(req, 'SUPER_ADMIN_PRODUCT_CREATE', 'Product', product._id, {
@@ -2501,9 +2542,23 @@ export const updateSuperAdminProduct = asyncWrapper(async (req, res) => {
   if (updates.categoryId) product.categoryId = updates.categoryId;
   if (updates.subCategory !== undefined) product.subCategory = updates.subCategory;
   if (updates.brandName !== undefined) product.brandName = updates.brandName;
-  if (updates.images && Array.isArray(updates.images)) product.images = updates.images;
-  if (updates.mrp !== undefined) product.mrp = Number(updates.mrp);
-  if (updates.price !== undefined) product.price = Number(updates.price);
+  if (updates.images && Array.isArray(updates.images)) {
+    const { productService } = await import('../services/productService.js');
+    product.images = productService.validateProductImages(updates.images);
+  }
+  const nextPrice = updates.price !== undefined ? Number(updates.price) : product.price;
+  const nextMrp = updates.mrp !== undefined ? Number(updates.mrp) : product.mrp;
+  if (isNaN(nextPrice) || nextPrice <= 0) {
+    throw new ApiError(400, 'Selling price must be greater than zero', ERROR_CODES.BAD_REQUEST);
+  }
+  if (isNaN(nextMrp) || nextMrp < nextPrice) {
+    throw new ApiError(400, 'MRP must be greater than or equal to selling price', ERROR_CODES.BAD_REQUEST);
+  }
+  if (updates.stock !== undefined && (isNaN(Number(updates.stock)) || Number(updates.stock) < 0)) {
+    throw new ApiError(400, 'Stock cannot be negative', ERROR_CODES.BAD_REQUEST);
+  }
+  if (updates.mrp !== undefined) product.mrp = nextMrp;
+  if (updates.price !== undefined) product.price = nextPrice;
   if (updates.fairCoinPrice !== undefined) product.fairCoinPrice = Number(updates.fairCoinPrice);
   if (updates.discountValue !== undefined) product.discountValue = Number(updates.discountValue);
   if (updates.taxRate !== undefined) product.taxRate = Number(updates.taxRate);
@@ -2536,8 +2591,25 @@ export const updateSuperAdminProduct = asyncWrapper(async (req, res) => {
   }
   if (updates.isFeatured !== undefined) product.isFeatured = Boolean(updates.isFeatured);
   if (updates.sku) product.sku = updates.sku.trim().toUpperCase();
-  if (updates.status) product.status = updates.status;
-  if (updates.sourceType) product.sourceType = updates.sourceType;
+  if (updates.status) {
+    const allowedStatuses = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'ACTIVE', 'INACTIVE'];
+    if (!allowedStatuses.includes(updates.status)) {
+      throw new ApiError(400, 'Invalid product status', ERROR_CODES.BAD_REQUEST);
+    }
+    product.status = updates.status;
+  }
+  if (updates.sourceType) {
+    product.sourceType = updates.sourceType;
+    if (updates.sourceType === 'SUPER_ADMIN') {
+      product.vendorId = null;
+    } else if (updates.sourceType === 'VENDOR') {
+      if (updates.vendorId && mongoose.Types.ObjectId.isValid(updates.vendorId)) {
+        product.vendorId = updates.vendorId;
+      } else if (!product.vendorId) {
+        throw new ApiError(400, 'Please select a valid vendor for Vendor Merchant products', ERROR_CODES.BAD_REQUEST);
+      }
+    }
+  }
 
   await product.save();
 
@@ -2668,7 +2740,7 @@ async function ensureSuperAdminSuborderForOrder(orderIdOrSuborderId) {
           taxTotal: 0,
           discountTotal: 0,
           shippingTotal: saShipping,
-          grandTotal: saSubtotal,
+          grandTotal: Number((saSubtotal + saShipping).toFixed(2)),
           commissionRate: 0,
           eligibleItemCount: saItems.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0),
           platformCommission: 0,

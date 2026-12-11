@@ -505,8 +505,8 @@ export const adminService = {
     const allStatuses = [
       kyc.identityDocumentStatus,
       kyc.panDocumentStatus,
-      kyc.gstCertificateStatus,
-      kyc.businessProofStatus,
+      ...(kyc.gstCertificateUpload || ['VERIFIED', 'REJECTED'].includes(kyc.gstCertificateStatus) ? [kyc.gstCertificateStatus] : []),
+      ...(kyc.businessProofUpload || ['VERIFIED', 'REJECTED'].includes(kyc.businessProofStatus) ? [kyc.businessProofStatus] : []),
       ...(business?.specialProductCategory ? [kyc.specialCategoryProofStatus] : []),
     ];
     const vendor = await Vendor.findById(vendorId);

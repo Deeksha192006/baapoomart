@@ -128,7 +128,13 @@ export const SuperAdminSalesReport = () => {
   // Fetch Dashboard Overview & Summary Cards
   const fetchOverview = async () => {
     try {
-      const params = { range };
+      const params = {
+        range,
+        channel: currentChannel,
+        paymentStatus: paymentStatusFilter,
+        orderStatus: orderStatusFilter,
+      };
+      if (vendorFilter) params.vendorId = vendorFilter;
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
@@ -181,7 +187,13 @@ export const SuperAdminSalesReport = () => {
   // Fetch Seller Analytics
   const fetchSellers = async () => {
     try {
-      const params = { range };
+      const params = {
+        range,
+        channel: currentChannel,
+        paymentStatus: paymentStatusFilter,
+        orderStatus: orderStatusFilter,
+      };
+      if (vendorFilter) params.vendorId = vendorFilter;
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
@@ -196,7 +208,14 @@ export const SuperAdminSalesReport = () => {
   // Fetch Product Analytics
   const fetchProducts = async () => {
     try {
-      const params = { range, channel: currentChannel, limit: 30 };
+      const params = {
+        range,
+        channel: currentChannel,
+        paymentStatus: paymentStatusFilter,
+        orderStatus: orderStatusFilter,
+        limit: 30,
+      };
+      if (vendorFilter) params.vendorId = vendorFilter;
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
@@ -211,7 +230,13 @@ export const SuperAdminSalesReport = () => {
   // Fetch Chart Trends
   const fetchTrends = async () => {
     try {
-      const params = { range };
+      const params = {
+        range,
+        channel: currentChannel,
+        paymentStatus: paymentStatusFilter,
+        orderStatus: orderStatusFilter,
+      };
+      if (vendorFilter) params.vendorId = vendorFilter;
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
@@ -244,6 +269,7 @@ export const SuperAdminSalesReport = () => {
   };
 
   useEffect(() => {
+    if (range === 'CUSTOM' && (!customStart || !customEnd)) return;
     loadAllData();
   }, [range, currentChannel, paymentStatusFilter, orderStatusFilter, viewMode, vendorFilter]);
 
@@ -287,8 +313,11 @@ export const SuperAdminSalesReport = () => {
       const params = {
         range,
         channel: currentChannel,
+        paymentStatus: paymentStatusFilter,
+        orderStatus: orderStatusFilter,
         format,
       };
+      if (vendorFilter) params.vendorId = vendorFilter;
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
@@ -314,7 +343,13 @@ export const SuperAdminSalesReport = () => {
     try {
       setExportMenuOpen(false);
       setDownloadingExcel(true);
-      const params = { range, channel: currentChannel };
+      const params = {
+        range,
+        channel: currentChannel,
+        paymentStatus: paymentStatusFilter,
+        orderStatus: orderStatusFilter,
+      };
+      if (vendorFilter) params.vendorId = vendorFilter;
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
@@ -340,7 +375,13 @@ export const SuperAdminSalesReport = () => {
     try {
       setExcelViewerOpen(true);
       setExcelViewerLoading(true);
-      const params = { range, channel: currentChannel };
+      const params = {
+        range,
+        channel: currentChannel,
+        paymentStatus: paymentStatusFilter,
+        orderStatus: orderStatusFilter,
+      };
+      if (vendorFilter) params.vendorId = vendorFilter;
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
@@ -1106,11 +1147,6 @@ export const SuperAdminSalesReport = () => {
                         <td className="py-3 px-3 text-right font-mono text-slate-900">
                           {formatINR(filteredCommissionTotals.totalSalesRevenue)}
                         </td>
-                        <td className="py-3 px-3 text-center font-mono text-slate-600">5%</td>
-                        <td className="py-3 px-3 text-right font-mono text-indigo-800">
-                          {formatINR(filteredCommissionTotals.totalPlatformFeeEarnings)}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-slate-700">—</td>
                         <td className="py-3 px-3 text-center font-mono text-orange-700">N×5%</td>
                         <td className="py-3 px-3 text-right font-mono text-orange-800">
                           {formatINR(filteredCommissionTotals.totalProductCommissionEarnings)}
@@ -1244,9 +1280,9 @@ export const SuperAdminSalesReport = () => {
                           {formatINR(item.itemAmount)}
                         </td>
 
-                        {/* 5% Commission */}
+                        {/* Dynamic Commission */}
                         <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                          {formatINR(item.commissionAmount ?? Number(((item.itemAmount || 0) * 0.05).toFixed(2)))}
+                          {formatINR(item.commissionAmount ?? Number(((item.itemAmount || 0) * ((item.commissionRate || 5) / 100)).toFixed(2)))}
                         </td>
 
                         {/* Discount */}
@@ -1605,7 +1641,13 @@ export const SuperAdminSalesReport = () => {
                     <td className="py-3.5 px-4 text-right font-mono text-slate-900">
                       {formatINR(topProducts.reduce((acc, p) => acc + (p.grossSales || 0), 0))}
                     </td>
-                    <td className="py-3.5 px-4 text-center font-mono text-slate-700">5%</td>
+                    <td className="py-3.5 px-4 text-center font-mono text-slate-700">
+                      {(() => {
+                        const g = topProducts.reduce((acc, p) => acc + (p.grossSales || 0), 0);
+                        const c = topProducts.reduce((acc, p) => acc + (p.platformCommission ?? (p.grossSales || 0) * 0.05), 0);
+                        return g > 0 ? `${((c / g) * 100).toFixed(1)}%` : '0%';
+                      })()}
+                    </td>
                     <td className="py-3.5 px-4 text-right font-mono text-rose-700">
                       {formatINR(topProducts.reduce((acc, p) => acc + (p.platformCommission ?? (p.grossSales || 0) * 0.05), 0))}
                     </td>

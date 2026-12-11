@@ -363,6 +363,11 @@ export const invoiceService = {
   async getVendorInvoices(vendorId, filters = {}, page = 1, limit = 20) {
     const query = { vendorId };
 
+    if (filters.search && String(filters.search).trim()) {
+      const escaped = String(filters.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      query.$or = [{ invoiceNumber: regex }, { orderNumber: regex }];
+    }
     if (filters.invoiceNumber) {
       query.invoiceNumber = { $regex: filters.invoiceNumber, $options: 'i' };
     }
@@ -397,6 +402,11 @@ export const invoiceService = {
 
     if (filters.vendorId) query.vendorId = filters.vendorId;
     if (filters.customerId) query.customerId = filters.customerId;
+    if (filters.search && String(filters.search).trim()) {
+      const escaped = String(filters.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      query.$or = [{ invoiceNumber: regex }, { orderNumber: regex }];
+    }
     if (filters.invoiceNumber) query.invoiceNumber = { $regex: filters.invoiceNumber, $options: 'i' };
     if (filters.orderNumber) query.orderNumber = { $regex: filters.orderNumber, $options: 'i' };
     if (filters.status) query.status = filters.status;

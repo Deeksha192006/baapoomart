@@ -1012,9 +1012,33 @@ export const shippingService = {
 
     if (filters.vendorId) query.vendorId = filters.vendorId;
     if (filters.suborderId) query.suborderId = filters.suborderId;
-    if (filters.status) query.status = filters.status;
+    if (filters.status) {
+      const statuses = String(filters.status)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (statuses.length > 1) {
+        query.status = { $in: statuses };
+      } else if (statuses.length === 1) {
+        query.status = statuses[0];
+      }
+    }
     if (filters.awbNumber) query.awbNumber = { $regex: filters.awbNumber, $options: 'i' };
     if (filters.courierName) query.courierName = { $regex: filters.courierName, $options: 'i' };
+    if (filters.search && String(filters.search).trim()) {
+      const escaped = String(filters.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      const matchingOrders = await Order.find({
+        $or: [{ orderNumber: regex }, { publicOrderId: regex }],
+      }).select('_id').lean();
+      const orderIds = matchingOrders.map((o) => o._id);
+      query.$or = [
+        { awbNumber: regex },
+        { courierOrderId: regex },
+        { pickupLocationName: regex },
+        ...(orderIds.length > 0 ? [{ parentOrderId: { $in: orderIds } }] : []),
+      ];
+    }
     if (filters.dateFrom || filters.dateTo) {
       query.createdAt = {};
       if (filters.dateFrom) query.createdAt.$gte = new Date(filters.dateFrom);

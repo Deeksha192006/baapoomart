@@ -193,17 +193,18 @@ export const productService = {
   },
 
   async createProduct(vendorId, productData) {
-    const price = Number(productData.price);
-    if (isNaN(price) || price <= 0) {
-      throw new ApiError(400, 'Product price must be greater than zero', ERROR_CODES.BAD_REQUEST);
+    const isDraft = productData.status === 'DRAFT';
+    const price = productData.price !== undefined && productData.price !== '' ? Number(productData.price) : (isDraft ? 0 : NaN);
+    if (isNaN(price) || (isDraft ? price < 0 : price <= 0)) {
+      throw new ApiError(400, isDraft ? 'Product price cannot be negative' : 'Product price must be greater than zero', ERROR_CODES.BAD_REQUEST);
     }
 
-    const mrp = productData.mrp !== undefined ? Number(productData.mrp) : price;
+    const mrp = productData.mrp !== undefined && productData.mrp !== '' ? Number(productData.mrp) : price;
     if (isNaN(mrp) || mrp < price) {
       throw new ApiError(400, 'Selling price cannot be greater than MRP', ERROR_CODES.BAD_REQUEST);
     }
 
-    const stock = productData.stock !== undefined ? parseInt(productData.stock, 10) : 0;
+    const stock = productData.stock !== undefined && productData.stock !== '' ? parseInt(productData.stock, 10) : 0;
     if (isNaN(stock) || stock < 0) {
       throw new ApiError(400, 'Product stock must be a non-negative integer', ERROR_CODES.BAD_REQUEST);
     }
@@ -274,23 +275,38 @@ export const productService = {
     // If they explicitly pass DRAFT, keep it as DRAFT
     const finalStatus = productData.status === 'DRAFT' ? 'DRAFT' : initialStatus;
 
+    const generatedSku = (productData.sku && String(productData.sku).trim())
+      ? String(productData.sku).trim()
+      : `SKU-VND-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+
     // Strict allow-list of fields to prevent mass-assignment (BE-08)
     const product = await Product.create({
       name: productData.name,
       description: productData.description || '',
+      shortDescription: productData.shortDescription || '',
       price,
       mrp,
       discountPrice: productData.discountPrice ? Number(productData.discountPrice) : 0,
+      taxRate: productData.taxRate !== undefined ? Number(productData.taxRate) : 5,
+      hsnCode: productData.hsnCode || '',
       stock,
+      lowStockThreshold: productData.lowStockThreshold !== undefined ? Number(productData.lowStockThreshold) : 5,
+      minStockLevel: productData.lowStockThreshold !== undefined ? Number(productData.lowStockThreshold) : 5,
+      weight: productData.weight !== undefined ? Number(productData.weight) || 0 : 0,
+      weightUnit: productData.weightUnit || '',
+      length: productData.length !== undefined ? Number(productData.length) || 0 : 0,
+      width: productData.width !== undefined ? Number(productData.width) || 0 : 0,
+      height: productData.height !== undefined ? Number(productData.height) || 0 : 0,
+      dimensionUnit: productData.dimensionUnit || '',
       categoryId: productData.categoryId,
       brandId: productData.brandId || undefined,
-      sku: productData.sku || undefined,
+      sku: generatedSku,
       images: validatedImages,
       tags: Array.isArray(productData.tags) ? productData.tags : [],
       attributes: typeof productData.attributes === 'object' && productData.attributes !== null ? productData.attributes : {},
       vendorId,
       sourceType: 'VENDOR',
-      slug: `${slug}-${Math.floor(1000 + Math.random() * 9000)}`,
+      slug: `${slug}-${Date.now().toString().slice(-4)}${Math.floor(100 + Math.random() * 900)}`,
       status: finalStatus,
       rating: 0,
       reviewCount: 0,
@@ -354,10 +370,40 @@ export const productService = {
 
     if (productData.name) product.name = productData.name;
     if (productData.description !== undefined) product.description = productData.description;
-    if (productData.sku !== undefined) product.sku = productData.sku;
+    if (productData.shortDescription !== undefined) product.shortDescription = productData.shortDescription;
+    if (productData.sku !== undefined && String(productData.sku).trim()) product.sku = String(productData.sku).trim();
     if (productData.discountPrice !== undefined) product.discountPrice = Number(productData.discountPrice);
+    if (productData.taxRate !== undefined) product.taxRate = Number(productData.taxRate);
+    if (productData.hsnCode !== undefined) product.hsnCode = productData.hsnCode;
+    if (productData.lowStockThreshold !== undefined) {
+      product.lowStockThreshold = Number(productData.lowStockThreshold);
+      product.minStockLevel = Number(productData.lowStockThreshold);
+    }
+    if (productData.weight !== undefined) product.weight = Number(productData.weight) || 0;
+    if (productData.weightUnit !== undefined) product.weightUnit = productData.weightUnit;
+    if (productData.length !== undefined) product.length = Number(productData.length) || 0;
+    if (productData.width !== undefined) product.width = Number(productData.width) || 0;
+    if (productData.height !== undefined) product.height = Number(productData.height) || 0;
+    if (productData.dimensionUnit !== undefined) product.dimensionUnit = productData.dimensionUnit;
+    if (productData.brandId !== undefined) product.brandId = productData.brandId || null;
     if (Array.isArray(productData.tags)) product.tags = productData.tags;
     if (typeof productData.attributes === 'object' && productData.attributes !== null) product.attributes = productData.attributes;
+
+    if (productData.status) {
+      if (productData.status === 'DRAFT') {
+        product.status = 'DRAFT';
+      } else if (['APPROVED', 'ACTIVE', 'PENDING_APPROVAL'].includes(productData.status)) {
+        const setting = await Settings.findOne({ key: 'PRODUCT_APPROVAL_REQUIRED' });
+        const approvalRequired = setting ? setting.value : false;
+        if (['DRAFT', 'REJECTED'].includes(product.status)) {
+          product.status = approvalRequired ? 'PENDING_APPROVAL' : 'APPROVED';
+        } else if (productData.status === 'ACTIVE' || productData.status === 'INACTIVE') {
+          product.status = productData.status;
+        }
+      } else if (productData.status === 'INACTIVE') {
+        product.status = 'INACTIVE';
+      }
+    }
 
     await product.save();
     return product;
@@ -391,8 +437,14 @@ export const productService = {
   async getVendorProducts(vendorId, { search, status, page = 1, limit = 10 } = {}) {
     const query = { vendorId, isDeleted: false };
     
-    if (status) query.status = status;
-    if (search) query.$text = { $search: search };
+    if (status) {
+      query.status = status === 'ACTIVE' ? { $in: ['ACTIVE', 'APPROVED'] } : status;
+    }
+    if (search && search.trim()) {
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      query.$or = [{ name: regex }, { sku: regex }, { tags: regex }];
+    }
 
     const skip = (page - 1) * limit;
     const products = await Product.find(query)
@@ -403,17 +455,21 @@ export const productService = {
 
     const total = await Product.countDocuments(query);
     
-    // Also get stats
+    // Also get stats across all non-deleted products for this vendor
     const stats = await Product.aggregate([
       { $match: { vendorId, isDeleted: false } },
       { $group: { _id: '$status', count: { $sum: 1 } } }
     ]);
     
     const formattedStats = {
-      total: total,
+      total: 0,
       DRAFT: 0, PENDING_APPROVAL: 0, APPROVED: 0, REJECTED: 0, ACTIVE: 0, INACTIVE: 0
     };
-    stats.forEach(s => { formattedStats[s._id] = s.count; });
+    stats.forEach(s => {
+      formattedStats[s._id] = s.count;
+      formattedStats.total += s.count;
+    });
+    formattedStats.ACTIVE = (formattedStats.ACTIVE || 0) + (formattedStats.APPROVED || 0);
 
     return {
       products,

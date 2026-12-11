@@ -477,6 +477,84 @@ export const AdminVendorReview = () => {
               </div>
             </div>
 
+            {/* GST Certificate */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50 p-4 rounded-2xl border border-slate-200/70 gap-4">
+              <div>
+                <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <span>GST Certificate</span>
+                  {renderStatusBadge(kyc?.gstCertificateStatus)}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  GSTIN: {business?.gstNumber || (kyc?.gstCertificateUpload ? 'Provided' : 'Optional / Not provided')}
+                </div>
+                {kyc?.gstCertificateReason && (
+                  <div className="text-xs text-rose-600 mt-1 italic font-medium">
+                    Reason: {kyc.gstCertificateReason}
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2">
+                {kyc?.gstCertificateUpload ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openDocument(kyc.gstCertificateUpload)}
+                      className="px-3.5 py-1.5 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-xs cursor-pointer"
+                    >
+                      View Doc
+                    </button>
+                    <button
+                      onClick={() => setShowDocReview('gst')}
+                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
+                    >
+                      Verify
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-xs font-semibold text-slate-400 px-3 py-1.5">Not Uploaded</span>
+                )}
+              </div>
+            </div>
+
+            {/* Business Proof */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50 p-4 rounded-2xl border border-slate-200/70 gap-4">
+              <div>
+                <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <span>Business Registration / Shop Proof</span>
+                  {renderStatusBadge(kyc?.businessProofStatus)}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  Type: {business?.businessType || 'N/A'}
+                </div>
+                {kyc?.businessProofReason && (
+                  <div className="text-xs text-rose-600 mt-1 italic font-medium">
+                    Reason: {kyc.businessProofReason}
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2">
+                {kyc?.businessProofUpload ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openDocument(kyc.businessProofUpload)}
+                      className="px-3.5 py-1.5 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-xs cursor-pointer"
+                    >
+                      View Doc
+                    </button>
+                    <button
+                      onClick={() => setShowDocReview('business')}
+                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
+                    >
+                      Verify
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-xs font-semibold text-slate-400 px-3 py-1.5">Not Uploaded</span>
+                )}
+              </div>
+            </div>
+
             {/* Special Product Category Proof */}
             <div
               className={`flex flex-col sm:flex-row justify-between items-start sm:items-center p-4 rounded-2xl border gap-4 ${

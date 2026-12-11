@@ -48,7 +48,7 @@ export const SuperAdminInvoices = () => {
       const params = { page, limit: 15 };
       if (statusFilter) params.status = statusFilter;
       if (typeFilter) params.invoiceType = typeFilter;
-      if (searchQuery) params.invoiceNumber = searchQuery;
+      if (searchQuery) params.search = searchQuery;
 
       const res = await api.get('/invoices/admin/all', { params });
       if (res.data?.success) {

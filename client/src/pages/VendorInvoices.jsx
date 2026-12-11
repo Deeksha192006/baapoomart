@@ -27,7 +27,7 @@ export const VendorInvoices = () => {
       setError(null);
       const params = { page, limit: 15 };
       if (statusFilter) params.status = statusFilter;
-      if (searchInvoice) params.invoiceNumber = searchInvoice;
+      if (searchInvoice) params.search = searchInvoice;
 
       const res = await api.get('/invoices/vendor/my-invoices', { params });
       if (res.data?.success) {

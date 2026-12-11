@@ -123,6 +123,12 @@ export default function VendorProducts() {
       dot: 'bg-emerald-500',
       icon: CheckCircle2
     },
+    APPROVED: {
+      label: 'Approved',
+      bg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      dot: 'bg-emerald-500',
+      icon: CheckCircle2
+    },
     PENDING_APPROVAL: {
       label: 'Pending Approval',
       bg: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -475,7 +481,7 @@ export default function VendorProducts() {
                             <Pencil className="w-4 h-4" />
                           </Link>
 
-                          {product.status === 'ACTIVE' && (
+                          {(product.status === 'ACTIVE' || product.status === 'APPROVED') && (
                             <button
                               onClick={() => handleStatusChange(product._id, 'INACTIVE')}
                               disabled={actionLoading}

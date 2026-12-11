@@ -41,7 +41,7 @@ export const getBestSelling = asyncWrapper(async (req, res) => {
     .populate('categoryId', 'name slug')
     .populate('brandId', 'name slug')
     .populate('vendorId', 'storeName slug logo')
-    .sort({ reviewCount: -1 })
+    .sort({ soldCount: -1, reviewCount: -1 })
     .limit(12)
     .lean();
   return res.status(200).json(new ApiResponse(200, { products }, 'Best selling products retrieved'));
@@ -86,12 +86,12 @@ export const getHomeShowcase = asyncWrapper(async (req, res) => {
         ],
       },
     }).lean(),
-    Product.find({ status: 'APPROVED', isDeleted: false })
+    Product.find({ status: { $in: ['APPROVED', 'ACTIVE'] }, isDeleted: false })
       .populate('categoryId', 'name slug')
       .populate('brandId', 'name slug')
-      .populate('vendorId', 'storeName slug logo')
-      .sort({ reviewCount: -1, rating: -1 })
-      .limit(12)
+      .populate('vendorId', 'storeName slug logo status')
+      .sort({ soldCount: -1, reviewCount: -1, rating: -1 })
+      .limit(24)
       .lean(),
     Brand.find({ isActive: true }).sort({ createdAt: -1 }).limit(8).lean(),
     Vendor.find({ status: 'APPROVED' })

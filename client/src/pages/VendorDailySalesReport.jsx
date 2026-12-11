@@ -67,6 +67,7 @@ export function VendorDailySalesReport() {
   const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, pages: 1 });
 
   useEffect(() => {
+    if (range === 'CUSTOM' && (!customStart || !customEnd)) return;
     fetchDailySales(1);
   }, [range, paymentStatus, orderStatus]);
 
@@ -108,23 +109,29 @@ export function VendorDailySalesReport() {
 
   const handleExportCsv = async () => {
     try {
-      const params = { type: 'vendor', range };
+      const params = { type: 'vendor', range, paymentStatus, orderStatus };
       if (range === 'CUSTOM' && customStart && customEnd) {
         params.startDate = customStart;
         params.endDate = customEnd;
+      }
+      if (search.trim()) {
+        params.search = search.trim();
       }
       const res = await api.get('/vendor/daily-sales/export', {
         params,
         responseType: 'blob',
       });
-      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8;' }));
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', `vendor_daily_sales_${range.toLowerCase()}_${Date.now()}.csv`);
       document.body.appendChild(link);
       link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Failed to export CSV:', err);
+      alert(err.response?.data?.message || 'Failed to export CSV report');
     }
   };
 
@@ -483,6 +490,32 @@ export function VendorDailySalesReport() {
             </tbody>
           </table>
         </div>
+
+        {pagination.pages > 1 && (
+          <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs">
+            <span className="text-slate-500 font-medium">
+              Page {pagination.page} of {pagination.pages} ({pagination.total} items)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={pagination.page <= 1 || loading}
+                onClick={() => fetchDailySales(pagination.page - 1)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={pagination.page >= pagination.pages || loading}
+                onClick={() => fetchDailySales(pagination.page + 1)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

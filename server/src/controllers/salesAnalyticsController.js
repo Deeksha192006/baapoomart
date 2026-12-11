@@ -66,10 +66,14 @@ export function parseDateRange(range = 'THIS_MONTH', customStart, customEnd) {
       break;
     case 'CUSTOM':
       if (customStart && customEnd) {
-        start = new Date(customStart);
-        end = new Date(customEnd);
-        if (customEnd.length === 10) {
-          end.setHours(23, 59, 59, 999);
+        const [sy, sm, sd] = String(customStart).split('-').map(Number);
+        const [ey, em, ed] = String(customEnd).split('-').map(Number);
+        if (sy && sm && sd && ey && em && ed) {
+          start = getUtcFromIST(sy, sm - 1, sd, 0, 0, 0, 0);
+          end = getUtcFromIST(ey, em - 1, ed, 23, 59, 59, 999);
+        } else {
+          start = new Date(customStart);
+          end = new Date(customEnd);
         }
       } else {
         start = getUtcFromIST(y, m, 1, 0, 0, 0, 0);
@@ -791,6 +795,9 @@ export const getSalesByProduct = asyncWrapper(async (req, res) => {
         pRecord.netSales = moneyUtils.addMoney(pRecord.netSales, allocated.finalAmount);
         pRecord.platformCommission = moneyUtils.addMoney(pRecord.platformCommission, allocated.commissionAmount);
         pRecord.vendorProceeds = moneyUtils.addMoney(pRecord.vendorProceeds, allocated.vendorNetAmount);
+        pRecord.commissionRate = pRecord.grossSales > 0
+          ? Number(((pRecord.platformCommission / pRecord.grossSales) * 100).toFixed(2))
+          : (allocated.commissionRate ?? 5);
         if (isPaid) {
           pRecord.paidCommission = moneyUtils.addMoney(pRecord.paidCommission, allocated.commissionAmount);
         } else {
@@ -1086,12 +1093,19 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
     startDate,
     endDate,
     channel = 'ALL',
+    paymentStatus = 'ALL',
+    orderStatus = 'ALL',
+    vendorId = '',
     format = 'line-items', // 'line-items' | 'orders' | 'sellers' | 'products'
   } = req.query;
 
   const { start, end } = parseDateRange(range, startDate, endDate);
+  const query = { createdAt: { $gte: start, $lte: end } };
+  if (paymentStatus && paymentStatus !== 'ALL') query.paymentStatus = paymentStatus.toUpperCase();
+  if (orderStatus && orderStatus !== 'ALL') query.orderStatus = orderStatus.toUpperCase();
+  if (vendorId && mongoose.Types.ObjectId.isValid(vendorId)) query['items.vendorId'] = vendorId;
 
-  const orders = await Order.find({ createdAt: { $gte: start, $lte: end } })
+  const orders = await Order.find(query)
     .populate('userId', 'name email phone')
     .populate('items.vendorId', 'storeName slug phone email')
     .sort({ createdAt: -1 })
@@ -1144,6 +1158,8 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
       if (!isQualifyingPaidSale(order)) return;
       order.items?.forEach((item) => {
         const allocated = allocateLineItem(order, item);
+        if (channel === 'VENDOR' && !allocated.isVendor) return;
+        if (channel === 'ADMIN' && allocated.isVendor) return;
         const sKey = allocated.sellerName;
         const entry = sellerMap.get(sKey) || {
           sellerType: allocated.sellerType,
@@ -1166,7 +1182,7 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
     });
 
     Array.from(sellerMap.values()).forEach((s) => {
-      csvContent += `"${s.sellerType}","${s.sellerName}",${s.units},${s.gross},${s.discount},${s.tax},${s.shipping},${s.net}\n`;
+      csvContent += `"${s.sellerType}","${String(s.sellerName || '').replace(/"/g, '""')}",${s.units},${s.gross},${s.discount},${s.tax},${s.shipping},${s.net}\n`;
     });
   } else if (format === 'products') {
     csvContent = '\uFEFFProduct Name,SKU,Seller Type,Seller / Vendor Name,Units Sold,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),5% Commission Total (INR),Paid Commission Collected (INR),Pending Commission (INR),Vendor Net 95% (INR)\n';
@@ -1217,9 +1233,11 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
       tPaidComm = moneyUtils.addMoney(tPaidComm, p.paidComm);
       tPendComm = moneyUtils.addMoney(tPendComm, p.pendingComm);
       tVendor = moneyUtils.addMoney(tVendor, p.vendorNet);
-      csvContent += `"${String(p.productName).replace(/"/g, '""')}","${p.sku}","${p.sellerType}","${String(p.sellerName).replace(/"/g, '""')}",${p.units},${p.unitPrice},${p.gross},"5%",${p.commTotal},${p.paidComm},${p.pendingComm},${p.vendorNet}\n`;
+      const effRate = p.gross > 0 ? Number(((p.commTotal / p.gross) * 100).toFixed(2)) : 5;
+      csvContent += `"${String(p.productName).replace(/"/g, '""')}","${p.sku}","${p.sellerType}","${String(p.sellerName).replace(/"/g, '""')}",${p.units},${p.unitPrice},${p.gross},"${effRate}%",${p.commTotal},${p.paidComm},${p.pendingComm},${p.vendorNet}\n`;
     });
-    csvContent += `"TOTALS","${prodMap.size} products","","",${tUnits},"",${tGross.toFixed(2)},"5%",${tComm.toFixed(2)},${tPaidComm.toFixed(2)},${tPendComm.toFixed(2)},${tVendor.toFixed(2)}\n`;
+    const prodTotalRate = tGross > 0 ? `${((tComm / tGross) * 100).toFixed(2)}%` : '0%';
+    csvContent += `"TOTALS","${prodMap.size} products","","",${tUnits},"",${tGross.toFixed(2)},"${prodTotalRate}",${tComm.toFixed(2)},${tPaidComm.toFixed(2)},${tPendComm.toFixed(2)},${tVendor.toFixed(2)}\n`;
   } else {
     // Default: Detailed line-items with Product Fee & 5% Commission
     csvContent = '\uFEFFOrder ID,Order Date,Vendor / Seller,Product Name,SKU,Qty,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),5% Commission (INR),Vendor Net 95% (INR),Payment Status,Order Status\n';
@@ -1246,7 +1264,7 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
           allocated.quantity,
           allocated.unitPrice,
           allocated.lineTotal,
-          '"5%"',
+          `"${allocated.commissionRate ?? 5}%"`,
           allocated.commissionAmount,
           allocated.vendorNetAmount,
           `"${order.paymentStatus || ''}"`,
@@ -1255,7 +1273,8 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
         csvContent += row.join(',') + '\n';
       });
     });
-    csvContent += `"TOTALS","","","","",${tQty},"",${tGross.toFixed(2)},"5%",${tComm.toFixed(2)},${tVendor.toFixed(2)},"",""\n`;
+    const lineTotalRate = tGross > 0 ? `${((tComm / tGross) * 100).toFixed(2)}%` : '0%';
+    csvContent += `"TOTALS","","","","",${tQty},"",${tGross.toFixed(2)},"${lineTotalRate}",${tComm.toFixed(2)},${tVendor.toFixed(2)},"",""\n`;
   }
 
   const filename = `baapoo_mart_sales_${format}_${range.toLowerCase()}_${Date.now()}.csv`;
@@ -1264,9 +1283,14 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
   return res.status(200).send(csvContent);
 });
 
-const buildSalesCommissionWorkbookData = async ({ range = 'TODAY', startDate, endDate, channel = 'ALL' }) => {
+const buildSalesCommissionWorkbookData = async ({ range = 'TODAY', startDate, endDate, channel = 'ALL', paymentStatus = 'ALL', orderStatus = 'ALL', vendorId = '' }) => {
   const { start, end } = parseDateRange(range, startDate, endDate);
-  const orders = await Order.find({ createdAt: { $gte: start, $lte: end } })
+  const query = { createdAt: { $gte: start, $lte: end } };
+  if (paymentStatus && paymentStatus !== 'ALL') query.paymentStatus = paymentStatus.toUpperCase();
+  if (orderStatus && orderStatus !== 'ALL') query.orderStatus = orderStatus.toUpperCase();
+  if (vendorId && mongoose.Types.ObjectId.isValid(vendorId)) query['items.vendorId'] = vendorId;
+
+  const orders = await Order.find(query)
     .populate('userId', 'name email phone')
     .populate('items.vendorId', 'storeName slug')
     .sort({ createdAt: -1 })

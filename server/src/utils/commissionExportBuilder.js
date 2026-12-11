@@ -147,7 +147,12 @@ export const buildCommissionSpreadsheetML = (workbook) => {
         cellInt(productTotals.totalUnitsSold || 0, 'TotalInt', `=SUM(R[-${pCount}]C:R[-1]C)`),
         cellText('', 'TotalLabel'),
         cellNum(productTotals.grossSales || 0, 'TotalCurrency', `=SUM(R[-${pCount}]C:R[-1]C)`),
-        cellText('0.00%', 'TotalLabel'),
+        cellText(
+          (productTotals.grossSales || 0) > 0
+            ? `${(((productTotals.platformCommission || 0) / productTotals.grossSales) * 100).toFixed(2)}%`
+            : '0.00%',
+          'TotalLabel'
+        ),
         cellNum(productTotals.platformCommission || 0, 'TotalCurrency', `=SUM(R[-${pCount}]C:R[-1]C)`),
         cellNum(productTotals.paidCommission || 0, 'TotalCurrency', `=SUM(R[-${pCount}]C:R[-1]C)`),
         cellNum(productTotals.pendingCommission || 0, 'TotalCurrency', `=SUM(R[-${pCount}]C:R[-1]C)`),
@@ -208,7 +213,12 @@ export const buildCommissionSpreadsheetML = (workbook) => {
         cellInt(transactionTotals.totalUnits || 0, 'TotalInt', `=SUM(R[-${txCount}]C:R[-1]C)`),
         cellText('', 'TotalLabel'),
         cellNum(transactionTotals.totalSaleAmount || 0, 'TotalCurrency', `=SUM(R[-${txCount}]C:R[-1]C)`),
-        cellText('0.00%', 'TotalLabel'),
+        cellText(
+          (transactionTotals.totalSaleAmount || 0) > 0
+            ? `${(((transactionTotals.totalPlatformCommission || 0) / transactionTotals.totalSaleAmount) * 100).toFixed(2)}%`
+            : '0.00%',
+          'TotalLabel'
+        ),
         cellNum(transactionTotals.totalPlatformCommission || 0, 'TotalCurrency', `=SUM(R[-${txCount}]C:R[-1]C)`),
         cellNum(transactionTotals.totalVendorShare || 0, 'TotalCurrency', `=SUM(R[-${txCount}]C:R[-1]C)`),
         cellText('', 'TotalLabel'),

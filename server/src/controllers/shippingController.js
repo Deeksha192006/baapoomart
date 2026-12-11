@@ -164,8 +164,10 @@ export const updateVendorShippingAddress = asyncWrapper(async (req, res) => {
     await VendorShippingAddress.updateMany(scope.updateFilter, { isDefault: false });
   }
 
-  // If address details changed, reset Shiprocket registration
-  const addressChanged = address.pincode !== pincode || address.addressLine1 !== addressLine1;
+  // Only reset carrier pickup registration when address line or pincode was explicitly changed
+  const pincodeChanged = pincode !== undefined && pincode !== address.pincode;
+  const line1Changed = addressLine1 !== undefined && addressLine1 !== address.addressLine1;
+  const addressChanged = pincodeChanged || line1Changed;
   if (addressChanged) {
     address.shiprocketPickupName = null;
     address.shiprocketRegistrationStatus = 'UNREGISTERED';
@@ -181,7 +183,7 @@ export const updateVendorShippingAddress = asyncWrapper(async (req, res) => {
     addressLine1: addressLine1 || address.addressLine1,
     addressLine2: addressLine2 ?? address.addressLine2,
     city: req.body.city || address.city,
-    cityName: req.body.cityName || address.cityName,
+    cityName: req.body.cityName || req.body.city || address.cityName,
     stateName: req.body.stateName || address.stateName,
     state: toValidObjectId(state) !== null ? toValidObjectId(state) : address.state,
     district: toValidObjectId(district) !== null ? toValidObjectId(district) : address.district,
@@ -486,11 +488,11 @@ export const getOrderShipments = asyncWrapper(async (req, res) => {
 
 export const getVendorShipments = asyncWrapper(async (req, res) => {
   const vendor = await getVendorForUser(req.user._id, req);
-  const { status, awbNumber, suborderId, page = 1, limit = 20 } = req.query;
+  const { status, awbNumber, search, suborderId, page = 1, limit = 20 } = req.query;
 
   const result = await shippingService.getVendorShipments(
     vendor._id,
-    { status, awbNumber, suborderId },
+    { status, awbNumber, search, suborderId },
     parseInt(page),
     parseInt(limit)
   );
@@ -503,10 +505,10 @@ export const getVendorShipments = asyncWrapper(async (req, res) => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 export const adminGetShipments = asyncWrapper(async (req, res) => {
-  const { vendorId, status, awbNumber, courierName, dateFrom, dateTo, page = 1, limit = 20 } = req.query;
+  const { vendorId, status, awbNumber, courierName, search, dateFrom, dateTo, page = 1, limit = 20 } = req.query;
 
   const result = await shippingService.getShipments(
-    { vendorId, status, awbNumber, courierName, dateFrom, dateTo },
+    { vendorId, status, awbNumber, courierName, search, dateFrom, dateTo },
     parseInt(page),
     parseInt(limit)
   );

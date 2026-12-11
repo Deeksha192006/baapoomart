@@ -531,7 +531,7 @@ export const SuperAdminOrderDetail = () => {
               <div className="pt-3 border-t border-slate-100 flex justify-between items-baseline">
                 <span className="font-black text-slate-900">Net Direct Revenue</span>
                 <span className="font-black text-xl text-emerald-600">
-                  ₹{(order.grandTotal || order.total || 0).toLocaleString('en-IN')}
+                  ₹{((suborder?.grandTotal ?? ((suborder?.itemsSubtotal || 0) + (suborder?.shippingTotal || 0))) || order.grandTotal || order.total || 0).toLocaleString('en-IN')}
                 </span>
               </div>
             </div>

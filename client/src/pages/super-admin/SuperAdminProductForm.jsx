@@ -37,6 +37,7 @@ export const SuperAdminProductForm = () => {
   const navigate = useNavigate();
 
   const [categories, setCategories] = useState([]);
+  const [vendors, setVendors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -47,6 +48,7 @@ export const SuperAdminProductForm = () => {
 
   const [formData, setFormData] = useState({
     sourceType: 'SUPER_ADMIN', // 'SUPER_ADMIN' | 'VENDOR'
+    vendorId: '',
     name: '',
     description: '',
     shortDescription: '',
@@ -84,14 +86,16 @@ export const SuperAdminProductForm = () => {
       setLoading(true);
       setError('');
 
-      // Fetch categories & settings
-      const [catRes, setRes] = await Promise.all([
+      // Fetch categories, settings, & vendors
+      const [catRes, setRes, prodMetaRes] = await Promise.all([
         api.get('/categories'),
         superAdminService.getSettings(),
+        superAdminService.getProducts({ limit: 1 }).catch(() => ({ vendors: [] })),
       ]);
 
       const catList = catRes.data?.data?.categories || catRes.data?.data || [];
       setCategories(catList);
+      setVendors(prodMetaRes?.vendors || []);
 
       const rate = setRes?.settings?.FAIR_COINS_PER_RUPEE ? Number(setRes.settings.FAIR_COINS_PER_RUPEE) : 10;
       setCoinsPerRupee(rate);
@@ -113,6 +117,7 @@ export const SuperAdminProductForm = () => {
         if (prod) {
           setFormData({
             sourceType: prod.sourceType || 'SUPER_ADMIN',
+            vendorId: prod.vendorId?._id || prod.vendorId || '',
             name: prod.name || '',
             description: prod.description || '',
             shortDescription: prod.shortDescription || '',
@@ -120,7 +125,6 @@ export const SuperAdminProductForm = () => {
             subCategory: prod.subCategory || '',
             brandName: prod.brandName || 'FairKart Direct',
             images: prod.images?.length > 0 ? prod.images : ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop'],
-            imageUrlInput: '',
             mrp: prod.mrp || 0,
             price: prod.price || 0,
             fairCoinPrice: prod.fairCoinPrice || (prod.price * rate),
@@ -164,10 +168,12 @@ export const SuperAdminProductForm = () => {
   };
 
   const compressImage = (file, maxWidth = 1000, maxHeight = 1000, quality = 0.8) => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image file'));
       reader.onload = (e) => {
         const img = new Image();
+        img.onerror = () => reject(new Error('Invalid or corrupted image file'));
         img.onload = () => {
           let width = img.width;
           let height = img.height;
@@ -188,7 +194,8 @@ export const SuperAdminProductForm = () => {
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
 
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+          const outputType = file.type === 'image/png' ? 'image/png' : file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+          const compressedDataUrl = canvas.toDataURL(outputType, quality);
           resolve(compressedDataUrl);
         };
         img.src = e.target.result;
@@ -201,16 +208,28 @@ export const SuperAdminProductForm = () => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
-    for (const file of files) {
+    const remainingSlots = Math.max(0, 5 - formData.images.length);
+    if (remainingSlots === 0) {
+      setError('Maximum 5 images allowed per product');
+      e.target.value = '';
+      return;
+    }
+
+    for (const file of files.slice(0, remainingSlots)) {
       if (!file.type.startsWith('image/')) continue;
+      if (file.size > 5 * 1024 * 1024) {
+        setError(`"${file.name}" exceeds the 5MB limit`);
+        continue;
+      }
       try {
         const compressedBase64 = await compressImage(file);
         setFormData((prev) => ({
           ...prev,
-          images: [...prev.images, compressedBase64],
+          images: [...prev.images, compressedBase64].slice(0, 5),
         }));
       } catch (err) {
         console.error('Failed to process image:', err);
+        setError(err.message || 'Failed to process selected image');
       }
     }
 
@@ -228,15 +247,26 @@ export const SuperAdminProductForm = () => {
     e.preventDefault();
     if (!formData.name.trim()) return setError('Product name is required');
     if (!formData.categoryId) return setError('Please select a category');
+    if (formData.sourceType === 'VENDOR' && !formData.vendorId) {
+      return setError('Please select a Vendor for Vendor Merchant products');
+    }
+    const priceNum = Number(formData.price);
+    const mrpNum = Number(formData.mrp);
+    const stockNum = Number(formData.stock);
+    if (isNaN(priceNum) || priceNum <= 0) return setError('Selling price must be greater than zero');
+    if (isNaN(mrpNum) || mrpNum < priceNum) return setError('MRP must be greater than or equal to selling price');
+    if (isNaN(stockNum) || stockNum < 0) return setError('Stock cannot be negative');
 
     try {
       setSaving(true);
       setError('');
 
+      const { imageUrlInput: _ignoredImageInput, ...cleanFormData } = formData;
       const payload = {
-        ...formData,
-        availableSizes: formData.availableSizes.split(',').map((s) => s.trim()).filter(Boolean),
-        availableColors: formData.availableColors.split(',').map((c) => c.trim()).filter(Boolean),
+        ...cleanFormData,
+        vendorId: cleanFormData.sourceType === 'VENDOR' ? cleanFormData.vendorId : null,
+        availableSizes: String(formData.availableSizes || '').split(',').map((s) => s.trim()).filter(Boolean),
+        availableColors: String(formData.availableColors || '').split(',').map((c) => c.trim()).filter(Boolean),
       };
 
       if (isEdit) {
@@ -366,6 +396,23 @@ export const SuperAdminProductForm = () => {
               </div>
             </label>
           </div>
+          {formData.sourceType === 'VENDOR' && (
+            <div className="pt-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">Assign Vendor Store *</label>
+              <select
+                value={formData.vendorId || ''}
+                onChange={(e) => setFormData({ ...formData, vendorId: e.target.value })}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900"
+              >
+                <option value="">-- Select Approved Vendor --</option>
+                {vendors.map((v) => (
+                  <option key={v._id} value={v._id}>
+                    {v.storeName || v.businessName || 'Vendor'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </motion.div>
 
         {/* 2. Basic Information */}
@@ -548,7 +595,11 @@ export const SuperAdminProductForm = () => {
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-bold"
               >
-                <option value="APPROVED">Active & Published</option>
+                <option value="APPROVED">Approved &amp; Published</option>
+                <option value="ACTIVE">Active &amp; Published</option>
+                <option value="PENDING_APPROVAL">Pending Approval</option>
+                <option value="DRAFT">Draft</option>
+                <option value="REJECTED">Rejected</option>
                 <option value="INACTIVE">Inactive (Hidden)</option>
               </select>
             </div>

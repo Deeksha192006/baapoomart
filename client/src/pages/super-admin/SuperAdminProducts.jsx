@@ -257,6 +257,21 @@ export const SuperAdminProducts = () => {
               ))}
             </select>
 
+            {/* Status Filter */}
+            <select
+              value={status}
+              onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+              className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 font-bold text-slate-700"
+            >
+              <option value="">All Statuses</option>
+              <option value="APPROVED">Approved</option>
+              <option value="ACTIVE">Active</option>
+              <option value="PENDING_APPROVAL">Pending Approval</option>
+              <option value="DRAFT">Draft</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+
             {/* Stock Availability Filter */}
             <select
               value={stockFilter}
@@ -390,10 +405,14 @@ export const SuperAdminProducts = () => {
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
                               p.status === 'APPROVED' || p.status === 'ACTIVE'
                                 ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                : 'bg-rose-100 text-rose-800 border-rose-200'
+                                : p.status === 'PENDING_APPROVAL'
+                                  ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                  : p.status === 'DRAFT'
+                                    ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                    : 'bg-rose-100 text-rose-800 border-rose-200'
                             }`}
                           >
-                            {p.status === 'APPROVED' || p.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE'}
+                            {p.status === 'APPROVED' ? 'APPROVED' : p.status === 'ACTIVE' ? 'ACTIVE' : (p.status || 'INACTIVE').replace(/_/g, ' ')}
                           </span>
                         </td>
 

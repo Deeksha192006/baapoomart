@@ -112,7 +112,7 @@ export const CommissionExcelViewerModal = ({
         { display: '' },
         { display: oTotals.totalProductsCount || 0, align: 'right', bold: true, formula: `=SUM(E2:E${lastRow})` },
         { display: formatInr(oTotals.totalSalesAmount), align: 'right', bold: true, formula: `=SUM(F2:F${lastRow})` },
-        { display: '0%', align: 'right', bold: true },
+        { display: sumSale > 0 ? `${((sumComm / sumSale) * 100).toFixed(2)}%` : '0%', align: 'right', bold: true },
         { display: formatInr(oTotals.platformFeeAmount), align: 'right', bold: true, formula: `=SUM(H2:H${lastRow})` },
         { display: formatInr(oTotals.remainingAfterPlatformFee), align: 'right', bold: true, formula: `=SUM(I2:I${lastRow})` },
         { display: 'Dynamic', align: 'right', bold: true },
@@ -138,9 +138,9 @@ export const CommissionExcelViewerModal = ({
           { display: 'Total product sales value (Qty x Product Unit Price)', raw: '' },
         ],
         [
-          { display: 'Total 5% Commission (INR)', raw: 'Total 5% Commission', bold: true },
-          { display: formatInr(pTotals.platformCommission), raw: pTotals.platformCommission || 0, align: 'right', bold: true, highlight: 'rose', formula: '=ROUND(B2*5%,2)' },
-          { display: '5% commission across all active sold products', raw: '' },
+          { display: 'Total Product Commission (INR)', raw: 'Total Product Commission', bold: true },
+          { display: formatInr(pTotals.platformCommission), raw: pTotals.platformCommission || 0, align: 'right', bold: true, highlight: 'rose', formula: '=SUM(\'Product Commission (5%)\'!H:H)' },
+          { display: 'Dynamic product commission across all active sold products', raw: '' },
         ],
         [
           { display: 'Paid 5% Commission Collected (INR)', raw: 'Paid Commission Collected', bold: true },
@@ -153,9 +153,9 @@ export const CommissionExcelViewerModal = ({
           { display: '5% commission awaiting customer payment confirmation', raw: '' },
         ],
         [
-          { display: 'Total Vendor Net Share 95% (INR)', raw: 'Vendor Net Share 95%', bold: true },
-          { display: formatInr(pTotals.vendorProceeds), raw: pTotals.vendorProceeds || 0, align: 'right', bold: true, formula: '=B2-B3' },
-          { display: 'Net product proceeds payable after 5% commission deduction', raw: '' },
+          { display: 'Total Vendor Net Share (INR)', raw: 'Vendor Net Share', bold: true },
+          { display: formatInr(pTotals.vendorProceeds), raw: pTotals.vendorProceeds || 0, align: 'right', bold: true, formula: '=B3-B4' },
+          { display: 'Net product proceeds payable after commission deduction', raw: '' },
         ],
       ]);
       return { headers, rows, totalRow: null };
@@ -266,7 +266,7 @@ export const CommissionExcelViewerModal = ({
         { display: sumQty, align: 'right', bold: true, formula: `=SUM(F2:F${lastRow})` },
         { display: '' },
         { display: formatInr(sumSale), align: 'right', bold: true, formula: `=SUM(H2:H${lastRow})` },
-        { display: '0%', align: 'right', bold: true },
+        { display: sumSale > 0 ? `${((sumComm / sumSale) * 100).toFixed(2)}%` : '0%', align: 'right', bold: true },
         { display: formatInr(sumComm), align: 'right', bold: true, highlight: 'rose', formula: `=SUM(J2:J${lastRow})` },
         { display: formatInr(sumVendor), align: 'right', bold: true, highlight: 'emerald', formula: `=SUM(K2:K${lastRow})` },
         { display: '' },
@@ -330,7 +330,7 @@ export const CommissionExcelViewerModal = ({
       { display: sumUnits, align: 'right', bold: true, formula: `=SUM(D2:D${lastRow})` },
       { display: '' },
       { display: formatInr(sumGross), align: 'right', bold: true, formula: `=SUM(F2:F${lastRow})` },
-      { display: '5%', align: 'right', bold: true },
+      { display: sumGross > 0 ? `${((sumComm / sumGross) * 100).toFixed(2)}%` : '0%', align: 'right', bold: true },
       { display: formatInr(sumComm), align: 'right', bold: true, highlight: 'rose', formula: `=SUM(H2:H${lastRow})` },
       { display: formatInr(sumPaidComm), align: 'right', bold: true, highlight: 'emerald', formula: `=SUM(I2:I${lastRow})` },
       { display: formatInr(sumPendingComm), align: 'right', bold: true, formula: `=SUM(J2:J${lastRow})` },

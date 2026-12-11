@@ -31,7 +31,7 @@ export const VendorShipping = () => {
       setError(null);
       const params = {};
       if (statusFilter) params.status = statusFilter;
-      if (searchAwb) params.awbNumber = searchAwb;
+      if (searchAwb) params.search = searchAwb;
 
       const res = await api.get('/shipping/vendor/shipments', { params });
       if (res.data?.success) {
@@ -185,10 +185,10 @@ export const VendorShipping = () => {
           <div className="flex flex-wrap gap-1.5 w-full md:w-auto">
             {[
               { label: 'All Shipments', value: '' },
-              { label: 'Pending / Ready', value: 'READY_TO_SHIP' },
-              { label: 'In Transit', value: 'IN_TRANSIT' },
+              { label: 'Pending / Ready', value: 'DRAFT,CREATED,AWB_ASSIGNED,PICKUP_SCHEDULED,PICKUP_REQUESTED' },
+              { label: 'In Transit', value: 'PICKED_UP,IN_TRANSIT,OUT_FOR_DELIVERY' },
               { label: 'Delivered', value: 'DELIVERED' },
-              { label: 'Returns & RTO', value: 'RTO_INITIATED' },
+              { label: 'Returns & RTO', value: 'RETURN_INITIATED,RETURN_IN_TRANSIT,RETURNED' },
             ].map((tab) => (
               <button
                 key={tab.value}
@@ -328,7 +328,7 @@ export const VendorShipping = () => {
                         ? new Date(shipment.estimatedDeliveryDate).toLocaleDateString()
                         : 'Calculated upon scan'}
                     </p>
-                    <p className="text-slate-500 mt-0.5">Pickup: {shipment.pickupAddress?.pincode || 'Registered'}</p>
+                    <p className="text-slate-500 mt-0.5">Pickup: {shipment.originAddressSnapshot?.pincode || shipment.pickupAddress?.pincode || 'Registered'}</p>
                   </div>
                 </div>
               </div>
