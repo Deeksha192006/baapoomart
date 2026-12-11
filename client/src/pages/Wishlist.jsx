@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
-import { Heart, ShoppingCart, Trash2, ArrowRight, Loader2, Flag } from 'lucide-react';
+import { Heart, ShoppingCart, Trash2, ArrowRight, Loader2, Flag, Share2 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { shareProductOnWhatsApp } from '../utils/whatsappHelper';
 
 export const Wishlist = () => {
   const navigate = useNavigate();
@@ -166,11 +167,11 @@ export const Wishlist = () => {
                 </div>
 
                 {/* Actions */}
-                <div className="p-4 pt-0">
+                <div className="p-4 pt-0 flex items-center gap-2">
                   <button
                     onClick={() => handleAddToCart(product._id)}
                     disabled={addingCartId === product._id}
-                    className="w-full py-2.5 rounded-xl bg-[#ED1C2E] hover:bg-[#D91425] text-white font-black text-xs uppercase tracking-wider shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="flex-1 py-2.5 rounded-xl bg-[#ED1C2E] hover:bg-[#D91425] text-white font-black text-xs uppercase tracking-wider shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {addingCartId === product._id ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -180,6 +181,23 @@ export const Wishlist = () => {
                         <span>Move to Cart</span>
                       </>
                     )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      shareProductOnWhatsApp({
+                        name: product.name,
+                        slug: product.slug,
+                        id: product._id,
+                        price: product.price,
+                        mrp: product.mrp || product.originalPrice,
+                      })
+                    }
+                    aria-label="Share on WhatsApp"
+                    title="Share on WhatsApp"
+                    className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors shrink-0"
+                  >
+                    <Share2 className="w-4 h-4" />
                   </button>
                 </div>
               </motion.div>

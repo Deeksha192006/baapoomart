@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Star, Heart, ShoppingBag, Check, ShieldCheck, Loader2 } from 'lucide-react';
+import { Star, Heart, ShoppingBag, Check, ShieldCheck, Loader2, Share2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import api from '../services/api';
+import { shareProductOnWhatsApp } from '../utils/whatsappHelper';
 
 export const ProductCard = ({
   product,
@@ -87,6 +88,18 @@ export const ProductCard = ({
     }
   };
 
+  const handleShareClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    shareProductOnWhatsApp({
+      name,
+      slug,
+      id: _id,
+      price: sellingPrice,
+      mrp: effectiveMrp,
+    });
+  };
+
   const isIndianProduct = isMadeInIndia || origin === 'India' || origin === 'INDIA';
 
   return (
@@ -121,14 +134,26 @@ export const ProductCard = ({
           )}
         </div>
 
-        {/* Wishlist Button */}
-        <button
-          onClick={handleWishlistClick}
-          aria-label="Save to Wishlist"
-          className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-xl bg-white/90 backdrop-blur-xs border border-slate-200 flex items-center justify-center text-slate-500 hover:text-[#ED1C2E] hover:border-[#ED1C2E]/40 transition-colors shadow-xs"
-        >
-          <Heart className={`w-4 h-4 ${localWishlisted ? 'fill-[#ED1C2E] text-[#ED1C2E]' : ''}`} />
-        </button>
+        {/* Wishlist & WhatsApp Share Buttons */}
+        <div className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
+          <button
+            onClick={handleWishlistClick}
+            aria-label="Save to Wishlist"
+            title="Save to Wishlist"
+            className="w-8 h-8 rounded-xl bg-white/90 backdrop-blur-xs border border-slate-200 flex items-center justify-center text-slate-500 hover:text-[#ED1C2E] hover:border-[#ED1C2E]/40 transition-colors shadow-xs"
+          >
+            <Heart className={`w-4 h-4 ${localWishlisted ? 'fill-[#ED1C2E] text-[#ED1C2E]' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={handleShareClick}
+            aria-label="Share on WhatsApp"
+            title="Share on WhatsApp"
+            className="w-8 h-8 rounded-xl bg-white/90 backdrop-blur-xs border border-slate-200 flex items-center justify-center text-slate-500 hover:text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50/90 transition-colors shadow-xs"
+          >
+            <Share2 className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Out of Stock Ribbon */}
         {stock <= 0 && (

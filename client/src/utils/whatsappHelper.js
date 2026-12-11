@@ -35,3 +35,31 @@ export function openWhatsApp(clickToChatUrl) {
     window.open(clickToChatUrl, '_blank', 'noopener,noreferrer');
   }
 }
+
+export function getProductShareUrl({ slug, id } = {}) {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://baapoomart.com';
+  const identifier = slug || id;
+  return identifier ? `${origin}/products/${encodeURIComponent(identifier)}` : origin;
+}
+
+export function shareProductOnWhatsApp({ name, slug, id, price, mrp } = {}) {
+  if (typeof window === 'undefined') return '';
+  const productUrl = getProductShareUrl({ slug, id });
+  const numericPrice = Number(price);
+  const numericMrp = Number(mrp);
+  const priceText =
+    Number.isFinite(numericPrice) && numericPrice > 0
+      ? ` for ₹${numericPrice.toLocaleString('en-IN')}${
+          Number.isFinite(numericMrp) && numericMrp > numericPrice
+            ? ` (MRP ₹${numericMrp.toLocaleString('en-IN')})`
+            : ''
+        }`
+      : '';
+  const message = `Check out "${name || 'this product'}"${priceText} on BAAPOO MART:\n${productUrl}`;
+  const shareUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  openWhatsApp(shareUrl);
+  return shareUrl;
+}

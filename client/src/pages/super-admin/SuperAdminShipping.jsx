@@ -253,7 +253,7 @@ export const SuperAdminShipping = () => {
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
               <Truck className="w-5 h-5" />
             </div>
-            <span>Logistics & Shiprocket Hub</span>
+            <span>Logistics & Delhivery Hub</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Platform-wide multi-vendor shipping orchestration, AWB assignment, carrier tracking & manifests
@@ -658,7 +658,7 @@ export const SuperAdminShipping = () => {
           </div>
         )}
 
-        {/* Tab Content: Shiprocket API Logs */}
+        {/* Tab Content: Delhivery API Logs */}
         {activeTab === 'exceptions' && (
           <div className="overflow-x-auto">
             {loading ? (
@@ -680,7 +680,7 @@ export const SuperAdminShipping = () => {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-rose-900 uppercase">
-                          {exc.errorCode || exc.exceptionType || 'SHIPROCKET_API_ERROR'}
+                          {exc.errorCode || exc.exceptionType || 'DELHIVERY_API_ERROR'}
                         </span>
                         <span className="text-[11px] text-slate-400">
                           {new Date(exc.createdAt).toLocaleString()}

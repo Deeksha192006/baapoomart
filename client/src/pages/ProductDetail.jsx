@@ -17,12 +17,14 @@ import {
   RotateCcw,
   Flag,
   Share2,
+  Copy,
   Plus,
   Minus,
   Zap
 } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
 import { usePageSeo } from '../utils/usePageSeo';
+import { getProductShareUrl, shareProductOnWhatsApp } from '../utils/whatsappHelper';
 
 export const ProductDetail = () => {
   const { slug } = useParams();
@@ -60,6 +62,7 @@ export const ProductDetail = () => {
   const [reviewSuccessMsg, setReviewSuccessMsg] = useState('');
   const [reviewErrorMsg, setReviewErrorMsg] = useState('');
   const [cartError, setCartError] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
 
   usePageSeo({
     title: product?.name
@@ -397,16 +400,35 @@ export const ProductDetail = () => {
               )}
             </div>
 
-            {/* Wishlist Button */}
-            <button
-              onClick={handleToggleWishlist}
-              disabled={wishlistLoading}
-              aria-label={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
-              className="absolute top-4 right-4 w-9 h-9 rounded-xl bg-white/90 backdrop-blur-xs border border-slate-200 flex items-center justify-center text-slate-500 hover:text-[#ED1C2E] hover:border-[#ED1C2E]/40 transition-colors shadow-xs"
-              title={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
-            >
-              <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-[#ED1C2E] text-[#ED1C2E]' : ''}`} />
-            </button>
+            {/* Wishlist & Share Buttons */}
+            <div className="absolute top-4 right-4 flex flex-col gap-2">
+              <button
+                onClick={handleToggleWishlist}
+                disabled={wishlistLoading}
+                aria-label={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+                className="w-9 h-9 rounded-xl bg-white/90 backdrop-blur-xs border border-slate-200 flex items-center justify-center text-slate-500 hover:text-[#ED1C2E] hover:border-[#ED1C2E]/40 transition-colors shadow-xs"
+                title={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+              >
+                <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-[#ED1C2E] text-[#ED1C2E]' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  shareProductOnWhatsApp({
+                    name: details.name,
+                    slug: product.slug,
+                    id: product._id,
+                    price: details.sellingPrice,
+                    mrp: details.mrp,
+                  })
+                }
+                aria-label="Share on WhatsApp"
+                title="Share on WhatsApp"
+                className="w-9 h-9 rounded-xl bg-white/90 backdrop-blur-xs border border-slate-200 flex items-center justify-center text-slate-500 hover:text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50 transition-colors shadow-xs"
+              >
+                <Share2 className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Thumbnails row */}
@@ -633,6 +655,42 @@ export const ProductDetail = () => {
                     <span>Buy Now</span>
                   </>
                 )}
+              </button>
+            </div>
+
+            {/* Share on WhatsApp & Copy Link */}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  shareProductOnWhatsApp({
+                    name: details.name,
+                    slug: product.slug,
+                    id: product._id,
+                    price: details.sellingPrice,
+                    mrp: details.mrp,
+                  })
+                }
+                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share on WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = getProductShareUrl({ slug: product.slug, id: product._id });
+                  if (navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(url).then(() => {
+                      setLinkCopied(true);
+                      setTimeout(() => setLinkCopied(false), 2000);
+                    });
+                  }
+                }}
+                className="py-2.5 px-4 rounded-xl bg-[#F7F7F9] hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0"
+              >
+                {linkCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                <span>{linkCopied ? 'Link Copied' : 'Copy Link'}</span>
               </button>
             </div>
 
