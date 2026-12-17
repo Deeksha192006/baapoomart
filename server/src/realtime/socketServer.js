@@ -60,7 +60,9 @@ export function attachSocketServer(httpServer) {
       }
 
       const decoded = jwt.verify(rawToken, env.JWT_ACCESS_SECRET);
-      const user = await User.findById(decoded.userId)
+      const decodedUserId = decoded.id || decoded.userId;
+      const decodedTokenVersion = decoded.tokenVersion ?? decoded.tv;
+      const user = await User.findById(decodedUserId)
         .select('_id role status tokenVersion')
         .lean();
 
@@ -68,7 +70,7 @@ export function attachSocketServer(httpServer) {
         return next(new Error('Invalid or inactive account'));
       }
 
-      if (decoded.tv !== undefined && Number(decoded.tv) !== Number(user.tokenVersion || 0)) {
+      if (decodedTokenVersion !== undefined && Number(decodedTokenVersion) !== Number(user.tokenVersion || 0)) {
         return next(new Error('Session invalidated'));
       }
 

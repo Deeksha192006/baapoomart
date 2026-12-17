@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { logoutUser } from '../store/authSlice';
+import { fetchNotifications } from '../store/notificationSlice';
 import { PortalSidebar } from '../components/navigation/PortalSidebar';
 import { superAdminNavGroups } from '../config/navigation';
-import { Menu, Crown } from 'lucide-react';
+import { subscribeSocketEvent } from '../utils/socketClient';
+import { Menu, PhoneCall, X } from 'lucide-react';
 
 export const SuperAdminLayout = () => {
   const { user } = useSelector((state) => state.auth);
@@ -16,6 +18,15 @@ export const SuperAdminLayout = () => {
     return localStorage.getItem('fk_super_admin_sidebar_collapsed') === 'true';
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [liveInquiryAlert, setLiveInquiryAlert] = useState(null);
+
+  useEffect(() => {
+    const unsub = subscribeSocketEvent('franchise:inquiry', (payload) => {
+      setLiveInquiryAlert(payload);
+      dispatch(fetchNotifications({ page: 1, limit: 10 }));
+    });
+    return () => unsub();
+  }, [dispatch]);
 
   const handleToggleCollapse = () => {
     setIsCollapsed((prev) => {
@@ -75,6 +86,38 @@ export const SuperAdminLayout = () => {
 
         {/* Page Content */}
         <main className="flex-1 p-3 sm:p-5 lg:p-6 max-w-[1680px] w-full mx-auto">
+          {liveInquiryAlert && (
+            <div className="mb-4 p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#30358F] text-white flex items-center justify-center shrink-0">
+                  <PhoneCall className="w-4 h-4" />
+                </div>
+                <div className="text-xs text-slate-800 min-w-0">
+                  <div className="font-black text-[#30358F]">New Franchise Call Request</div>
+                  <div className="truncate">
+                    <strong>{liveInquiryAlert.name}</strong> ({liveInquiryAlert.phone}) — {liveInquiryAlert.reason}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link
+                  to="/super-admin/franchise-inquiries"
+                  onClick={() => setLiveInquiryAlert(null)}
+                  className="px-3 py-1.5 rounded-xl bg-[#30358F] hover:bg-[#23276d] text-white text-xs font-bold transition"
+                >
+                  View Request
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setLiveInquiryAlert(null)}
+                  className="p-1 text-slate-400 hover:text-slate-700"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

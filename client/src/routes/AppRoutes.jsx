@@ -150,6 +150,10 @@ const SuperAdminFranchiseApplicationDetail = lazyLoad(
   () => import('../pages/super-admin/SuperAdminFranchiseApplicationDetail'),
   'SuperAdminFranchiseApplicationDetail'
 );
+const SuperAdminFranchiseInquiries = lazyLoad(
+  () => import('../pages/super-admin/SuperAdminFranchiseInquiries'),
+  'SuperAdminFranchiseInquiries'
+);
 const SuperAdminLegalDocuments = lazyLoad(() => import('../pages/super-admin/SuperAdminLegalDocuments'), 'SuperAdminLegalDocuments');
 const SuperAdminDataDeletions = lazyLoad(() => import('../pages/super-admin/SuperAdminDataDeletions'), 'SuperAdminDataDeletions');
 const SuperAdminShipping = lazyLoad(() => import('../pages/super-admin/SuperAdminShipping'), 'SuperAdminShipping');
@@ -316,6 +320,7 @@ export const AppRoutes = () => {
           <Route path="franchise-vendors/:id" element={<SuperAdminFranchiseVendorDetail />} />
           <Route path="franchise-applications" element={<SuperAdminFranchiseApplications />} />
           <Route path="franchise-applications/:id" element={<SuperAdminFranchiseApplicationDetail />} />
+          <Route path="franchise-inquiries" element={<SuperAdminFranchiseInquiries />} />
           <Route path="admins" element={<Navigate to="/super-admin/dashboard" replace />} />
           <Route path="roles" element={<SuperAdminRoles />} />
           <Route path="mlm" element={<SuperAdminMLM />} />

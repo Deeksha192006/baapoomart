@@ -28,6 +28,7 @@ import {
   Network,
   Tag,
   Bell,
+  PhoneCall,
   CheckSquare,
   BarChart3,
   Shield,
@@ -237,6 +238,7 @@ export const superAdminNavGroups = [
     items: [
       { name: 'Franchise Vendor Management', path: '/super-admin/franchise-vendors', icon: Building2, highlight: true },
       { name: 'Franchise Vendor Applications & KYC', path: '/super-admin/franchise-applications', icon: ShieldCheck, highlight: true },
+      { name: 'Franchise Call Requests', path: '/super-admin/franchise-inquiries', icon: PhoneCall, highlight: true },
       { name: 'Users & Customers', path: '/super-admin/users', icon: Users },
       { name: 'Vendors & Reviews', path: '/super-admin/vendors', icon: Store },
     ],

@@ -306,6 +306,19 @@ router.get('/fair-coins/customers', getSuperAdminFairCoinsCustomers);
 router.get('/fair-coins/transactions', getSuperAdminFairCoinsTransactions);
 router.get('/fair-coins/orders', getSuperAdminFairCoinsOrders);
 
+// =========================================================================
+// 21. Franchise Landing Call Requests (Super Admin Feature & Notifications)
+// =========================================================================
+import {
+  getAdminFranchiseInquiries,
+  updateFranchiseInquiryStatus,
+  deleteFranchiseInquiry,
+} from '../controllers/franchiseInquiryController.js';
+
+router.get('/franchise-inquiries', getAdminFranchiseInquiries);
+router.patch('/franchise-inquiries/:id', updateFranchiseInquiryStatus);
+router.delete('/franchise-inquiries/:id', deleteFranchiseInquiry);
+
 export default router;
 
 

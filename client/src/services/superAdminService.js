@@ -446,6 +446,20 @@ export const superAdminService = {
     const res = await api.put('/super-admin/spin-wheel', data);
     return res.data?.data;
   },
+
+  // Franchise Call Requests (Landing Page Inquiries)
+  getFranchiseInquiries: async (params = {}) => {
+    const res = await api.get('/super-admin/franchise-inquiries', { params });
+    return res.data?.data;
+  },
+  updateFranchiseInquiry: async (id, data) => {
+    const res = await api.patch(`/super-admin/franchise-inquiries/${id}`, data);
+    return res.data?.data;
+  },
+  deleteFranchiseInquiry: async (id) => {
+    const res = await api.delete(`/super-admin/franchise-inquiries/${id}`);
+    return res.data?.data;
+  },
 };
 
 

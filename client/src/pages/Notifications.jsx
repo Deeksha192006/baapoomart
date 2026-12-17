@@ -19,6 +19,7 @@ import {
   Flame,
   Award,
   Circle,
+  PhoneCall,
   ArrowLeft,
   ArrowRight,
 } from 'lucide-react';
@@ -82,6 +83,8 @@ export const Notifications = () => {
         return { icon: Flame, color: 'text-rose-600 bg-rose-50 border-rose-200' };
       case 'SPIN_REWARD':
         return { icon: Award, color: 'text-purple-600 bg-purple-50 border-purple-200' };
+      case 'FRANCHISE_CALL_REQUEST':
+        return { icon: PhoneCall, color: 'text-indigo-700 bg-indigo-50 border-indigo-200' };
       default:
         return { icon: Bell, color: 'text-slate-600 bg-slate-100 border-slate-200' };
     }

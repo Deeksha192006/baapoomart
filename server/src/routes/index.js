@@ -46,6 +46,7 @@ import bannerRoutes from './bannerRoutes.js';
 import legalDocumentRoutes from './legalDocumentRoutes.js';
 import invoiceRoutes from './invoiceRoutes.js';
 import vendorSubscriptionInvoiceRoutes from './vendorSubscriptionInvoiceRoutes.js';
+import franchiseInquiryRoutes from './franchiseInquiryRoutes.js';
 
 const router = express.Router();
 
@@ -102,6 +103,7 @@ router.use('/invoices', invoiceRoutes); // DYNAMIC INVOICE GENERATION SYSTEM
 router.use('/vendor-subscriptions/invoices', vendorSubscriptionInvoiceRoutes);
 router.use('/vendor-subscription-invoices', vendorSubscriptionInvoiceRoutes);
 router.use('/franchises', franchiseRoutes);
+router.use('/franchise-inquiries', franchiseInquiryRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/fulfillment', fulfillmentRoutes);
 router.use('/fulfillments', fulfillmentRoutes);

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Building2,
-  Phone,
   ShieldCheck,
   TrendingUp,
   Truck,
@@ -10,14 +9,18 @@ import {
   Headphones,
   CheckCircle2,
   MapPin,
-  Copy,
-  Check,
   Sparkles,
+  User,
+  Mail,
+  Phone,
+  MessageSquare,
+  Send,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
+import api from '../services/api';
 import BrandLogo from '../components/BrandLogo';
 import { usePageSeo } from '../utils/usePageSeo';
-
-const CONTACT_NUMBER = '+919382832238';
 
 const FRANCHISE_BENEFITS = [
   {
@@ -95,22 +98,59 @@ const FRANCHISE_TIERS = [
 ];
 
 export const FranchiseLanding = () => {
-  const [copied, setCopied] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    reason: '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [submittedRecord, setSubmittedRecord] = useState(null);
 
   usePageSeo({
-    title: 'BAAPOO MART Franchise Opportunity — Benefits & Contact',
+    title: 'BAAPOO MART Franchise Opportunity — Benefits & Inquiry Form',
     description:
-      'Explore BAAPOO MART Franchise benefits for State, District, and Taluk partners. Contact our franchise desk directly.',
+      'Explore BAAPOO MART Franchise benefits for State, District, and Taluk partners and submit a franchise callback request.',
     canonicalPath: '/franchise',
   });
 
-  const handleCopyNumber = async () => {
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitError('');
+
+    const name = formData.name.trim();
+    const email = formData.email.trim();
+    const phone = formData.phone.trim();
+    const reason = formData.reason.trim();
+
+    if (name.length < 2) {
+      setSubmitError('Please enter your full name.');
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setSubmitError('Please enter a valid email address.');
+      return;
+    }
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+      setSubmitError('Please enter a valid 10 to 15 digit phone number.');
+      return;
+    }
+    if (reason.length < 5) {
+      setSubmitError('Please describe your reason for the call (minimum 5 characters).');
+      return;
+    }
+
     try {
-      await navigator.clipboard.writeText(CONTACT_NUMBER);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback ignored when clipboard permission is unavailable
+      setSubmitting(true);
+      const res = await api.post('/franchise-inquiries', { name, email, phone, reason });
+      setSubmittedRecord(res.data?.data?.inquiry || { name, email, phone, reason });
+      setFormData({ name: '', email: '', phone: '', reason: '' });
+    } catch (err) {
+      setSubmitError(err.response?.data?.message || 'Unable to submit your request right now. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -128,11 +168,11 @@ export const FranchiseLanding = () => {
           </div>
 
           <a
-            href={`tel:${CONTACT_NUMBER}`}
+            href="#franchise-inquiry-form"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#30358F] to-[#20246a] hover:from-[#20246a] hover:to-[#151842] text-white text-xs sm:text-sm font-black shadow-md shadow-indigo-900/15 transition"
           >
-            <Phone className="w-4 h-4 text-[#F7941D]" />
-            <span>{CONTACT_NUMBER}</span>
+            <Send className="w-3.5 h-3.5 text-[#F7941D]" />
+            <span>Request a Call</span>
           </a>
         </div>
       </header>
@@ -163,11 +203,11 @@ export const FranchiseLanding = () => {
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <a
-                  href={`tel:${CONTACT_NUMBER}`}
+                  href="#franchise-inquiry-form"
                   className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#ED1C2E] to-[#F7941D] hover:from-[#d01727] hover:to-[#e08316] text-white font-black text-sm shadow-xl shadow-red-900/25 transition"
                 >
-                  <Phone className="w-4 h-4" />
-                  <span>Call Franchise Desk: {CONTACT_NUMBER}</span>
+                  <Send className="w-4 h-4" />
+                  <span>Request Franchise Callback</span>
                 </a>
                 <a
                   href="#franchise-benefits"
@@ -207,26 +247,14 @@ export const FranchiseLanding = () => {
                   </li>
                 </ul>
 
-                <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-blue-200 block">
-                      Direct Contact Number
-                    </span>
-                    <a
-                      href={`tel:${CONTACT_NUMBER}`}
-                      className="text-lg font-black font-mono text-white hover:text-[#F7941D] transition"
-                    >
-                      {CONTACT_NUMBER}
-                    </a>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyNumber}
-                    className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                <div className="pt-3 border-t border-white/15">
+                  <a
+                    href="#franchise-inquiry-form"
+                    className="w-full py-3 px-4 rounded-xl bg-white text-[#30358F] hover:bg-amber-50 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-md transition"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
+                    <Send className="w-4 h-4 text-[#ED1C2E]" />
+                    <span>Fill Inquiry Form Below</span>
+                  </a>
                 </div>
               </div>
             </div>
@@ -305,47 +333,146 @@ export const FranchiseLanding = () => {
           </div>
         </section>
 
-        {/* Contact Section — Contact Number Only */}
-        <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
-          <div className="bg-gradient-to-r from-[#30358F] to-[#1e2260] rounded-3xl p-8 sm:p-10 text-white text-center shadow-xl space-y-5">
-            <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center mx-auto">
-              <Phone className="w-7 h-7 text-[#F7941D]" />
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-black uppercase tracking-widest text-amber-300 block">
-                Franchise Contact Number
+        {/* Franchise Callback Request Form */}
+        <section id="franchise-inquiry-form" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl overflow-hidden">
+            <div className="bg-gradient-to-r from-[#30358F] to-[#1e2260] px-6 sm:px-10 py-7 text-white">
+              <span className="inline-block px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-black uppercase tracking-widest text-amber-300 mb-2">
+                Franchise Callback Form
               </span>
               <h2 className="text-2xl sm:text-3xl font-black">Interested in a BAAPOO MART Franchise?</h2>
-              <p className="text-xs sm:text-sm text-blue-100">
-                Call our official franchise contact number directly to discuss availability and onboarding.
+              <p className="text-xs sm:text-sm text-blue-100 mt-1">
+                Submit your details below and our Super Admin franchise team will be notified immediately to call you back.
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-              <a
-                href={`tel:${CONTACT_NUMBER}`}
-                className="inline-flex items-center gap-3 px-7 py-4 rounded-2xl bg-white text-[#30358F] hover:bg-amber-50 font-black text-lg sm:text-xl font-mono shadow-lg transition"
-              >
-                <Phone className="w-5 h-5 text-[#ED1C2E]" />
-                <span>{CONTACT_NUMBER}</span>
-              </a>
+            <div className="p-6 sm:p-10">
+              {submittedRecord ? (
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-6 sm:p-8 text-center space-y-4">
+                  <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-8 h-8" />
+                  </div>
+                  <h3 className="text-xl font-black text-emerald-950">Callback Request Received!</h3>
+                  <p className="text-xs sm:text-sm text-emerald-800 max-w-md mx-auto leading-relaxed">
+                    Thank you, <strong>{submittedRecord.name}</strong>. Your franchise inquiry has been sent to our Super Admin team. We will contact you shortly on <strong>{submittedRecord.phone}</strong> or <strong>{submittedRecord.email}</strong>.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSubmittedRecord(null)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition"
+                  >
+                    Submit Another Request
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-5">
+                  {submitError && (
+                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{submitError}</span>
+                    </div>
+                  )}
 
-              <button
-                type="button"
-                onClick={handleCopyNumber}
-                className="inline-flex items-center gap-2 px-5 py-4 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-bold transition"
-              >
-                {copied ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? 'Number Copied' : 'Copy Contact Number'}</span>
-              </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div>
+                      <label htmlFor="franchise-name" className="block text-xs font-extrabold text-slate-700 mb-1.5">
+                        Full Name <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                        <input
+                          id="franchise-name"
+                          type="text"
+                          required
+                          value={formData.name}
+                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                          placeholder="Enter your full name"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-[#30358F] focus:bg-white transition"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="franchise-phone" className="block text-xs font-extrabold text-slate-700 mb-1.5">
+                        Phone No <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                        <input
+                          id="franchise-phone"
+                          type="tel"
+                          required
+                          value={formData.phone}
+                          onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                          placeholder="+91 9876543210"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-[#30358F] focus:bg-white transition"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="franchise-email" className="block text-xs font-extrabold text-slate-700 mb-1.5">
+                      Email Address <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                      <input
+                        id="franchise-email"
+                        type="email"
+                        required
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        placeholder="you@example.com"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-[#30358F] focus:bg-white transition"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="franchise-reason" className="block text-xs font-extrabold text-slate-700 mb-1.5">
+                      Reason for the Call <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <MessageSquare className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                      <textarea
+                        id="franchise-reason"
+                        required
+                        rows={4}
+                        value={formData.reason}
+                        onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+                        placeholder="Tell us your preferred territory (State / District / Taluk) and reason for the call..."
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-[#30358F] focus:bg-white transition resize-y"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#ED1C2E] to-[#F7941D] hover:from-[#d01727] hover:to-[#e08316] disabled:opacity-60 text-white font-black text-sm shadow-lg shadow-red-900/15 inline-flex items-center justify-center gap-2 transition"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Submitting Request...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" />
+                        <span>Submit Franchise Call Request</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+              )}
             </div>
           </div>
         </section>
       </main>
 
       <footer className="bg-white border-t border-slate-200 py-5 px-4 text-center text-xs text-slate-500">
-        © {new Date().getFullYear()} BAAPOO MART • Franchise Partnership • Contact: {CONTACT_NUMBER}
+        © {new Date().getFullYear()} BAAPOO MART • Franchise Partnership Program
       </footer>
     </div>
   );
