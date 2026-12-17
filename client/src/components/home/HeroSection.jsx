@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import api from '../../services/api';
 
-export const HeroSection = ({ banners: initialBanners, compact = false }) => {
+export const HeroSection = ({ banners: initialBanners, compact = false, skipInitialFetch = false }) => {
   const [banners, setBanners] = useState(initialBanners || []);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [imageErrorMap, setImageErrorMap] = useState({});
@@ -14,6 +14,8 @@ export const HeroSection = ({ banners: initialBanners, compact = false }) => {
       setBanners(initialBanners);
       return;
     }
+
+    if (skipInitialFetch) return;
 
     if (initialBanners === undefined || (Array.isArray(initialBanners) && initialBanners.length === 0)) {
       let cancelled = false;
@@ -31,7 +33,7 @@ export const HeroSection = ({ banners: initialBanners, compact = false }) => {
         cancelled = true;
       };
     }
-  }, [initialBanners]);
+  }, [initialBanners, skipInitialFetch]);
 
   // Keep slide index within bounds when banners list changes
   useEffect(() => {
@@ -98,6 +100,7 @@ export const HeroSection = ({ banners: initialBanners, compact = false }) => {
                       <img
                         src={imgSrc}
                         alt={banner.altText || banner.title || 'BAAPOO MART Promotional Banner'}
+                        loading={idx === 0 ? 'eager' : 'lazy'}
                         onError={() => setImageErrorMap((prev) => ({ ...prev, [bannerKey]: true }))}
                         className="w-full h-full object-cover object-center select-none"
                       />
@@ -106,6 +109,7 @@ export const HeroSection = ({ banners: initialBanners, compact = false }) => {
                     <img
                       src={imgSrc}
                       alt={banner.altText || banner.title || 'BAAPOO MART Promotional Banner'}
+                      loading={idx === 0 ? 'eager' : 'lazy'}
                       onError={() => setImageErrorMap((prev) => ({ ...prev, [bannerKey]: true }))}
                       className="absolute inset-0 w-full h-full object-cover object-center select-none"
                     />

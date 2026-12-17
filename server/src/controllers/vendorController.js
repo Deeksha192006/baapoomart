@@ -6,6 +6,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { resolveVendorForRequest } from '../utils/resolveVendor.js';
+import { cacheService } from '../services/cacheService.js';
 
 export const registerVendor = asyncWrapper(async (req, res) => {
   const vendor = await vendorService.registerVendor(req.user._id, req.body);
@@ -13,8 +14,20 @@ export const registerVendor = asyncWrapper(async (req, res) => {
 });
 
 export const payVendorActivationFee = asyncWrapper(async (req, res) => {
-  const { paymentMethod, transactionId } = req.body;
-  const vendor = await vendorService.payVendorActivationFee(req.user._id, { paymentMethod, transactionId });
+  const {
+    paymentMethod,
+    transactionId,
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature,
+  } = req.body;
+  const vendor = await vendorService.payVendorActivationFee(req.user._id, {
+    paymentMethod,
+    transactionId,
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature,
+  });
   return res.status(200).json(new ApiResponse(200, { vendor }, 'Vendor platform payment completed successfully! All merchant options are now fully unlocked and enabled.'));
 });
 
@@ -69,10 +82,7 @@ export const getVendorStatusHistory = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorDashboard = asyncWrapper(async (req, res) => {
-  let vendor = await Vendor.findOne({ userId: req.user._id });
-  if (!vendor && (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN')) {
-    vendor = await Vendor.findOne();
-  }
+  const vendor = await resolveVendorForRequest(req);
   if (!vendor) throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
   const dashboardData = await vendorService.getVendorDashboard(vendor._id);
   return res.status(200).json(new ApiResponse(200, dashboardData, 'Vendor dashboard retrieved'));
@@ -81,6 +91,7 @@ export const getVendorDashboard = asyncWrapper(async (req, res) => {
 export const createVendorProduct = asyncWrapper(async (req, res) => {
   const vendor = await vendorService.checkVendorEligibility(req.user._id);
   const product = await productService.createProduct(vendor._id, req.body);
+  await cacheService.invalidatePrefix('products:');
 
   const { logVendorActivity } = await import('../services/vendorActivityService.js');
   await logVendorActivity({
@@ -98,28 +109,21 @@ export const createVendorProduct = asyncWrapper(async (req, res) => {
 });
 
 export const getVendorProducts = asyncWrapper(async (req, res) => {
-  try {
-    const vendorProfile = await vendorService.getVendorProfile(req.user._id);
-    const result = await productService.getVendorProducts(vendorProfile.vendor._id, req.query);
+  const vendor = await resolveVendorForRequest(req, { lean: true });
+  if (vendor) {
+    const result = await productService.getVendorProducts(vendor._id, req.query);
     return res.status(200).json(new ApiResponse(200, result, 'Vendor products retrieved'));
-  } catch (err) {
-    if (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN') {
-      const { Vendor } = await import('../models/Vendor.js');
-      const firstVendor = await Vendor.findOne();
-      if (firstVendor) {
-        const result = await productService.getVendorProducts(firstVendor._id, req.query);
-        return res.status(200).json(new ApiResponse(200, result, 'Vendor products retrieved (Admin view)'));
-      }
-      return res.status(200).json(new ApiResponse(200, {
-        products: [],
-        stats: { total: 0, DRAFT: 0, PENDING_APPROVAL: 0, APPROVED: 0, REJECTED: 0, ACTIVE: 0, INACTIVE: 0 },
-        total: 0,
-        page: 1,
-        pages: 1
-      }, 'No products found'));
-    }
-    throw err;
   }
+  if (req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN') {
+    return res.status(200).json(new ApiResponse(200, {
+      products: [],
+      stats: { total: 0, DRAFT: 0, PENDING_APPROVAL: 0, APPROVED: 0, REJECTED: 0, ACTIVE: 0, INACTIVE: 0 },
+      total: 0,
+      page: 1,
+      pages: 1
+    }, 'No products found'));
+  }
+  throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
 });
 
 export const getVendorProductById = asyncWrapper(async (req, res) => {

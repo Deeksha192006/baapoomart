@@ -70,7 +70,16 @@ export const cartService = {
     });
     
     if (!cart) {
-      cart = await Cart.create({ userId, items: [] });
+      cart = await Cart.findOneAndUpdate(
+        { userId },
+        { $setOnInsert: { userId, items: [] } },
+        { upsert: true, new: true }
+      ).catch(async (err) => {
+        if (err?.code === 11000) {
+          return Cart.findOne({ userId });
+        }
+        throw err;
+      });
     } else {
       cart = await this.recalculateCart(cart);
     }
@@ -149,10 +158,16 @@ export const cartService = {
       throw new ApiError(400, `Insufficient stock. Only ${pricing.stock} items available.`, ERROR_CODES.BAD_REQUEST);
     }
 
-    let cart = await Cart.findOne({ userId });
-    if (!cart) {
-      cart = await Cart.create({ userId, items: [] });
-    }
+    let cart = await Cart.findOneAndUpdate(
+      { userId },
+      { $setOnInsert: { userId, items: [] } },
+      { upsert: true, new: true }
+    ).catch(async (err) => {
+      if (err?.code === 11000) {
+        return Cart.findOne({ userId });
+      }
+      throw err;
+    });
 
     const existingIndex = cart.items.findIndex(
       (item) => item.productId.toString() === productId && item.variantSku === variantSku

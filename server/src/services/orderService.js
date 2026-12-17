@@ -20,9 +20,52 @@ import { moneyUtils } from '../utils/moneyUtils.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { platformCommissionService } from './platformCommissionService.js';
+import { taskQueue } from '../jobs/taskQueue.js';
+import { emitToUser, emitToVendor, emitToAdmins } from '../realtime/socketServer.js';
+
+async function restoreItemsStockAtomic(items = [], { orderId = null, suborderId = null } = {}) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  for (const item of items) {
+    const qty = Number(item.quantity) || 0;
+    if (!item.productId || qty <= 0) continue;
+    const hasVariantSku = Boolean(item.variantSku && String(item.variantSku).trim());
+    if (hasVariantSku) {
+      await Product.updateOne(
+        { _id: item.productId, 'variants.sku': item.variantSku },
+        { $inc: { 'variants.$.stock': qty, stock: qty } }
+      );
+    } else {
+      await Product.updateOne(
+        { _id: item.productId },
+        { $inc: { stock: qty } }
+      );
+    }
+    await StockTransaction.create({
+      productId: item.productId,
+      orderId,
+      suborderId,
+      quantityChange: qty,
+      transactionType: 'RETURN',
+    });
+  }
+}
 
 export const orderService = {
-  async createOrder(userId, { shippingAddressId, shippingAddress, paymentMethod = 'RAZORPAY', fairCoinsToRedeem = 0, selectedItemKeys = [], buyNowItem = null }) {
+  async createOrder(userId, { shippingAddressId, shippingAddress, paymentMethod = 'RAZORPAY', fairCoinsToRedeem = 0, selectedItemKeys = [], buyNowItem = null, idempotencyKey }) {
+    const normalizedIdempotencyKey = idempotencyKey
+      ? String(idempotencyKey).trim().slice(0, 128)
+      : undefined;
+
+    if (normalizedIdempotencyKey) {
+      const existingOrder = await Order.findOne({
+        userId,
+        idempotencyKey: normalizedIdempotencyKey,
+        orderStatus: { $ne: 'CANCELLED' },
+      });
+      if (existingOrder) {
+        return existingOrder;
+      }
+    }
     // Reject Cash on Delivery — only online payments (UPI / NetBanking / Cards via Razorpay) are permitted
     if (String(paymentMethod || 'RAZORPAY').toUpperCase() === 'COD') {
       throw new ApiError(
@@ -126,40 +169,55 @@ export const orderService = {
       throw new ApiError(400, 'Delivery address is required', ERROR_CODES.BAD_REQUEST);
     }
 
-    const orderNumber = `FK${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
-    const publicOrderId = `ORD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const maxTxAttempts = 3;
+    for (let txAttempt = 1; txAttempt <= maxTxAttempts; txAttempt += 1) {
+      const orderNumber = `FK${Date.now()}${Math.floor(100 + Math.random() * 900)}`;
+      const publicOrderId = `ORD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      coinsReserved = false;
 
-    const isReplicaSet = Boolean(
-      mongoose.connection?.client?.topology?.description?.setName ||
-      ['ReplicaSetWithPrimary', 'Sharded'].includes(mongoose.connection?.client?.topology?.description?.type)
-    );
+      const isReplicaSet = Boolean(
+        mongoose.connection?.client?.topology?.description?.setName ||
+        ['ReplicaSetWithPrimary', 'Sharded'].includes(mongoose.connection?.client?.topology?.description?.type)
+      );
 
-    let session = null;
-    let inTransaction = false;
-    if (isReplicaSet) {
-      try {
-        session = await mongoose.startSession();
-        session.startTransaction();
-        inTransaction = true;
-      } catch (_) {
-        session = null;
-        inTransaction = false;
+      let session = null;
+      let inTransaction = false;
+      if (isReplicaSet) {
+        try {
+          session = await mongoose.startSession();
+          session.startTransaction();
+          inTransaction = true;
+        } catch (_) {
+          session = null;
+          inTransaction = false;
+        }
       }
-    }
 
-    const withSession = (query) => (inTransaction && session ? query.session(session) : query);
-    const sessionOption = (opts = {}) => (inTransaction && session ? { ...opts, session } : opts);
-    const createOption = inTransaction && session ? { session } : undefined;
+      const withSession = (query) => (inTransaction && session ? query.session(session) : query);
+      const sessionOption = (opts = {}) => (inTransaction && session ? { ...opts, session } : opts);
+      const createOption = inTransaction && session ? { session } : undefined;
 
-    try {
-      // 3. Calculate items and validate stock strictly inside transaction
+      try {
+      // 3. Calculate items and validate stock strictly inside transaction (single batched Product lookup)
       let itemsSubtotal = 0;
       const items = [];
       const itemsByVendor = {};
 
+      const productIds = [
+        ...new Set(
+          itemsToProcess
+            .map((it) => (it.productId?._id || it.productId)?.toString())
+            .filter(Boolean)
+        ),
+      ];
+      const fetchedProducts = await withSession(
+        Product.find({ _id: { $in: productIds } }).populate('vendorId')
+      );
+      const productMap = new Map(fetchedProducts.map((p) => [p._id.toString(), p]));
+
       for (const item of itemsToProcess) {
-        // Fetch product with session to lock/ensure latest state
-        const prod = await withSession(Product.findById(item.productId._id || item.productId)).populate('vendorId');
+        const lookupId = (item.productId?._id || item.productId)?.toString();
+        const prod = lookupId ? productMap.get(lookupId) : null;
         
         if (!prod || !['APPROVED', 'ACTIVE'].includes(prod.status)) {
           throw new ApiError(400, `Product is no longer available: ${prod?.name || 'Item'}`, ERROR_CODES.BAD_REQUEST);
@@ -280,7 +338,7 @@ export const orderService = {
           code: cart.couponCode,
           userId,
           items: itemsToProcess,
-        });
+        }, inTransaction ? session : null);
 
         if (cart.discountAmount !== validation.discountAmount) {
           throw new ApiError(
@@ -309,7 +367,7 @@ export const orderService = {
 
         // Reserve coins safely for online checkout to prevent concurrent orders from spending the same balance
         if (paymentMethod !== 'COD' && coinsNum > 0) {
-          await fairCoinService.reserveCoins({ userId, amount: coinsNum });
+          await fairCoinService.reserveCoins({ userId, amount: coinsNum }, inTransaction ? session : null);
           coinsReserved = true;
         }
       }
@@ -324,32 +382,39 @@ export const orderService = {
           const { VendorShippingAddress } = await import('../models/VendorShippingAddress.js');
           let computedShipping = 0;
 
-          for (const [vId, vData] of Object.entries(itemsByVendor)) {
-            let originPin = '628502';
-            if (vId && vId !== 'SUPER_ADMIN') {
-              const vAddr = await VendorShippingAddress.findOne({ vendorId: vId, isDefault: true, status: 'ACTIVE' });
-              if (vAddr?.pincode) originPin = vAddr.pincode;
-            } else if (vId === 'SUPER_ADMIN') {
-              const saAddr = await VendorShippingAddress.findOne({ sourceType: 'SUPER_ADMIN', status: 'ACTIVE' }).sort({ isDefault: -1, createdAt: -1 });
-              if (saAddr?.pincode) originPin = saAddr.pincode;
-            }
-
-            let vendorWeightKg = 0;
-            for (const it of vData.items) {
-              const prod = await Product.findById(it.productId).select('weight weightUnit');
-              let unitKg = 0.5;
-              if (prod?.weight > 0) {
-                const unit = (prod.weightUnit || 'KG').toUpperCase();
-                unitKg = unit === 'GRAM' ? prod.weight / 1000 : unit === 'LBS' ? prod.weight * 0.453592 : unit === 'OZ' ? prod.weight * 0.0283495 : prod.weight;
+          const vendorEntries = Object.entries(itemsByVendor);
+          const shippingResults = await Promise.all(
+            vendorEntries.map(async ([vId, vData]) => {
+              let originPin = '628502';
+              if (vId && vId !== 'SUPER_ADMIN') {
+                const vAddr = await VendorShippingAddress.findOne({ vendorId: vId, isDefault: true, status: 'ACTIVE' }).select('pincode').lean();
+                if (vAddr?.pincode) originPin = vAddr.pincode;
+              } else if (vId === 'SUPER_ADMIN') {
+                const saAddr = await VendorShippingAddress.findOne({ sourceType: 'SUPER_ADMIN', status: 'ACTIVE' }).sort({ isDefault: -1, createdAt: -1 }).select('pincode').lean();
+                if (saAddr?.pincode) originPin = saAddr.pincode;
               }
-              vendorWeightKg += unitKg * (Number(it.quantity) || 1);
-            }
-            vendorWeightKg = Math.max(vendorWeightKg, 0.5);
 
-            const serv = await delhiveryProvider.getServiceability(originPin, String(destPin).trim(), vendorWeightKg, 0);
-            const vendorRate = serv?.availableCouriers?.[0]?.rate ? Number(serv.availableCouriers[0].rate) : 45;
-            shippingByVendor[vId] = Math.round(vendorRate * 100) / 100;
-            computedShipping += shippingByVendor[vId];
+              let vendorWeightKg = 0;
+              for (const it of vData.items) {
+                const prod = productMap.get(it.productId.toString());
+                let unitKg = 0.5;
+                if (prod?.weight > 0) {
+                  const unit = (prod.weightUnit || 'KG').toUpperCase();
+                  unitKg = unit === 'GRAM' ? prod.weight / 1000 : unit === 'LBS' ? prod.weight * 0.453592 : unit === 'OZ' ? prod.weight * 0.0283495 : prod.weight;
+                }
+                vendorWeightKg += unitKg * (Number(it.quantity) || 1);
+              }
+              vendorWeightKg = Math.max(vendorWeightKg, 0.5);
+
+              const serv = await delhiveryProvider.getServiceability(originPin, String(destPin).trim(), vendorWeightKg, 0);
+              const vendorRate = serv?.availableCouriers?.[0]?.rate ? Number(serv.availableCouriers[0].rate) : 45;
+              return { vId, rate: Math.round(vendorRate * 100) / 100 };
+            })
+          );
+
+          for (const { vId, rate } of shippingResults) {
+            shippingByVendor[vId] = rate;
+            computedShipping += rate;
           }
 
           if (computedShipping > 0) {
@@ -403,6 +468,7 @@ export const orderService = {
         paymentMethod,
         paymentStatus: 'PENDING',
         orderStatus: paymentMethod === 'COD' ? 'CONFIRMED' : 'PENDING',
+        ...(normalizedIdempotencyKey ? { idempotencyKey: normalizedIdempotencyKey } : {}),
         couponCode: !isBuyNow && cart?.couponCode ? cart.couponCode : '',
         isBuyNow,
         customerAttributionId,
@@ -415,8 +481,7 @@ export const orderService = {
       // 7. Post-order processing for COD immediately
       if (paymentMethod === 'COD') {
         if (targetCouponId) {
-          // A real implementation might need session support in incrementUsageAtomic
-          await couponService.incrementUsageAtomic(targetCouponId);
+          await couponService.incrementUsageAtomic(targetCouponId, inTransaction ? session : null);
         }
 
         if (coinsNum > 0) {
@@ -425,7 +490,7 @@ export const orderService = {
             amount: coinsNum,
             orderId: masterOrder._id,
             orderNumber: masterOrder.orderNumber,
-          });
+          }, inTransaction ? session : null);
         }
 
         let vendorIndex = 1;
@@ -565,18 +630,41 @@ export const orderService = {
 
           // Reduce product stock atomically with concurrency lock & track history
           for (const item of vData.items) {
-            const updatedProduct = await Product.findOneAndUpdate(
-              {
-                _id: item.productId,
-                stock: { $gte: item.quantity },
-                isDeleted: false,
-                status: { $in: ['APPROVED', 'ACTIVE'] },
-              },
-              {
-                $inc: { stock: -item.quantity },
-              },
-              sessionOption({ new: true })
-            );
+            const hasVariantSku = Boolean(item.variantSku && String(item.variantSku).trim());
+            const updatedProduct = hasVariantSku
+              ? await Product.findOneAndUpdate(
+                  {
+                    _id: item.productId,
+                    isDeleted: false,
+                    status: { $in: ['APPROVED', 'ACTIVE'] },
+                    variants: {
+                      $elemMatch: {
+                        sku: item.variantSku,
+                        stock: { $gte: item.quantity },
+                      },
+                    },
+                  },
+                  {
+                    $inc: {
+                      'variants.$.stock': -item.quantity,
+                      stock: -item.quantity,
+                      soldCount: item.quantity,
+                    },
+                  },
+                  sessionOption({ new: true })
+                )
+              : await Product.findOneAndUpdate(
+                  {
+                    _id: item.productId,
+                    stock: { $gte: item.quantity },
+                    isDeleted: false,
+                    status: { $in: ['APPROVED', 'ACTIVE'] },
+                  },
+                  {
+                    $inc: { stock: -item.quantity, soldCount: item.quantity },
+                  },
+                  sessionOption({ new: true })
+                );
 
             if (!updatedProduct) {
               throw new ApiError(
@@ -630,39 +718,85 @@ export const orderService = {
       }
 
       if (paymentMethod === 'COD') {
-        // Run non-critical background jobs outside transaction
-        setTimeout(async () => {
-          try {
+        taskQueue.enqueue(
+          `cod-post-process:${masterOrder._id}`,
+          async () => {
             const { fulfillmentService } = await import('./fulfillmentService.js');
             const { emailService } = await import('./emailService.js');
             await fulfillmentService.createFulfillmentForOrder(masterOrder._id);
-            const createdSuborders = await VendorOrder.find({ parentOrderId: masterOrder._id, vendorId: { $ne: null } }).lean();
+            const createdSuborders = await VendorOrder.find({
+              parentOrderId: masterOrder._id,
+              vendorId: { $ne: null },
+            }).lean();
             for (const so of createdSuborders) {
               await emailService.sendVendorNewOrder({ suborder: so, order: masterOrder });
             }
-            await fairCoinService.processPurchaseReward(userId, masterOrder._id, masterOrder.orderNumber, masterOrder.items || items);
+            await fairCoinService.processPurchaseReward(
+              userId,
+              masterOrder._id,
+              masterOrder.orderNumber,
+              masterOrder.items || items
+            );
             await mlmRewardService.processPurchaseCommission(userId, masterOrder._id, grandTotal);
-          } catch (e) {
-            console.error('Background order tasks failed', e);
-          }
-        }, 0);
+          },
+          { dedupeKey: `cod-post:${masterOrder._id}`, maxAttempts: 3, backoffMs: 1000 }
+        );
       }
+
+      emitToUser(userId, 'order:created', {
+        orderId: masterOrder._id,
+        orderNumber: masterOrder.orderNumber,
+        orderStatus: masterOrder.orderStatus,
+      });
+      emitToAdmins('admin:order_created', {
+        orderId: masterOrder._id,
+        orderNumber: masterOrder.orderNumber,
+        total: masterOrder.grandTotal,
+      });
 
       return masterOrder;
 
-    } catch (error) {
-      if (coinsReserved) {
-        try {
-          await fairCoinService.releaseReservedCoins({ userId, amount: coinsNum });
-        } catch (releaseErr) {
-          console.error('Failed to release reserved coins on order creation error:', releaseErr);
+      } catch (error) {
+        if (coinsReserved && !inTransaction) {
+          try {
+            await fairCoinService.releaseReservedCoins({ userId, amount: coinsNum });
+          } catch (releaseErr) {
+            console.error('Failed to release reserved coins on order creation error:', releaseErr);
+          }
         }
+        if (inTransaction && session) {
+          try {
+            await session.abortTransaction();
+          } catch (_) {}
+          session.endSession();
+        }
+
+        // Duplicate idempotencyKey raced concurrently: return the winner order cleanly
+        if (error?.code === 11000 && normalizedIdempotencyKey) {
+          const winnerOrder = await Order.findOne({
+            userId,
+            idempotencyKey: normalizedIdempotencyKey,
+            orderStatus: { $ne: 'CANCELLED' },
+          });
+          if (winnerOrder) {
+            return winnerOrder;
+          }
+        }
+
+        // Transient MongoDB write conflict (code 112) or TransientTransactionError: retry cleanly
+        const isTransientTx =
+          error?.code === 112 ||
+          (Array.isArray(error?.errorLabels) &&
+            (error.errorLabels.includes('TransientTransactionError') ||
+              error.errorLabels.includes('UnknownTransactionCommitResult')));
+
+        if (isTransientTx && txAttempt < maxTxAttempts) {
+          await new Promise((r) => setTimeout(r, 30 * txAttempt + Math.floor(Math.random() * 40)));
+          continue;
+        }
+
+        throw error;
       }
-      if (inTransaction && session) {
-        await session.abortTransaction();
-        session.endSession();
-      }
-      throw error;
     }
   },
 
@@ -769,6 +903,11 @@ export const orderService = {
         if (status === 'DELIVERED') {
           await platformCommissionService.onOrderDelivered(parentOrder._id);
         } else if (status === 'CANCELLED') {
+          if (parentOrder.paymentStatus === 'PAID' || parentOrder.paymentMethod === 'COD') {
+            await restoreItemsStockAtomic(parentOrder.items, { orderId: parentOrder._id });
+          } else if (parentOrder.fairCoinsUsed > 0) {
+            await fairCoinService.releaseReservedCoins({ userId: parentOrder.userId, amount: parentOrder.fairCoinsUsed });
+          }
           await platformCommissionService.onOrderCancelled(parentOrder._id);
         }
 
@@ -779,6 +918,13 @@ export const orderService = {
           newValue: status,
           ipAddress: ip,
         });
+
+        emitToUser(parentOrder.userId, 'order:status_updated', {
+          orderId: parentOrder._id,
+          orderNumber: parentOrder.orderNumber,
+          orderStatus: status,
+        });
+        emitToAdmins('admin:order_status_updated', { orderId: parentOrder._id, orderStatus: status });
 
         return { order: parentOrder };
       } else {
@@ -797,6 +943,13 @@ export const orderService = {
         if (status === 'DELIVERED') {
           await platformCommissionService.onOrderDelivered(vendorOrder._id);
         } else if (status === 'CANCELLED') {
+          const parent = await Order.findById(vendorOrder.parentOrderId).select('paymentStatus paymentMethod').lean();
+          if (parent?.paymentStatus === 'PAID' || parent?.paymentMethod === 'COD') {
+            await restoreItemsStockAtomic(vendorOrder.items, {
+              orderId: vendorOrder.parentOrderId,
+              suborderId: vendorOrder._id,
+            });
+          }
           await platformCommissionService.onOrderCancelled(vendorOrder._id);
         }
 
@@ -844,6 +997,13 @@ export const orderService = {
       if (status === 'DELIVERED') {
         await platformCommissionService.onOrderDelivered(vendorOrder._id);
       } else if (status === 'CANCELLED') {
+        const parent = await Order.findById(vendorOrder.parentOrderId).select('paymentStatus paymentMethod').lean();
+        if (parent?.paymentStatus === 'PAID' || parent?.paymentMethod === 'COD') {
+          await restoreItemsStockAtomic(vendorOrder.items, {
+            orderId: vendorOrder.parentOrderId,
+            suborderId: vendorOrder._id,
+          });
+        }
         await platformCommissionService.onOrderCancelled(vendorOrder._id);
       }
 
@@ -857,6 +1017,21 @@ export const orderService = {
           await Order.findByIdAndUpdate(vendorOrder.parentOrderId, { orderStatus: 'PROCESSING' });
         }
       }
+
+      emitToUser(vendorOrder.userId, 'order:status_updated', {
+        orderId: vendorOrder.parentOrderId,
+        suborderId: vendorOrder._id,
+        orderStatus: status,
+      });
+      emitToVendor(vendorOrder.vendorId, 'vendor:suborder_updated', {
+        suborderId: vendorOrder._id,
+        status,
+      });
+      emitToAdmins('admin:order_status_updated', {
+        orderId: vendorOrder.parentOrderId,
+        suborderId: vendorOrder._id,
+        orderStatus: status,
+      });
 
       return { vendorOrder };
     }

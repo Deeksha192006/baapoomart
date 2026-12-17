@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Star, Heart, ShoppingBag, Check, ShieldCheck, Loader2, Share2 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -15,6 +15,12 @@ export const ProductCard = ({
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [localWishlisted, setLocalWishlisted] = useState(isWishlisted);
+  const addLockRef = useRef(false);
+  const wishlistLockRef = useRef(false);
+
+  useEffect(() => {
+    setLocalWishlisted(isWishlisted);
+  }, [isWishlisted]);
 
   if (!product) return null;
 
@@ -61,8 +67,9 @@ export const ProductCard = ({
     e.preventDefault();
     e.stopPropagation();
 
-    if (stock <= 0 || adding) return;
+    if (stock <= 0 || adding || addLockRef.current) return;
 
+    addLockRef.current = true;
     setAdding(true);
     try {
       await api.post('/cart/add', {
@@ -70,21 +77,32 @@ export const ProductCard = ({
         quantity: 1,
       });
       setAdded(true);
+      window.dispatchEvent(new CustomEvent('fk:cart-updated'));
       if (onCartUpdated) onCartUpdated();
       setTimeout(() => setAdded(false), 2000);
     } catch (err) {
       console.error('Error adding product to cart:', err);
     } finally {
       setAdding(false);
+      addLockRef.current = false;
     }
   };
 
-  const handleWishlistClick = (e) => {
+  const handleWishlistClick = async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    setLocalWishlisted(!localWishlisted);
-    if (onToggleWishlist) {
-      onToggleWishlist(_id);
+    if (wishlistLockRef.current) return;
+    wishlistLockRef.current = true;
+    const prev = localWishlisted;
+    setLocalWishlisted(!prev);
+    try {
+      if (onToggleWishlist) {
+        await onToggleWishlist(_id);
+      }
+    } catch {
+      setLocalWishlisted(prev);
+    } finally {
+      wishlistLockRef.current = false;
     }
   };
 

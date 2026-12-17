@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { Suspense, useEffect, useState, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -36,7 +36,11 @@ import {
   Send,
   UserX,
 } from 'lucide-react';
-import { CommissionExcelViewerModal } from '../../components/admin/CommissionExcelViewerModal';
+const CommissionExcelViewerModal = React.lazy(() =>
+  import('../../components/admin/CommissionExcelViewerModal').then((mod) => ({
+    default: mod.CommissionExcelViewerModal || mod.default,
+  }))
+);
 import {
   ResponsiveContainer,
   AreaChart,
@@ -130,6 +134,8 @@ export const SuperAdminSalesReport = () => {
   const [idleSearch, setIdleSearch] = useState('');
   const [notifyingIdleId, setNotifyingIdleId] = useState(null);
   const [idleFeedback, setIdleFeedback] = useState('');
+  const idleSearchTimerRef = useRef(null);
+  const initialViewModeMountRef = useRef(true);
 
   // Determine Channel from activeTab
   const currentChannel = useMemo(() => {
@@ -284,7 +290,16 @@ export const SuperAdminSalesReport = () => {
   useEffect(() => {
     if (range === 'CUSTOM' && (!customStart || !customEnd)) return;
     loadAllData();
-  }, [range, currentChannel, paymentStatusFilter, orderStatusFilter, viewMode, vendorFilter]);
+  }, [range, currentChannel, paymentStatusFilter, orderStatusFilter, vendorFilter]);
+
+  useEffect(() => {
+    if (initialViewModeMountRef.current) {
+      initialViewModeMountRef.current = false;
+      return;
+    }
+    if (range === 'CUSTOM' && (!customStart || !customEnd)) return;
+    fetchOrders(1);
+  }, [viewMode]);
 
   // Handle Order Details Inspector Modal
   const openOrderModal = async (orderId) => {
@@ -489,6 +504,18 @@ export const SuperAdminSalesReport = () => {
 
   return (
     <div className="w-full space-y-5 sm:space-y-6 text-slate-800">
+      {error && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs font-semibold flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadAllData}
+            className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700 transition"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* 1. Header Banner */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#30358F] via-[#1E2260] to-[#0F1138] p-4 sm:p-6 lg:p-7 text-white shadow-xl shadow-indigo-950/20">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -1335,6 +1362,7 @@ export const SuperAdminSalesReport = () => {
                               <img
                                 src={item.product.image}
                                 alt={item.product?.name}
+                                loading="lazy"
                                 className="w-8 h-8 rounded-lg object-cover border border-slate-200"
                               />
                             ) : (
@@ -1678,6 +1706,7 @@ export const SuperAdminSalesReport = () => {
                             <img
                               src={p.image}
                               alt={p.productName}
+                              loading="lazy"
                               className="w-9 h-9 rounded-xl object-cover border border-slate-200"
                             />
                           ) : (
@@ -2314,8 +2343,14 @@ export const SuperAdminSalesReport = () => {
                     type="text"
                     value={idleSearch}
                     onChange={(e) => {
-                      setIdleSearch(e.target.value);
-                      fetchIdleCustomersList(e.target.value);
+                      const val = e.target.value;
+                      setIdleSearch(val);
+                      if (idleSearchTimerRef.current) {
+                        clearTimeout(idleSearchTimerRef.current);
+                      }
+                      idleSearchTimerRef.current = setTimeout(() => {
+                        fetchIdleCustomersList(val);
+                      }, 300);
                     }}
                     placeholder="Search idle customers by name, email, or phone..."
                     className="w-full pl-9 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30"
@@ -2417,16 +2452,20 @@ export const SuperAdminSalesReport = () => {
       </AnimatePresence>
 
       {/* In-App Excel Workbook Viewer (No Download Required) */}
-      <CommissionExcelViewerModal
-        open={excelViewerOpen}
-        onClose={() => setExcelViewerOpen(false)}
-        workbook={excelWorkbookData}
-        loading={excelViewerLoading}
-        onDownloadExcel={handleDownloadSalesExcel}
-        onDownloadCsv={() => handleExport('products')}
-        downloadingExcel={downloadingExcel}
-        downloadingCsv={downloadingCsv}
-      />
+      <Suspense fallback={null}>
+        {excelViewerOpen && (
+          <CommissionExcelViewerModal
+            open={excelViewerOpen}
+            onClose={() => setExcelViewerOpen(false)}
+            workbook={excelWorkbookData}
+            loading={excelViewerLoading}
+            onDownloadExcel={handleDownloadSalesExcel}
+            onDownloadCsv={() => handleExport('products')}
+            downloadingExcel={downloadingExcel}
+            downloadingCsv={downloadingCsv}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

@@ -52,7 +52,10 @@ export const login = asyncWrapper(async (req, res) => {
 
 export const refreshToken = asyncWrapper(async (req, res) => {
   const token = req.cookies.refreshToken || req.body.refreshToken;
-  const { user, tokens } = await authService.refreshTokens(token);
+  const { user, tokens } = await authService.refreshTokens(token, {
+    userAgent: req.get('user-agent'),
+    ipAddress: req.ip,
+  });
 
   res.cookie('refreshToken', tokens.refreshToken, COOKIE_OPTIONS);
   return res.status(200).json(
@@ -65,8 +68,9 @@ export const refreshToken = asyncWrapper(async (req, res) => {
 });
 
 export const logout = asyncWrapper(async (req, res) => {
+  const rawRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken || null;
   if (req.user) {
-    await authService.logout(req.user._id);
+    await authService.logout(req.user._id, rawRefreshToken);
   }
   res.clearCookie('refreshToken', COOKIE_OPTIONS);
   return res.status(200).json(new ApiResponse(200, null, 'Logged out successfully'));

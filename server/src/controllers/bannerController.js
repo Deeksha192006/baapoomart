@@ -5,6 +5,7 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { escapeRegex } from '../utils/regex.js';
+import { cacheService } from '../services/cacheService.js';
 
 const DEFAULT_BANNERS = [
   {
@@ -140,23 +141,25 @@ export const getSuperAdminBanners = asyncWrapper(async (req, res) => {
  */
 export const getActiveBanners = asyncWrapper(async (req, res) => {
   await ensureDefaultBanners();
-  const now = new Date();
+  const banners = await cacheService.getOrSet('banners:active', 60, async () => {
+    const now = new Date();
+    return Banner.find({
+      isActive: true,
+      $and: [
+        {
+          $or: [{ startDate: null }, { startDate: { $exists: false } }, { startDate: { $lte: now } }],
+        },
+        {
+          $or: [{ endDate: null }, { endDate: { $exists: false } }, { endDate: { $gte: now } }],
+        },
+      ],
+    })
+      .sort({ displayOrder: 1, createdAt: -1 })
+      .select('title imageUrl heading subtitle buttonLabel buttonDestinationUrl altText displayOrder')
+      .lean();
+  });
 
-  // Find active banners that are either unconstrained by dates or within valid window
-  const banners = await Banner.find({
-    isActive: true,
-    $and: [
-      {
-        $or: [{ startDate: null }, { startDate: { $exists: false } }, { startDate: { $lte: now } }],
-      },
-      {
-        $or: [{ endDate: null }, { endDate: { $exists: false } }, { endDate: { $gte: now } }],
-      },
-    ],
-  })
-    .sort({ displayOrder: 1, createdAt: -1 })
-    .select('title imageUrl heading subtitle buttonLabel buttonDestinationUrl altText displayOrder');
-
+  res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
   return res.status(200).json(
     new ApiResponse(200, { banners }, 'Active banners retrieved successfully')
   );
@@ -255,6 +258,8 @@ function validateBannerImagePayload(sourceType, imageStr) {
     createdBy: req.user?._id,
   });
 
+  await cacheService.del('banners:active');
+
   return res.status(201).json(
     new ApiResponse(201, { banner }, 'Banner created successfully')
   );
@@ -310,6 +315,7 @@ export const updateBanner = asyncWrapper(async (req, res) => {
   if (endDate !== undefined) banner.endDate = endDate ? new Date(endDate) : null;
 
   await banner.save();
+  await cacheService.del('banners:active');
 
   return res.status(200).json(
     new ApiResponse(200, { banner }, 'Banner updated successfully')
@@ -330,6 +336,7 @@ export const updateBannerStatus = asyncWrapper(async (req, res) => {
 
   banner.isActive = typeof isActive === 'boolean' ? isActive : !banner.isActive;
   await banner.save();
+  await cacheService.del('banners:active');
 
   return res.status(200).json(
     new ApiResponse(200, { banner }, `Banner ${banner.isActive ? 'activated' : 'deactivated'} successfully`)
@@ -357,6 +364,8 @@ export const updateBannerDisplayOrder = asyncWrapper(async (req, res) => {
     throw new ApiError(404, 'Banner not found', ERROR_CODES.NOT_FOUND);
   }
 
+  await cacheService.del('banners:active');
+
   return res.status(200).json(
     new ApiResponse(200, { banner }, 'Banner display order updated successfully')
   );
@@ -372,6 +381,8 @@ export const deleteBanner = asyncWrapper(async (req, res) => {
   if (!banner) {
     throw new ApiError(404, 'Banner not found', ERROR_CODES.NOT_FOUND);
   }
+
+  await cacheService.del('banners:active');
 
   return res.status(200).json(
     new ApiResponse(200, { id }, 'Banner deleted successfully')

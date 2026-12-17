@@ -138,6 +138,7 @@ import { getVendorNetwork } from '../controllers/adminVendorNetworkController.js
 import { runPaymentReconciliation } from '../controllers/reconciliationController.js';
 import { getRoles, createRole, updateRole, getAdmins, createAdmin, updateAdmin } from '../controllers/adminManagementController.js';
 import { requirePermission } from '../middleware/permissionMiddleware.js';
+import { requireSuperAdmin } from '../middleware/superAdminMiddleware.js';
 import { mutationLimiter } from '../middleware/rateLimiters.js';
 import {
   getAdminCommissionOverview,
@@ -155,7 +156,7 @@ import {
 const router = express.Router();
 
 router.use(authenticate);
-router.use(authorize('SUPER_ADMIN'));
+router.use(authorize('ADMIN', 'SUPER_ADMIN'));
 
 // Rate limit all mutative (non-GET) admin requests
 router.use((req, res, next) => {
@@ -167,11 +168,11 @@ router.use((req, res, next) => {
 
 // Admin & Role Management (Super Admin authorization strictly required for mutation)
 router.get('/roles', getRoles);
-router.post('/roles', authorize('SUPER_ADMIN'), createRole);
-router.put('/roles/:id', authorize('SUPER_ADMIN'), updateRole);
+router.post('/roles', requireSuperAdmin, createRole);
+router.put('/roles/:id', requireSuperAdmin, updateRole);
 router.get('/admins', getAdmins);
-router.post('/admins', authorize('SUPER_ADMIN'), createAdmin);
-router.put('/admins/:id', authorize('SUPER_ADMIN'), updateAdmin);
+router.post('/admins', requireSuperAdmin, createAdmin);
+router.put('/admins/:id', requireSuperAdmin, updateAdmin);
 
 // Vendor Network
 router.get('/vendors/:vendorId/network', requirePermission('vendor.view'), getVendorNetwork);

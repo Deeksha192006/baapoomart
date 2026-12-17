@@ -101,4 +101,8 @@ customerSubscriptionSchema.pre('save', function (next) {
   next();
 });
 
+customerSubscriptionSchema.index({ customerId: 1, status: 1, createdAt: -1 });
+customerSubscriptionSchema.index({ status: 1, expiryDate: 1 });
+customerSubscriptionSchema.index({ status: 1, expiresAt: 1 });
+
 export const CustomerSubscription = mongoose.model('CustomerSubscription', customerSubscriptionSchema);

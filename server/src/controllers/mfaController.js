@@ -15,6 +15,12 @@ import { logAdminAction } from '../services/auditLogService.js';
 import { env } from '../config/env.js';
 
 const MFA_JWT_SECRET = env.JWT_MFA_SECRET || env.JWT_ACCESS_SECRET;
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
 
 function resolveMfaUser(req) {
   if (req.user) {
@@ -45,6 +51,9 @@ export const setupMFA = asyncWrapper(async (req, res) => {
 
   if (user.role !== ROLES.SUPER_ADMIN) {
     throw new ApiError(403, 'MFA setup is restricted to Super Admin accounts', ERROR_CODES.FORBIDDEN);
+  }
+  if (user.mfaEnabled && !req.user) {
+    throw new ApiError(403, 'MFA is already enabled. Verify with your current authenticator code.', ERROR_CODES.FORBIDDEN);
   }
 
   const secret = generateSecret();
@@ -84,6 +93,9 @@ export const enableMFA = asyncWrapper(async (req, res) => {
   if (user.role !== ROLES.SUPER_ADMIN) {
     throw new ApiError(403, 'Forbidden: Only Super Admins may enable MFA', ERROR_CODES.FORBIDDEN);
   }
+  if (user.mfaEnabled && !req.user) {
+    throw new ApiError(403, 'MFA is already enabled on this account.', ERROR_CODES.FORBIDDEN);
+  }
 
   const plainSecret = decryptSecret(user.mfaSecret);
   if (!plainSecret) {
@@ -116,6 +128,7 @@ export const enableMFA = asyncWrapper(async (req, res) => {
   delete userObj.passwordHash;
   delete userObj.mfaSecret;
 
+  res.cookie('refreshToken', tokens.refreshToken, COOKIE_OPTIONS);
   return res.status(200).json(
     new ApiResponse(
       200,
@@ -141,7 +154,7 @@ export const verifyMFA = asyncWrapper(async (req, res) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(mfaToken, JWT_SECRET);
+    decoded = jwt.verify(mfaToken, MFA_JWT_SECRET);
     if (decoded.type !== 'MFA_PENDING') {
       throw new ApiError(401, 'Invalid MFA token scope', ERROR_CODES.UNAUTHORIZED);
     }
@@ -189,6 +202,7 @@ export const verifyMFA = asyncWrapper(async (req, res) => {
   delete userObj.passwordHash;
   delete userObj.mfaSecret;
 
+  res.cookie('refreshToken', tokens.refreshToken, COOKIE_OPTIONS);
   return res.status(200).json(
     new ApiResponse(
       200,
@@ -257,6 +271,7 @@ export const verifyRecoveryCode = asyncWrapper(async (req, res) => {
   delete userObj.passwordHash;
   delete userObj.mfaSecret;
 
+  res.cookie('refreshToken', tokens.refreshToken, COOKIE_OPTIONS);
   return res.status(200).json(
     new ApiResponse(
       200,

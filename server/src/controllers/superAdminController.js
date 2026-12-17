@@ -16,6 +16,7 @@ import { ROLES, USER_STATUS } from '../constants/roles.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { escapeRegex } from '../utils/regex.js';
 import { logAdminAction } from '../services/auditLogService.js';
+import { cacheService } from '../services/cacheService.js';
 import { SubscriptionPlan } from '../models/SubscriptionPlan.js';
 import { CustomerSubscriptionPlan } from '../models/CustomerSubscriptionPlan.js';
 import { VendorWithdrawal } from '../models/VendorWithdrawal.js';
@@ -41,252 +42,250 @@ import { VendorSettlement } from '../models/VendorSettlement.js';
 // 1. DASHBOARD & OVERVIEW
 // ==========================================
 export const getDashboardStats = asyncWrapper(async (req, res) => {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const endOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, -1);
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const payload = await cacheService.getOrSet('admin:dashboard:stats', 15, async () => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const endOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, -1);
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-  const [
-    totalUsers,
-    activeUsers,
-    suspendedUsers,
-    totalAdmins,
-    totalVendors,
-    totalCustomers,
-    activeCustomers,
-    activeVendors,
-    totalProducts,
-    totalOrders,
-    revenueAgg,
-    fairCoinsAgg,
-    roleCountsAgg,
-    recentAuditLogs,
-    maintenanceSetting,
-    activeCustomerSubsCount,
-    activeVendorSubsCount,
-    activeCustomerSubscriptions,
-    activeVendorSubscriptions,
-    customerSubRevAgg,
-    vendorSubRevAgg,
-    platformCommAgg,
-    referralCommAgg,
-    totalReferralsCount,
-    superAdminDirectSalesAgg,
-    vendorSalesAgg,
-    // --- Additional Customer Purchase Activity & Active Customers queries ---
-    custsPurchasedTodayArr,
-    custsPurchasedYesterdayArr,
-    custsPurchasedThisWeekArr,
-    custsPurchasedThisMonthArr,
-    totalPurchasingCustsArr,
-    custsActiveTodayCount,
-    custsActiveThisWeekCount,
-    custsActiveThisMonthCount,
-    dailyPurchaseTrendAgg,
-    idleCustomersCount,
-  ] = await Promise.all([
-    User.countDocuments(),
-    User.countDocuments({ status: USER_STATUS.ACTIVE }),
-    User.countDocuments({ status: USER_STATUS.SUSPENDED }),
-    User.countDocuments({ role: { $in: [ROLES.ADMIN, ROLES.SUPER_ADMIN] } }),
-    Vendor.countDocuments(),
-    User.countDocuments({ role: ROLES.USER }),
-    User.countDocuments({ role: ROLES.USER, status: USER_STATUS.ACTIVE }),
-    User.countDocuments({ role: ROLES.VENDOR, status: USER_STATUS.ACTIVE }),
-    Product.countDocuments(),
-    Order.countDocuments(),
-    Order.aggregate([
-      { $match: { paymentStatus: { $in: ['COMPLETED', 'PAID'] } } },
-      { $group: { _id: null, total: { $sum: '$grandTotal' } } },
-    ]),
-    User.aggregate([
-      { $group: { _id: null, total: { $sum: '$fairCoinBalance' } } },
-    ]),
-    User.aggregate([
-      { $group: { _id: '$role', count: { $sum: 1 } } },
-    ]),
-    AuditLog.find()
-      .populate('userId', 'name email role')
-      .sort({ createdAt: -1 })
-      .limit(10),
-    Settings.findOne({ key: 'MAINTENANCE_MODE' }),
-    CustomerSubscription.countDocuments({ status: 'ACTIVE' }),
-    Subscription.countDocuments({ status: 'ACTIVE' }),
-    CustomerSubscription.find()
-      .populate('customerId', 'name email phone role status')
-      .populate('planId', 'name price durationDays')
-      .sort({ createdAt: -1 })
-      .limit(20),
-    Subscription.find()
-      .populate('ownerUserId', 'name email phone role status')
-      .populate('planId', 'name price billingCycle')
-      .sort({ createdAt: -1 })
-      .limit(20),
-    CustomerSubscription.aggregate([
-      { $group: { _id: null, total: { $sum: '$planSnapshot.price' } } },
-    ]),
-    Subscription.aggregate([
-      { $group: { _id: null, total: { $sum: '$amount' } } },
-    ]),
-    Commission.aggregate([
-      { $match: { type: 'PLATFORM_COMMISSION' } },
-      { $group: { _id: null, total: { $sum: '$commissionAmount' } } },
-    ]),
-    Commission.aggregate([
-      { $match: { type: { $in: ['NETWORK_COMMISSION', 'MLM_VENDOR_SUBSCRIPTION_COMMISSION', 'MLM_UPLINE_COMMISSION'] } } },
-      { $group: { _id: null, total: { $sum: '$commissionAmount' } } },
-    ]),
-    Referral.countDocuments(),
-    Product.aggregate([
-      { $match: { sourceType: 'SUPER_ADMIN', isDeleted: false } },
-      { $group: { _id: null, total: { $sum: { $multiply: ['$soldCount', '$price'] } }, items: { $sum: '$soldCount' } } },
-    ]),
-    Product.aggregate([
-      { $match: { sourceType: 'VENDOR', isDeleted: false } },
-      { $group: { _id: null, total: { $sum: { $multiply: ['$soldCount', '$price'] } }, items: { $sum: '$soldCount' } } },
-    ]),
+    const countDistinctOrderUsers = async (match = {}) => {
+      const resAgg = await Order.aggregate([
+        ...(Object.keys(match).length ? [{ $match: match }] : []),
+        { $group: { _id: '$userId' } },
+        { $count: 'count' },
+      ]);
+      return resAgg[0]?.count || 0;
+    };
 
-    // Purchase Activity:
-    Order.distinct('userId', { createdAt: { $gte: startOfToday } }),
-    Order.distinct('userId', { createdAt: { $gte: startOfYesterday, $lte: endOfYesterday } }),
-    Order.distinct('userId', { createdAt: { $gte: sevenDaysAgo } }),
-    Order.distinct('userId', { createdAt: { $gte: thirtyDaysAgo } }),
-    Order.distinct('userId'),
-
-    // Active Customers by activity (login / updated / activity):
-    User.countDocuments({ role: ROLES.USER, $or: [{ lastLoginAt: { $gte: startOfToday } }, { updatedAt: { $gte: startOfToday } }] }),
-    User.countDocuments({ role: ROLES.USER, $or: [{ lastLoginAt: { $gte: sevenDaysAgo } }, { updatedAt: { $gte: sevenDaysAgo } }] }),
-    User.countDocuments({ role: ROLES.USER, $or: [{ lastLoginAt: { $gte: thirtyDaysAgo } }, { updatedAt: { $gte: thirtyDaysAgo } }] }),
-
-    // Daily customer purchase trend (last 14 days):
-    Order.aggregate([
-      { $match: { createdAt: { $gte: new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000) } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-          customerCount: { $addToSet: '$userId' },
-          orderCount: { $sum: 1 },
-          totalSales: { $sum: '$grandTotal' },
+    const [
+      totalUsers,
+      activeUsers,
+      suspendedUsers,
+      totalAdmins,
+      totalVendors,
+      totalCustomers,
+      activeCustomers,
+      activeVendors,
+      totalProducts,
+      totalOrders,
+      revenueAgg,
+      fairCoinsAgg,
+      roleCountsAgg,
+      recentAuditLogs,
+      maintenanceSetting,
+      activeCustomerSubsCount,
+      activeVendorSubsCount,
+      activeCustomerSubscriptions,
+      activeVendorSubscriptions,
+      customerSubRevAgg,
+      vendorSubRevAgg,
+      platformCommAgg,
+      referralCommAgg,
+      totalReferralsCount,
+      superAdminDirectSalesAgg,
+      vendorSalesAgg,
+      custsPurchasedTodayCount,
+      custsPurchasedYesterdayCount,
+      custsPurchasedThisWeekCount,
+      custsPurchasedThisMonthCount,
+      totalPurchasingCustsCount,
+      custsActiveTodayCount,
+      custsActiveThisWeekCount,
+      custsActiveThisMonthCount,
+      dailyPurchaseTrendAgg,
+      idleCustomersCount,
+    ] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ status: USER_STATUS.ACTIVE }),
+      User.countDocuments({ status: USER_STATUS.SUSPENDED }),
+      User.countDocuments({ role: { $in: [ROLES.ADMIN, ROLES.SUPER_ADMIN] } }),
+      Vendor.countDocuments(),
+      User.countDocuments({ role: ROLES.USER }),
+      User.countDocuments({ role: ROLES.USER, status: USER_STATUS.ACTIVE }),
+      User.countDocuments({ role: ROLES.VENDOR, status: USER_STATUS.ACTIVE }),
+      Product.countDocuments(),
+      Order.countDocuments(),
+      Order.aggregate([
+        { $match: { paymentStatus: { $in: ['COMPLETED', 'PAID'] } } },
+        { $group: { _id: null, total: { $sum: '$grandTotal' } } },
+      ]),
+      User.aggregate([
+        { $group: { _id: null, total: { $sum: '$fairCoinBalance' } } },
+      ]),
+      User.aggregate([
+        { $group: { _id: '$role', count: { $sum: 1 } } },
+      ]),
+      AuditLog.find()
+        .populate('userId', 'name email role')
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean(),
+      Settings.findOne({ key: 'MAINTENANCE_MODE' }).select('value').lean(),
+      CustomerSubscription.countDocuments({ status: 'ACTIVE' }),
+      Subscription.countDocuments({ status: 'ACTIVE' }),
+      CustomerSubscription.find()
+        .populate('customerId', 'name email phone role status')
+        .populate('planId', 'name price durationDays')
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean(),
+      Subscription.find()
+        .populate('ownerUserId', 'name email phone role status')
+        .populate('planId', 'name price billingCycle')
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean(),
+      CustomerSubscription.aggregate([
+        { $group: { _id: null, total: { $sum: '$planSnapshot.price' } } },
+      ]),
+      Subscription.aggregate([
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      Commission.aggregate([
+        { $match: { type: 'PLATFORM_COMMISSION' } },
+        { $group: { _id: null, total: { $sum: '$commissionAmount' } } },
+      ]),
+      Commission.aggregate([
+        { $match: { type: { $in: ['NETWORK_COMMISSION', 'MLM_VENDOR_SUBSCRIPTION_COMMISSION', 'MLM_UPLINE_COMMISSION'] } } },
+        { $group: { _id: null, total: { $sum: '$commissionAmount' } } },
+      ]),
+      Referral.countDocuments(),
+      Product.aggregate([
+        { $match: { sourceType: 'SUPER_ADMIN', isDeleted: false } },
+        { $group: { _id: null, total: { $sum: { $multiply: ['$soldCount', '$price'] } }, items: { $sum: '$soldCount' } } },
+      ]),
+      Product.aggregate([
+        { $match: { sourceType: 'VENDOR', isDeleted: false } },
+        { $group: { _id: null, total: { $sum: { $multiply: ['$soldCount', '$price'] } }, items: { $sum: '$soldCount' } } },
+      ]),
+      countDistinctOrderUsers({ createdAt: { $gte: startOfToday } }),
+      countDistinctOrderUsers({ createdAt: { $gte: startOfYesterday, $lte: endOfYesterday } }),
+      countDistinctOrderUsers({ createdAt: { $gte: sevenDaysAgo } }),
+      countDistinctOrderUsers({ createdAt: { $gte: thirtyDaysAgo } }),
+      countDistinctOrderUsers(),
+      User.countDocuments({ role: ROLES.USER, $or: [{ lastLoginAt: { $gte: startOfToday } }, { updatedAt: { $gte: startOfToday } }] }),
+      User.countDocuments({ role: ROLES.USER, $or: [{ lastLoginAt: { $gte: sevenDaysAgo } }, { updatedAt: { $gte: sevenDaysAgo } }] }),
+      User.countDocuments({ role: ROLES.USER, $or: [{ lastLoginAt: { $gte: thirtyDaysAgo } }, { updatedAt: { $gte: thirtyDaysAgo } }] }),
+      Order.aggregate([
+        { $match: { createdAt: { $gte: new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000) } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            customerCount: { $addToSet: '$userId' },
+            orderCount: { $sum: 1 },
+            totalSales: { $sum: '$grandTotal' },
+          },
         },
+        { $sort: { _id: 1 } },
+      ]),
+      idleCustomerService.getIdleCustomerCount({ days: 30 }),
+    ]);
+
+    const totalRevenue = revenueAgg[0]?.total || 0;
+    const totalFairCoins = fairCoinsAgg[0]?.total || 0;
+    const roleDistribution = roleCountsAgg.reduce((acc, curr) => {
+      acc[curr._id] = curr.count;
+      return acc;
+    }, {});
+
+    const customerSubscriptionRevenue = customerSubRevAgg[0]?.total || 0;
+    const vendorSubscriptionRevenue = vendorSubRevAgg[0]?.total || 0;
+    const totalSubscriptionRevenue = vendorSubscriptionRevenue + customerSubscriptionRevenue;
+    const superAdminProductSales = superAdminDirectSalesAgg[0]?.total || 0;
+    const superAdminProductItemsSold = superAdminDirectSalesAgg[0]?.items || 0;
+    const vendorProductSales = vendorSalesAgg[0]?.total || 0;
+    const vendorProductItemsSold = vendorSalesAgg[0]?.items || 0;
+    const vendorOrderCommission = platformCommAgg[0]?.total || 0;
+    const vendorTotalEarnings = vendorSubscriptionRevenue + vendorOrderCommission;
+    const referralEarnings = referralCommAgg[0]?.total || 0;
+    const totalSuperAdminEarnings = customerSubscriptionRevenue + vendorTotalEarnings + referralEarnings + superAdminProductSales;
+
+    const isMaintenanceMode =
+      maintenanceSetting?.value === true || maintenanceSetting?.value === 'true';
+
+    const dailyCustomerPurchaseTrend = dailyPurchaseTrendAgg.map((item) => ({
+      date: item._id,
+      customerCount: Array.isArray(item.customerCount) ? item.customerCount.length : 0,
+      orderCount: item.orderCount,
+      totalSales: item.totalSales,
+    }));
+
+    const activeCustomerStats = {
+      totalRegisteredCustomers: totalCustomers,
+      currentlyActiveCustomers: activeCustomers,
+      customersActiveToday: Math.max(custsActiveTodayCount, custsPurchasedTodayCount),
+      customersActiveThisWeek: Math.max(custsActiveThisWeekCount, custsPurchasedThisWeekCount),
+      customersActiveThisMonth: Math.max(custsActiveThisMonthCount, custsPurchasedThisMonthCount),
+      inactiveCustomers: Math.max(0, totalCustomers - activeCustomers),
+      idleCustomers30Days: idleCustomersCount,
+    };
+
+    if (idleCustomersCount > 0) {
+      idleCustomerService.notifySuperAdminsIdleCustomers({ days: 30 }).catch(() => {});
+    }
+
+    const customerPurchaseActivity = {
+      customersPurchasedToday: custsPurchasedTodayCount,
+      customersPurchasedYesterday: custsPurchasedYesterdayCount,
+      customersPurchasedThisWeek: custsPurchasedThisWeekCount,
+      customersPurchasedThisMonth: custsPurchasedThisMonthCount,
+      totalPurchasingCustomers: totalPurchasingCustsCount,
+      dailyPurchaseTrend: dailyCustomerPurchaseTrend,
+    };
+
+    return {
+      metrics: {
+        totalUsers,
+        activeUsers,
+        inactiveUsers: totalUsers - activeUsers,
+        suspendedUsers,
+        totalAdmins,
+        totalVendors,
+        pendingVendors: Math.max(0, totalVendors - activeVendors),
+        totalCustomers,
+        activeCustomers,
+        activeVendors,
+        totalProducts,
+        totalOrders,
+        totalRevenue,
+        totalFairCoins,
+        isMaintenanceMode,
+        activeCustomerSubsCount,
+        activeVendorSubsCount,
+        totalActiveSubscriptions: activeCustomerSubsCount + activeVendorSubsCount,
+        premiumCustomersCount: activeCustomerSubsCount,
+        normalCustomersCount: Math.max(0, totalCustomers - activeCustomerSubsCount),
+        vendorSubscriptionRevenue,
+        customerSubscriptionRevenue,
+        totalSubscriptionRevenue,
+        superAdminProductSales,
+        superAdminProductItemsSold,
+        vendorProductSales,
+        vendorProductItemsSold,
+        customerPurchaseActivity,
+        activeCustomerStats,
+        idleCustomersCount,
+        vendorOrderCommission,
+        vendorTotalEarnings,
+        referralEarnings,
+        totalReferralsCount,
+        totalSuperAdminEarnings,
       },
-      { $sort: { _id: 1 } },
-    ]),
-
-    idleCustomerService.getIdleCustomerCount({ days: 30 }),
-  ]);
-
-  const totalRevenue = revenueAgg[0]?.total || 0;
-  const totalFairCoins = fairCoinsAgg[0]?.total || 0;
-  const roleDistribution = roleCountsAgg.reduce((acc, curr) => {
-    acc[curr._id] = curr.count;
-    return acc;
-  }, {});
-
-  const customerSubscriptionRevenue = customerSubRevAgg[0]?.total || 0;
-  const vendorSubscriptionRevenue = vendorSubRevAgg[0]?.total || 0;
-  const totalSubscriptionRevenue = vendorSubscriptionRevenue + customerSubscriptionRevenue;
-  const superAdminProductSales = superAdminDirectSalesAgg[0]?.total || 0;
-  const superAdminProductItemsSold = superAdminDirectSalesAgg[0]?.items || 0;
-  const vendorProductSales = vendorSalesAgg[0]?.total || 0;
-  const vendorProductItemsSold = vendorSalesAgg[0]?.items || 0;
-  const vendorOrderCommission = platformCommAgg[0]?.total || 0;
-  const vendorTotalEarnings = vendorSubscriptionRevenue + vendorOrderCommission;
-  const referralEarnings = referralCommAgg[0]?.total || 0;
-  const totalSuperAdminEarnings = customerSubscriptionRevenue + vendorTotalEarnings + referralEarnings + superAdminProductSales;
-
-  const isMaintenanceMode =
-    maintenanceSetting?.value === true || maintenanceSetting?.value === 'true';
-
-  const dailyCustomerPurchaseTrend = dailyPurchaseTrendAgg.map((item) => ({
-    date: item._id,
-    customerCount: Array.isArray(item.customerCount) ? item.customerCount.length : 0,
-    orderCount: item.orderCount,
-    totalSales: item.totalSales,
-  }));
-
-  const activeCustomerStats = {
-    totalRegisteredCustomers: totalCustomers,
-    currentlyActiveCustomers: activeCustomers,
-    customersActiveToday: Math.max(custsActiveTodayCount, custsPurchasedTodayArr.length),
-    customersActiveThisWeek: Math.max(custsActiveThisWeekCount, custsPurchasedThisWeekArr.length),
-    customersActiveThisMonth: Math.max(custsActiveThisMonthCount, custsPurchasedThisMonthArr.length),
-    inactiveCustomers: Math.max(0, totalCustomers - activeCustomers),
-    idleCustomers30Days: idleCustomersCount,
-  };
-
-  if (idleCustomersCount > 0) {
-    idleCustomerService.notifySuperAdminsIdleCustomers({ days: 30 }).catch(() => {});
-  }
-
-  const customerPurchaseActivity = {
-    customersPurchasedToday: custsPurchasedTodayArr.length,
-    customersPurchasedYesterday: custsPurchasedYesterdayArr.length,
-    customersPurchasedThisWeek: custsPurchasedThisWeekArr.length,
-    customersPurchasedThisMonth: custsPurchasedThisMonthArr.length,
-    totalPurchasingCustomers: totalPurchasingCustsArr.length,
-    dailyPurchaseTrend: dailyCustomerPurchaseTrend,
-  };
+      roleDistribution,
+      recentAuditLogs,
+      subscriptions: {
+        customerSubscriptions: activeCustomerSubscriptions,
+        vendorSubscriptions: activeVendorSubscriptions,
+      },
+    };
+  });
 
   return res.status(200).json(
     new ApiResponse(
       200,
-      {
-        metrics: {
-          totalUsers,
-          activeUsers,
-          inactiveUsers: totalUsers - activeUsers,
-          suspendedUsers,
-          totalAdmins,
-          totalVendors,
-          pendingVendors: Math.max(0, totalVendors - activeVendors),
-          totalCustomers,
-          activeCustomers,
-          activeVendors,
-          totalProducts,
-          totalOrders,
-          totalRevenue,
-          totalFairCoins,
-          isMaintenanceMode,
-          activeCustomerSubsCount,
-          activeVendorSubsCount,
-          totalActiveSubscriptions: activeCustomerSubsCount + activeVendorSubsCount,
-          premiumCustomersCount: activeCustomerSubsCount,
-          normalCustomersCount: Math.max(0, totalCustomers - activeCustomerSubsCount),
-
-          // 1. Subscription Revenue Summary
-          vendorSubscriptionRevenue,
-          customerSubscriptionRevenue,
-          totalSubscriptionRevenue,
-
-          // Super Admin Direct Product Sales Revenue
-          superAdminProductSales,
-          superAdminProductItemsSold,
-          vendorProductSales,
-          vendorProductItemsSold,
-
-          // 2. Customer Purchase Activity
-          customerPurchaseActivity,
-
-          // 3. Active Customers Analytics
-          activeCustomerStats,
-          idleCustomersCount,
-
-          // Additional Financial Breakdown
-          vendorOrderCommission,
-          vendorTotalEarnings,
-          referralEarnings,
-          totalReferralsCount,
-          totalSuperAdminEarnings,
-        },
-        roleDistribution,
-        recentAuditLogs,
-        subscriptions: {
-          customerSubscriptions: activeCustomerSubscriptions,
-          vendorSubscriptions: activeVendorSubscriptions,
-        },
-      },
+      payload,
       'Super Admin dashboard metrics retrieved successfully'
     )
   );
@@ -961,81 +960,80 @@ export const deleteAdmin = asyncWrapper(async (req, res) => {
 // 4. ANALYTICS & REPORTING
 // ==========================================
 export const getAnalytics = asyncWrapper(async (req, res) => {
-  const [
-    registrationsByMonth,
-    roleDistribution,
-    userStatusDistribution,
-    orderStatusDistribution,
-    revenueByMonth,
-  ] = await Promise.all([
-    // User registrations grouped by month
-    User.aggregate([
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
-          count: { $sum: 1 },
+  const analyticsData = await cacheService.getOrSet('admin:analytics:overview', 20, async () => {
+    const [
+      registrationsByMonth,
+      roleDistribution,
+      userStatusDistribution,
+      orderStatusDistribution,
+      revenueByMonth,
+    ] = await Promise.all([
+      User.aggregate([
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
+            count: { $sum: 1 },
+          },
         },
-      },
-      { $sort: { _id: 1 } },
-      { $limit: 12 },
-    ]),
-    // Role distribution
-    User.aggregate([
-      {
-        $group: {
-          _id: '$role',
-          count: { $sum: 1 },
+        { $sort: { _id: 1 } },
+        { $limit: 12 },
+      ]),
+      User.aggregate([
+        {
+          $group: {
+            _id: '$role',
+            count: { $sum: 1 },
+          },
         },
-      },
-    ]),
-    // User status distribution
-    User.aggregate([
-      {
-        $group: {
-          _id: '$status',
-          count: { $sum: 1 },
+      ]),
+      User.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+          },
         },
-      },
-    ]),
-    // Order status and revenue
-    Order.aggregate([
-      {
-        $group: {
-          _id: '$status',
-          count: { $sum: 1 },
-          totalAmount: { $sum: '$totalAmount' },
+      ]),
+      Order.aggregate([
+        {
+          $group: {
+            _id: '$orderStatus',
+            count: { $sum: 1 },
+            totalAmount: { $sum: { $ifNull: ['$grandTotal', '$total'] } },
+          },
         },
-      },
-    ]),
-    // Monthly revenue
-    Order.aggregate([
-      {
-        $match: {
-          'paymentInfo.status': { $in: ['COMPLETED', 'PAID'] },
+      ]),
+      Order.aggregate([
+        {
+          $match: {
+            paymentStatus: { $in: ['COMPLETED', 'PAID'] },
+          },
         },
-      },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
-          revenue: { $sum: '$totalAmount' },
-          orderCount: { $sum: 1 },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
+            revenue: { $sum: { $ifNull: ['$grandTotal', '$total'] } },
+            orderCount: { $sum: 1 },
+          },
         },
-      },
-      { $sort: { _id: 1 } },
-      { $limit: 12 },
-    ]),
-  ]);
+        { $sort: { _id: 1 } },
+        { $limit: 12 },
+      ]),
+    ]);
+
+    return {
+      registrationsByMonth,
+      roleDistribution,
+      userStatusDistribution,
+      orderStatusDistribution,
+      revenueByMonth,
+    };
+  });
 
   return res.status(200).json(
     new ApiResponse(
       200,
-      {
-        registrationsByMonth,
-        roleDistribution,
-        userStatusDistribution,
-        orderStatusDistribution,
-        revenueByMonth,
-      },
+      analyticsData,
       'Super Admin analytics data retrieved successfully'
     )
   );
@@ -1193,6 +1191,11 @@ export const updateSettings = asyncWrapper(async (req, res) => {
     ipAddress: req.ip,
   });
 
+  if (Object.prototype.hasOwnProperty.call(settings, 'MAINTENANCE_MODE')) {
+    await cacheService.del('setting:MAINTENANCE_MODE');
+  }
+  await cacheService.del('settings:public');
+
   return res.status(200).json(
     new ApiResponse(200, { updated: updatedEntries }, 'Settings updated successfully')
   );
@@ -1209,6 +1212,8 @@ export const toggleMaintenanceMode = asyncWrapper(async (req, res) => {
     { key: 'MAINTENANCE_MODE', value: newStatus, updatedBy: req.user._id },
     { upsert: true, new: true }
   );
+
+  await cacheService.del('setting:MAINTENANCE_MODE');
 
   await logAdminAction({
     userId: req.user._id,
@@ -1699,9 +1704,10 @@ export const deleteSubscriptionPlan = asyncWrapper(async (req, res) => {
 // ==========================================
 export const getPayoutRequests = asyncWrapper(async (req, res) => {
   const { page = 1, limit = 20, status = '' } = req.query;
-  const pageNum = parseInt(page, 10) || 1;
-  const limitNum = parseInt(limit, 10) || 20;
+  const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
   const skip = (pageNum - 1) * limitNum;
+  const fetchWindow = Math.min(skip + limitNum, 1000);
 
   const query = {};
   if (status && status !== 'ALL') query.status = status;
@@ -1726,6 +1732,7 @@ export const getPayoutRequests = asyncWrapper(async (req, res) => {
         populate: { path: 'userId', select: 'name email phone' },
       })
       .sort({ createdAt: -1 })
+      .limit(fetchWindow)
       .lean(),
     VendorWithdrawal.countDocuments(query),
     VendorWithdrawal.aggregate([
@@ -1745,6 +1752,7 @@ export const getPayoutRequests = asyncWrapper(async (req, res) => {
       })
       .populate('suborderId', 'subOrderNumber itemsSubtotal grandTotal')
       .sort({ createdAt: -1 })
+      .limit(fetchWindow)
       .lean(),
     VendorSettlement.countDocuments(settlementQuery),
     VendorSettlement.aggregate([
@@ -2179,6 +2187,13 @@ export const getSalesReport = asyncWrapper(async (req, res) => {
   } else if (range === 'CUSTOM' && startDate && endDate) {
     start = new Date(startDate);
     end = new Date(endDate);
+    const maxSpanMs = 366 * 24 * 60 * 60 * 1000;
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      start = new Date(now.getFullYear(), now.getMonth(), 1);
+      end = new Date();
+    } else if (end.getTime() - start.getTime() > maxSpanMs) {
+      start = new Date(end.getTime() - maxSpanMs);
+    }
   } else {
     start = new Date(now.getFullYear(), now.getMonth(), 1);
     end = new Date();
@@ -2194,9 +2209,26 @@ export const getSalesReport = asyncWrapper(async (req, res) => {
     activeCustCount,
     totalCustCount,
   ] = await Promise.all([
-    Subscription.find(subDateFilter).populate('ownerUserId', 'name email phone role').populate('planId', 'name price'),
-    CustomerSubscription.find(dateFilter).populate('customerId', 'name email phone role').populate('planId', 'name price'),
-    Order.find(dateFilter).populate('userId', 'name email phone role'),
+    Subscription.find(subDateFilter)
+      .select('ownerUserId planId amount startDate createdAt status')
+      .populate('ownerUserId', 'name email phone role')
+      .populate('planId', 'name price')
+      .sort({ createdAt: -1 })
+      .limit(2000)
+      .lean(),
+    CustomerSubscription.find(dateFilter)
+      .select('customerId planId planSnapshot createdAt status')
+      .populate('customerId', 'name email phone role')
+      .populate('planId', 'name price')
+      .sort({ createdAt: -1 })
+      .limit(2000)
+      .lean(),
+    Order.find(dateFilter)
+      .select('orderNumber publicOrderId userId deliveryAddressSnapshot items grandTotal total paymentStatus createdAt')
+      .populate('userId', 'name email phone role')
+      .sort({ createdAt: -1 })
+      .limit(3000)
+      .lean(),
     User.countDocuments({ role: ROLES.USER, status: USER_STATUS.ACTIVE }),
     User.countDocuments({ role: ROLES.USER }),
   ]);
@@ -2651,20 +2683,34 @@ export const updateSuperAdminProductStock = asyncWrapper(async (req, res) => {
   const { id } = req.params;
   const { action = 'ADD', quantity = 0 } = req.body;
 
-  const product = await Product.findById(id);
-  if (!product) throw new ApiError(404, 'Product not found', ERROR_CODES.NOT_FOUND);
-
   const qty = Math.max(0, parseInt(quantity, 10) || 0);
+  let product;
 
   if (action === 'ADD') {
-    product.stock += qty;
+    product = await Product.findByIdAndUpdate(
+      id,
+      { $inc: { stock: qty } },
+      { new: true }
+    );
   } else if (action === 'REDUCE') {
-    product.stock = Math.max(0, product.stock - qty);
+    // Atomically decrement and clamp at 0 using an aggregation pipeline update (MongoDB 4.2+)
+    product = await Product.findOneAndUpdate(
+      { _id: id },
+      [{ $set: { stock: { $max: [0, { $subtract: [{ $ifNull: ['$stock', 0] }, qty] }] } } }],
+      { new: true }
+    );
   } else if (action === 'SET') {
-    product.stock = qty;
+    product = await Product.findByIdAndUpdate(
+      id,
+      { $set: { stock: qty } },
+      { new: true }
+    );
+  } else {
+    product = await Product.findById(id);
   }
 
-  await product.save();
+  if (!product) throw new ApiError(404, 'Product not found', ERROR_CODES.NOT_FOUND);
+  await cacheService.invalidatePrefix('products:');
 
   return res.status(200).json(
     new ApiResponse(200, product, `Stock updated. Current stock: ${product.stock}`)
@@ -2672,19 +2718,43 @@ export const updateSuperAdminProductStock = asyncWrapper(async (req, res) => {
 });
 
 export const getSuperAdminInventory = asyncWrapper(async (req, res) => {
-  const [totalProducts, lowStockProducts, outOfStockProducts, superAdminProducts] = await Promise.all([
+  const [
+    totalProducts,
+    lowStockCount,
+    outOfStockCount,
+    superAdminCount,
+    lowStockProducts,
+    outOfStockProducts,
+    superAdminProducts,
+  ] = await Promise.all([
     Product.countDocuments({ isDeleted: false }),
-    Product.find({ isDeleted: false, stock: { $gt: 0, $lte: 5 } }).populate('categoryId', 'name'),
-    Product.find({ isDeleted: false, stock: 0 }).populate('categoryId', 'name'),
-    Product.find({ isDeleted: false, sourceType: 'SUPER_ADMIN' }).populate('categoryId', 'name'),
+    Product.countDocuments({ isDeleted: false, stock: { $gt: 0, $lte: 5 } }),
+    Product.countDocuments({ isDeleted: false, stock: 0 }),
+    Product.countDocuments({ isDeleted: false, sourceType: 'SUPER_ADMIN' }),
+    Product.find({ isDeleted: false, stock: { $gt: 0, $lte: 5 } })
+      .select('name sku stock mrp price status sourceType categoryId images updatedAt')
+      .populate('categoryId', 'name')
+      .limit(200)
+      .lean(),
+    Product.find({ isDeleted: false, stock: 0 })
+      .select('name sku stock mrp price status sourceType categoryId images updatedAt')
+      .populate('categoryId', 'name')
+      .limit(200)
+      .lean(),
+    Product.find({ isDeleted: false, sourceType: 'SUPER_ADMIN' })
+      .select('name sku stock mrp price status sourceType categoryId images updatedAt')
+      .populate('categoryId', 'name')
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean(),
   ]);
 
   return res.status(200).json(
     new ApiResponse(200, {
       totalProducts,
-      lowStockCount: lowStockProducts.length,
-      outOfStockCount: outOfStockProducts.length,
-      superAdminCount: superAdminProducts.length,
+      lowStockCount,
+      outOfStockCount,
+      superAdminCount,
       lowStockProducts,
       outOfStockProducts,
       superAdminProducts,

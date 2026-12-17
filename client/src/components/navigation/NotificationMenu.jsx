@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Bell, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fetchNotifications, markAsRead, markAllAsRead } from '../../store/notificationSlice';
+import { subscribeSocketEvent } from '../../utils/socketClient';
 
 export const NotificationMenu = ({ portal = 'customer' }) => {
   const dispatch = useDispatch();
@@ -13,10 +14,25 @@ export const NotificationMenu = ({ portal = 'customer' }) => {
 
   useEffect(() => {
     dispatch(fetchNotifications({ page: 1, limit: 5 }));
+    const refreshNotifications = () => dispatch(fetchNotifications({ page: 1, limit: 5 }));
+
+    const unsubConfirmed = subscribeSocketEvent('order:confirmed', refreshNotifications);
+    const unsubStatus = subscribeSocketEvent('order:status_updated', refreshNotifications);
+    const unsubVendor = subscribeSocketEvent('vendor:new_order', refreshNotifications);
+    const unsubAdmin = subscribeSocketEvent('admin:order_paid', refreshNotifications);
+
     const interval = setInterval(() => {
-      dispatch(fetchNotifications({ page: 1, limit: 5 }));
+      if (!document.hidden) {
+        refreshNotifications();
+      }
     }, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      unsubConfirmed();
+      unsubStatus();
+      unsubVendor();
+      unsubAdmin();
+    };
   }, [dispatch]);
 
   useEffect(() => {

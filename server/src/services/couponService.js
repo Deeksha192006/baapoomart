@@ -14,12 +14,13 @@ export const couponService = {
    * @param {Array} params.items - Cart items [{ productId, variantSku, quantity, price }]
    * @returns {Object} Coupon details, discountAmount, eligibleItems
    */
-  async validateCoupon({ code, userId, items }) {
+  async validateCoupon({ code, userId, items }, session = null) {
     if (!code) {
       throw new ApiError(400, 'Coupon code is required', ERROR_CODES.BAD_REQUEST);
     }
 
-    const coupon = await Coupon.findOne({ code: code.toUpperCase(), isActive: true });
+    const withSess = (q) => (session ? q.session(session) : q);
+    const coupon = await withSess(Coupon.findOne({ code: code.toUpperCase(), isActive: true }));
     if (!coupon) {
       throw new ApiError(400, 'Invalid or inactive coupon code', ERROR_CODES.BAD_REQUEST);
     }

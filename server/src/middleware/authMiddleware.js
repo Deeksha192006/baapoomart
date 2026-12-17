@@ -40,6 +40,10 @@ export const authenticate = async (req, res, next) => {
       throw new ApiError(403, 'Account has been closed and deleted per data deletion request', ERROR_CODES.FORBIDDEN);
     }
 
+    if (decoded.tokenVersion !== undefined && Number(decoded.tokenVersion) !== Number(user.tokenVersion || 0)) {
+      throw new ApiError(401, 'Session has been invalidated. Please sign in again.', ERROR_CODES.INVALID_TOKEN);
+    }
+
     req.user = user;
     next();
   } catch (error) {
@@ -64,7 +68,12 @@ export const optionalAuthenticate = async (req, res, next) => {
       const user = await User.findById(decoded.id)
         .select('-passwordHash -mfaSecret -mfaRecoveryCodes')
         .lean();
-      if (user && user.status !== USER_STATUS.SUSPENDED && user.status !== USER_STATUS.DELETED) {
+      if (
+        user &&
+        user.status !== USER_STATUS.SUSPENDED &&
+        user.status !== USER_STATUS.DELETED &&
+        (decoded.tokenVersion === undefined || Number(decoded.tokenVersion) === Number(user.tokenVersion || 0))
+      ) {
         req.user = user;
       }
     } catch (err) {
@@ -86,7 +95,7 @@ export const authorize = (...allowedRoles) => {
       const currentRole = (req.user.role || '').toUpperCase();
       const normalizedAllowed = allowedRoles.map((r) => String(r).toUpperCase());
 
-      if (currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN') {
+      if (currentRole === 'SUPER_ADMIN') {
         return next();
       }
 

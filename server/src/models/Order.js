@@ -113,6 +113,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: { type: String, enum: ['RAZORPAY', 'STRIPE', 'COD'], default: 'RAZORPAY' },
     paymentId: { type: String, default: '' },
+    idempotencyKey: { type: String, default: undefined },
     couponCode: { type: String, default: '' },
     isBuyNow: { type: Boolean, default: false },
     attributedShopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', default: null, index: true },
@@ -141,6 +142,15 @@ orderSchema.index({ paymentStatus: 1, createdAt: -1 });
 orderSchema.index({ orderStatus: 1, createdAt: -1 });
 orderSchema.index({ 'items.vendorId': 1, createdAt: -1 });
 orderSchema.index({ attributedShopId: 1, createdAt: -1 });
+orderSchema.index({ userId: 1, orderStatus: 1, createdAt: -1 });
+orderSchema.index({ userId: 1, couponCode: 1, orderStatus: 1 });
+orderSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string', $gt: '' } },
+  }
+);
 
 export const Order = mongoose.model('Order', orderSchema);
 export default Order;

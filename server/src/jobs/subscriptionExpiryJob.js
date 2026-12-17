@@ -74,5 +74,6 @@ export const runSubscriptionExpiryJob = async () => {
     console.log(`[JOB:SubscriptionExpiry] Finished successfully`);
   } catch (err) {
     console.error(`[JOB:SubscriptionExpiry] Error encountered:`, err);
+    throw err;
   }
 };

@@ -202,9 +202,11 @@ export const fairCoinService = {
   /**
    * Safely reserves Fair Coins during online checkout to prevent concurrent double-spending.
    */
-  async reserveCoins({ userId, amount }) {
+  async reserveCoins({ userId, amount }, session = null) {
     if (!amount || amount <= 0) return null;
     const coinsNum = Math.round(Number(amount));
+    const opts = session ? { new: true, session } : { new: true };
+    const withSess = (q) => (session ? q.session(session) : q);
 
     const updatedUser = await User.findOneAndUpdate(
       {
@@ -219,11 +221,11 @@ export const fairCoinService = {
       {
         $inc: { fairCoinReserved: coinsNum },
       },
-      { new: true }
+      opts
     );
 
     if (!updatedUser) {
-      const u = await User.findById(userId).select('fairCoinBalance fairCoinReserved');
+      const u = await withSess(User.findById(userId).select('fairCoinBalance fairCoinReserved'));
       const avail = Math.max(0, (u?.fairCoinBalance || 0) - (u?.fairCoinReserved || 0));
       throw new ApiError(
         400,
@@ -238,18 +240,22 @@ export const fairCoinService = {
   /**
    * Releases previously reserved Fair Coins if payment fails, is cancelled, or expires.
    */
-  async releaseReservedCoins({ userId, amount }) {
+  async releaseReservedCoins({ userId, amount }, session = null) {
     if (!amount || amount <= 0) return;
     const coinsNum = Math.round(Number(amount));
+    const opts = session ? { session } : {};
 
-    await User.findByIdAndUpdate(userId, {
-      $inc: { fairCoinReserved: -coinsNum },
-    });
+    await User.findByIdAndUpdate(
+      userId,
+      { $inc: { fairCoinReserved: -coinsNum } },
+      opts
+    );
 
     // Safeguard to prevent negative fairCoinReserved
     await User.updateOne(
       { _id: userId, fairCoinReserved: { $lt: 0 } },
-      { $set: { fairCoinReserved: 0 } }
+      { $set: { fairCoinReserved: 0 } },
+      opts
     );
   },
 
@@ -257,23 +263,26 @@ export const fairCoinService = {
    * Finalizes coin redemption after successful online payment.
    * Decrements fairCoinBalance and releases the reservation atomically.
    */
-  async commitRedemption({ userId, amount, orderId, orderNumber, description = '' }) {
+  async commitRedemption({ userId, amount, orderId, orderNumber, description = '' }, session = null) {
     if (!amount || amount <= 0) return null;
     const coinsNum = Math.round(Number(amount));
     const orderRef = orderNumber || orderId?.toString() || '';
     const idempotencyKey = `REDEEMED_${orderId || orderRef}`;
+    const opts = session ? { new: true, session } : { new: true };
+    const sessOnly = session ? { session } : {};
+    const withSess = (q) => (session ? q.session(session) : q);
 
     // Idempotency check: prevent duplicate deduction
-    const existingTx = await CoinTransaction.findOne({
+    const existingTx = await withSess(CoinTransaction.findOne({
       idempotencyKey,
       type: 'REDEEMED',
-    });
+    }));
     if (existingTx) {
       return existingTx;
     }
 
     // Atomically decrement balance and reserved count
-    const userBefore = await User.findById(userId).select('fairCoinBalance');
+    const userBefore = await withSess(User.findById(userId).select('fairCoinBalance'));
     if (!userBefore) throw new ApiError(404, 'User not found', ERROR_CODES.NOT_FOUND);
 
     const balanceBefore = userBefore.fairCoinBalance || 0;
@@ -286,7 +295,7 @@ export const fairCoinService = {
           fairCoinReserved: -coinsNum,
         },
       },
-      { new: true }
+      opts
     );
 
     if (!updatedUser) {
@@ -294,12 +303,12 @@ export const fairCoinService = {
     }
 
     // Safeguard: ensure reserved is not negative
-    await User.updateOne({ _id: userId, fairCoinReserved: { $lt: 0 } }, { $set: { fairCoinReserved: 0 } });
+    await User.updateOne({ _id: userId, fairCoinReserved: { $lt: 0 } }, { $set: { fairCoinReserved: 0 } }, sessOnly);
 
     const balanceAfter = updatedUser.fairCoinBalance;
     const rupeeDiscount = Math.floor(coinsNum / 10);
 
-    const transaction = await CoinTransaction.create({
+    const created = await CoinTransaction.create([{
       userId,
       orderId: orderId || null,
       type: 'REDEEMED',
@@ -312,7 +321,8 @@ export const fairCoinService = {
       idempotencyKey,
       description: description || `Redeemed ${coinsNum} Fair Coins for ₹${rupeeDiscount} discount on order #${orderRef}`,
       status: 'COMPLETED',
-    });
+    }], session ? { session } : undefined);
+    const transaction = created[0];
 
     try {
       await notificationService.createNotification(
@@ -335,19 +345,21 @@ export const fairCoinService = {
   /**
    * For COD orders: directly debits coins on confirmed order placement (no pre-reservation).
    */
-  async debitCoinsCod({ userId, amount, orderId, orderNumber, description = '' }) {
+  async debitCoinsCod({ userId, amount, orderId, orderNumber, description = '' }, session = null) {
     if (!amount || amount <= 0) return null;
     const coinsNum = Math.round(Number(amount));
     const orderRef = orderNumber || orderId?.toString() || '';
     const idempotencyKey = `REDEEMED_${orderId || orderRef}`;
+    const opts = session ? { new: true, session } : { new: true };
+    const withSess = (q) => (session ? q.session(session) : q);
 
-    const existingTx = await CoinTransaction.findOne({
+    const existingTx = await withSess(CoinTransaction.findOne({
       idempotencyKey,
       type: 'REDEEMED',
-    });
+    }));
     if (existingTx) return existingTx;
 
-    const userBefore = await User.findById(userId).select('fairCoinBalance');
+    const userBefore = await withSess(User.findById(userId).select('fairCoinBalance'));
     if (!userBefore) throw new ApiError(404, 'User not found', ERROR_CODES.NOT_FOUND);
 
     const balanceBefore = userBefore.fairCoinBalance || 0;
@@ -357,7 +369,7 @@ export const fairCoinService = {
       {
         $inc: { fairCoinBalance: -coinsNum },
       },
-      { new: true }
+      opts
     );
 
     if (!updatedUser) {
@@ -367,7 +379,7 @@ export const fairCoinService = {
     const balanceAfter = updatedUser.fairCoinBalance;
     const rupeeDiscount = Math.floor(coinsNum / 10);
 
-    const transaction = await CoinTransaction.create({
+    const created = await CoinTransaction.create([{
       userId,
       orderId: orderId || null,
       type: 'REDEEMED',
@@ -380,9 +392,9 @@ export const fairCoinService = {
       idempotencyKey,
       description: description || `Redeemed ${coinsNum} Fair Coins for ₹${rupeeDiscount} discount on order #${orderRef}`,
       status: 'COMPLETED',
-    });
+    }], session ? { session } : undefined);
 
-    return transaction;
+    return created[0];
   },
 
   /**

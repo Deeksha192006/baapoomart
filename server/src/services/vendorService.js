@@ -212,7 +212,7 @@ export const vendorService = {
     }).populate('planId') : null;
 
     const hasActiveSub = Boolean(activeSubscription || activeLegacySub);
-    const [orderAgg, recentOrders, productsCount, withdrawalAgg, location] = await Promise.all([
+    const [orderAgg, recentOrders, productsCount, withdrawalAgg, withdrawals, location] = await Promise.all([
       VendorOrder.aggregate([
         { $match: { vendorId: vendor._id } },
         {
@@ -230,6 +230,7 @@ export const vendorService = {
         { $match: { vendorId: vendor._id, status: 'APPROVED' } },
         { $group: { _id: null, total: { $sum: { $ifNull: ['$amount', 0] } } } },
       ]),
+      VendorWithdrawal.find({ vendorId: vendor._id }).sort({ createdAt: -1 }).limit(10).lean(),
       VendorAddress.findOne({ vendorId: vendor._id }).populate('state district talukArea', 'name').lean(),
     ]);
 

@@ -8,6 +8,8 @@ import { env } from '../config/env.js';
 import { fairCoinService } from './fairCoinService.js';
 import { mlmRewardService } from './mlmRewardService.js';
 import { notificationService } from './notificationService.js';
+import { taskQueue } from '../jobs/taskQueue.js';
+import { emitToUser, emitToVendor, emitToAdmins } from '../realtime/socketServer.js';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 
@@ -96,34 +98,41 @@ export const paymentService = {
     }
 
     let payment;
-    if (orderId) {
-      payment = await Payment.findOne({ orderId });
-    } else if (customerSubscriptionId) {
-      payment = await Payment.findOne({ customerSubscriptionId });
-    } else {
-      payment = await Payment.findOne({ subscriptionId });
-    }
+    const targetQuery = orderId
+      ? { orderId }
+      : customerSubscriptionId
+      ? { customerSubscriptionId }
+      : { subscriptionId };
 
-    if (payment) {
-      payment.transactionId = razorpayOrder.id;
-      payment.razorpayOrderId = razorpayOrder.id;
-      payment.amount = finalAmount;
-      payment.status = 'CREATED';
-      await payment.save();
-    } else {
-      payment = await Payment.create({
-        orderId: orderId || null,
-        subscriptionId: subscriptionId || null,
-        customerSubscriptionId: customerSubscriptionId || null,
-        userId,
-        paymentMethod: 'RAZORPAY',
-        transactionId: razorpayOrder.id,
-        razorpayOrderId: razorpayOrder.id,
-        amount: finalAmount,
-        currency: 'INR',
-        status: 'CREATED',
-      });
-    }
+    payment = await Payment.findOneAndUpdate(
+      { ...targetQuery, status: { $ne: 'CAPTURED' } },
+      {
+        $set: {
+          transactionId: razorpayOrder.id,
+          razorpayOrderId: razorpayOrder.id,
+          amount: finalAmount,
+          currency: 'INR',
+          paymentMethod: 'RAZORPAY',
+          status: 'CREATED',
+        },
+        $setOnInsert: {
+          orderId: orderId || null,
+          subscriptionId: subscriptionId || null,
+          customerSubscriptionId: customerSubscriptionId || null,
+          userId,
+        },
+      },
+      { new: true, upsert: true }
+    ).catch(async (err) => {
+      if (err?.code === 11000) {
+        const existingCaptured = await Payment.findOne({ ...targetQuery, status: 'CAPTURED' });
+        if (existingCaptured) {
+          throw new ApiError(400, 'Payment has already been captured for this transaction', ERROR_CODES.BAD_REQUEST);
+        }
+        return Payment.findOne(targetQuery);
+      }
+      throw err;
+    });
 
     return {
       orderId: orderId || null,
@@ -420,18 +429,44 @@ export const paymentService = {
             saSuborderId = createdSa[0]._id;
 
             for (const item of vItems) {
-              const updatedProduct = await Product.findOneAndUpdate(
-                {
-                  _id: item.productId,
-                  stock: { $gte: item.quantity },
-                  isDeleted: false,
-                  status: { $in: ['APPROVED', 'ACTIVE'] },
-                },
-                {
-                  $inc: { stock: -item.quantity, soldCount: item.quantity },
-                },
-                sessionOption({ new: true })
-              );
+              const hasVariantSku = Boolean(item.variantSku && String(item.variantSku).trim());
+              let updatedProduct = null;
+              if (hasVariantSku) {
+                updatedProduct = await Product.findOneAndUpdate(
+                  {
+                    _id: item.productId,
+                    isDeleted: false,
+                    status: { $in: ['APPROVED', 'ACTIVE'] },
+                    variants: {
+                      $elemMatch: {
+                        sku: item.variantSku,
+                        stock: { $gte: item.quantity },
+                      },
+                    },
+                  },
+                  {
+                    $inc: {
+                      'variants.$.stock': -item.quantity,
+                      stock: -item.quantity,
+                      soldCount: item.quantity,
+                    },
+                  },
+                  sessionOption({ new: true })
+                );
+              } else {
+                updatedProduct = await Product.findOneAndUpdate(
+                  {
+                    _id: item.productId,
+                    stock: { $gte: item.quantity },
+                    isDeleted: false,
+                    status: { $in: ['APPROVED', 'ACTIVE'] },
+                  },
+                  {
+                    $inc: { stock: -item.quantity, soldCount: item.quantity },
+                  },
+                  sessionOption({ new: true })
+                );
+              }
 
               if (!updatedProduct) {
                 throw new ApiError(
@@ -541,18 +576,44 @@ export const paymentService = {
           vendorOrdersToNotify.push({ vendor, suborder: newSuborder });
           
           for (const item of vItems) {
-            const updatedProduct = await Product.findOneAndUpdate(
-              {
-                _id: item.productId,
-                stock: { $gte: item.quantity },
-                isDeleted: false,
-                status: { $in: ['APPROVED', 'ACTIVE'] },
-              },
-              {
-                $inc: { stock: -item.quantity },
-              },
-              sessionOption({ new: true })
-            );
+            const hasVariantSku = Boolean(item.variantSku && String(item.variantSku).trim());
+            let updatedProduct = null;
+            if (hasVariantSku) {
+              updatedProduct = await Product.findOneAndUpdate(
+                {
+                  _id: item.productId,
+                  isDeleted: false,
+                  status: { $in: ['APPROVED', 'ACTIVE'] },
+                  variants: {
+                    $elemMatch: {
+                      sku: item.variantSku,
+                      stock: { $gte: item.quantity },
+                    },
+                  },
+                },
+                {
+                  $inc: {
+                    'variants.$.stock': -item.quantity,
+                    stock: -item.quantity,
+                    soldCount: item.quantity,
+                  },
+                },
+                sessionOption({ new: true })
+              );
+            } else {
+              updatedProduct = await Product.findOneAndUpdate(
+                {
+                  _id: item.productId,
+                  stock: { $gte: item.quantity },
+                  isDeleted: false,
+                  status: { $in: ['APPROVED', 'ACTIVE'] },
+                },
+                {
+                  $inc: { stock: -item.quantity, soldCount: item.quantity },
+                },
+                sessionOption({ new: true })
+              );
+            }
 
             if (!updatedProduct) {
               throw new ApiError(
@@ -575,11 +636,25 @@ export const paymentService = {
         vendorIndex++;
       }
 
+      if (order.couponCode) {
+        try {
+          const { Coupon } = await import('../models/Coupon.js');
+          const { couponService } = await import('./couponService.js');
+          const usedCoupon = await withSession(Coupon.findOne({ code: order.couponCode.toUpperCase() }));
+          if (usedCoupon) {
+            await couponService.incrementUsageAtomic(usedCoupon._id, inTransaction ? session : null);
+          }
+        } catch (couponErr) {
+          if (couponErr?.statusCode === 400) throw couponErr;
+          console.warn('[PaymentService] Coupon increment notice:', couponErr.message);
+        }
+      }
+
       const { financeService } = await import('./financeService.js');
       await financeService.allocateOrderFinances(order._id, inTransaction ? session : null);
 
       const { fulfillmentService } = await import('./fulfillmentService.js');
-      await fulfillmentService.createFulfillmentForOrder(order._id);
+      await fulfillmentService.createFulfillmentForOrder(order._id, inTransaction ? session : null);
 
       if (order.fairCoinsUsed > 0) {
         await fairCoinService.commitRedemption({
@@ -588,7 +663,7 @@ export const paymentService = {
           orderId: order._id,
           orderNumber: order.orderNumber,
           description: `Redeemed ${order.fairCoinsUsed} Fair Coins for order discount`,
-        });
+        }, inTransaction ? session : null);
       }
 
       if (!order.isBuyNow) {
@@ -618,46 +693,73 @@ export const paymentService = {
         session.endSession();
       }
 
-      try {
-        await notificationService.createNotification({
-          userId: payment.userId,
-          title: 'Payment Successful',
-          message: `Your payment of ₹${Number(payment.amount).toFixed(2)} for Order #${order.orderNumber} was processed successfully.`,
-          type: 'PAYMENT_SUCCESS',
-          link: `/account/orders/${order._id}`
-        }, { dedupeKey: `${payment._id}:PAYMENT_SUCCESS` });
+      taskQueue.enqueue(
+        `payment-post-process:${payment._id}`,
+        async () => {
+          await notificationService.createNotification({
+            userId: payment.userId,
+            title: 'Payment Successful',
+            message: `Your payment of ₹${Number(payment.amount).toFixed(2)} for Order #${order.orderNumber} was processed successfully.`,
+            type: 'PAYMENT_SUCCESS',
+            link: `/account/orders/${order._id}`
+          }, { dedupeKey: `${payment._id}:PAYMENT_SUCCESS` });
 
-        await notificationService.createNotification({
-          userId: order.userId,
-          title: 'Order Confirmed',
-          message: `Your order #${order.orderNumber} has been confirmed and is being processed.`,
-          type: 'ORDER_CONFIRMED',
-          link: `/account/orders/${order._id}`
-        }, { dedupeKey: `${order._id}:ORDER_CONFIRMED` });
+          await notificationService.createNotification({
+            userId: order.userId,
+            title: 'Order Confirmed',
+            message: `Your order #${order.orderNumber} has been confirmed and is being processed.`,
+            type: 'ORDER_CONFIRMED',
+            link: `/account/orders/${order._id}`
+          }, { dedupeKey: `${order._id}:ORDER_CONFIRMED` });
 
-        const { emailService } = await import('./emailService.js');
-        await emailService.sendPaymentReceipt(payment, order);
-        await emailService.sendOrderConfirmation(order);
-        // Automatically generate official BAAPOO MART tax invoices
-        import('./invoiceService.js')
-          .then(({ invoiceService }) => invoiceService.generateInvoicesForOrder(order._id))
-          .catch((invErr) => console.error('[InvoiceService] Automatic invoice generation notice:', invErr.message));
+          const { emailService } = await import('./emailService.js');
+          await Promise.allSettled([
+            emailService.sendPaymentReceipt(payment, order),
+            emailService.sendOrderConfirmation(order),
+            import('./invoiceService.js').then(({ invoiceService }) =>
+              invoiceService.generateInvoicesForOrder(order._id)
+            ),
+            ...vendorOrdersToNotify.map(({ vendor: notifVendor, suborder: notifSuborder }) =>
+              emailService.sendVendorNewOrder({ vendor: notifVendor, suborder: notifSuborder, order })
+            ),
+          ]);
+        },
+        { dedupeKey: `payment-post:${payment._id}`, maxAttempts: 3, backoffMs: 1000 }
+      );
 
-        // Notify each vendor via email that they received a new order
-        for (const { vendor: notifVendor, suborder: notifSuborder } of vendorOrdersToNotify) {
-          emailService.sendVendorNewOrder({ vendor: notifVendor, suborder: notifSuborder, order }).catch((err) => {
-            console.warn('[paymentService] Vendor new order email failed:', err.message);
+      // Emit real-time Socket.IO events to authorized user, vendor, and admin rooms
+      emitToUser(order.userId, 'order:confirmed', {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        paymentStatus: 'PAID',
+        orderStatus: 'CONFIRMED',
+      });
+      for (const { vendor: notifVendor, suborder: notifSuborder } of vendorOrdersToNotify) {
+        if (notifVendor?._id) {
+          emitToVendor(notifVendor._id, 'vendor:new_order', {
+            suborderId: notifSuborder._id,
+            subOrderNumber: notifSuborder.subOrderNumber,
+            orderId: order._id,
+            total: notifSuborder.grandTotal,
           });
         }
-      } catch (err) {
-        console.error('Order payment success notifications/emails failed:', err);
       }
+      emitToAdmins('admin:order_paid', {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        amount: payment.amount,
+      });
 
       return payment;
     } catch (error) {
       if (inTransaction && session) {
         await session.abortTransaction();
         session.endSession();
+      } else if (typeof payment !== 'undefined' && payment?._id && payment.status === 'PROCESSING') {
+        await Payment.updateOne(
+          { _id: payment._id, status: 'PROCESSING' },
+          { $set: { status: 'FAILED', failureReason: error.message || 'Verification failed' } }
+        ).catch(() => {});
       }
       throw error;
     }

@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
+import jwt from 'jsonwebtoken';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -42,6 +43,28 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(observabilityMiddleware);
 app.use(compressionMiddleware);
+
+// Enforce bounded request execution window so slow downstream calls cannot exhaust workers
+app.use('/api', (req, res, next) => {
+  if (req.app.get('isShuttingDown')) {
+    return res.status(503).json({
+      success: false,
+      message: 'Server is restarting, please retry shortly.',
+      errorCode: 'SERVER_SHUTTING_DOWN',
+    });
+  }
+  const timeoutMs = Number(process.env.REQUEST_TIMEOUT_MS) || 30000;
+  res.setTimeout(timeoutMs, () => {
+    if (!res.headersSent) {
+      res.status(504).json({
+        success: false,
+        message: 'Request timed out. Please try again.',
+        errorCode: 'REQUEST_TIMEOUT',
+      });
+    }
+  });
+  next();
+});
 
 // Security Headers - permit Razorpay payment popups (Netbanking / UPI / 3DS)
 app.use(
@@ -103,12 +126,24 @@ if (env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-// Global Rate Limiter (exempt signed/secret-verified external carrier & payment webhooks)
+// Global Rate Limiter (user-scoped when Bearer token provided; exempt signed/secret-verified external webhooks)
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 300,
+  windowMs: 60 * 1000,
+  max: Number(process.env.GLOBAL_RATE_LIMIT_PER_MIN) || 1000,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.decode(authHeader.slice(7));
+        if (decoded?.userId) return `u:${decoded.userId}`;
+      } catch {
+        // Fallback to IP
+      }
+    }
+    return `ip:${req.ip}`;
+  },
   skip: (req) =>
     req.path === '/payments/webhook' ||
     req.path.startsWith('/shipping/webhook') ||
@@ -116,7 +151,7 @@ const limiter = rateLimit({
     req.path.startsWith('/health'),
   message: {
     success: false,
-    message: 'Too many requests from this IP, please try again after 15 minutes',
+    message: 'Too many requests, please try again shortly',
     errorCode: ERROR_CODES.BAD_REQUEST,
   },
 });

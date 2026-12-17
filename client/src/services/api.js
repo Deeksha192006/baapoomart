@@ -5,12 +5,14 @@ const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 const api = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
 let accessToken = localStorage.getItem('fk_access_token') || null;
+let refreshPromise = null;
 
 export const setAccessToken = (token) => {
   accessToken = token;
@@ -34,11 +36,20 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor to handle token refresh on 401
+// Response interceptor to handle single-flight token refresh on 401 and transient GET retry
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    if (!originalRequest) return Promise.reject(error);
+
+    const isIdempotentGet = (originalRequest.method || '').toLowerCase() === 'get';
+    const isTransient = !error.response || [502, 503, 504].includes(error.response.status);
+    if (isIdempotentGet && isTransient && !originalRequest._transientRetried) {
+      originalRequest._transientRetried = true;
+      await new Promise((r) => setTimeout(r, 350));
+      return api(originalRequest);
+    }
 
     if (
       error.response &&
@@ -51,16 +62,31 @@ api.interceptors.response.use(
       originalRequest._retry = true;
 
       try {
-        const res = await axios.post(`${API_BASE_URL}/auth/refresh-token`, {}, { withCredentials: true });
-        if (res.data && res.data.data && res.data.data.accessToken) {
-          const newAccessToken = res.data.data.accessToken;
-          setAccessToken(newAccessToken);
+        if (!refreshPromise) {
+          refreshPromise = axios
+            .post(`${API_BASE_URL}/auth/refresh-token`, {}, { withCredentials: true, timeout: 15000 })
+            .then((res) => {
+              const newAccessToken = res.data?.data?.accessToken || res.data?.accessToken;
+              if (newAccessToken) {
+                setAccessToken(newAccessToken);
+                return newAccessToken;
+              }
+              return null;
+            })
+            .finally(() => {
+              refreshPromise = null;
+            });
+        }
+
+        const newAccessToken = await refreshPromise;
+        if (newAccessToken) {
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           return api(originalRequest);
         }
       } catch (refreshErr) {
         setAccessToken(null);
         window.dispatchEvent(new Event('fk_auth_logout'));
+        return Promise.reject(refreshErr);
       }
     }
 

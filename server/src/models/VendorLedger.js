@@ -30,5 +30,9 @@ const vendorLedgerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+vendorLedgerSchema.index({ vendorId: 1, createdAt: -1 });
+vendorLedgerSchema.index({ suborderId: 1, transactionType: 1 });
+vendorLedgerSchema.index({ orderId: 1, transactionType: 1 });
+
 export const VendorLedger = mongoose.model('VendorLedger', vendorLedgerSchema);
 export default VendorLedger;

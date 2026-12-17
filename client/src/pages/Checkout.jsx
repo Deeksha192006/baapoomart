@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion } from 'framer-motion';
@@ -92,6 +92,9 @@ export const Checkout = () => {
   const [errorMessage, setErrorMessage] = useState('');
   const [showMockModal, setShowMockModal] = useState(false);
   const [mockPaymentData, setMockPaymentData] = useState(null);
+  const submitLockRef = useRef(false);
+  const verifyLockRef = useRef(false);
+  const idempotencyKeyRef = useRef('');
 
   const [shippingFee, setShippingFee] = useState(45);
   const [shippingCarrierName, setShippingCarrierName] = useState('Delhivery Surface');
@@ -283,6 +286,8 @@ export const Checkout = () => {
   };
 
   const handleVerifyPayment = async ({ razorpayOrderId, razorpayPaymentId, razorpaySignature }) => {
+    if (verifyLockRef.current) return;
+    verifyLockRef.current = true;
     setCheckoutStep('verifying_payment');
     try {
       await api.post('/payments/verify', {
@@ -298,20 +303,26 @@ export const Checkout = () => {
         }
       });
 
+      idempotencyKeyRef.current = '';
       if (isBuyNowMode) {
         sessionStorage.removeItem('fk_buy_now_item');
       }
+      window.dispatchEvent(new CustomEvent('fk:cart-updated'));
       alert('Payment verified and order placed successfully.');
       navigate('/account/orders');
     } catch (err) {
       setErrorMessage(err.response?.data?.message || 'Payment verification failed');
       setSubmitting(false);
+      submitLockRef.current = false;
       setCheckoutStep('idle');
+    } finally {
+      verifyLockRef.current = false;
     }
   };
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (submitLockRef.current || submitting) return;
     setErrorMessage('');
 
     const currentBalance = Number(availableCoins || user?.fairCoinBalance || 0);
@@ -322,13 +333,22 @@ export const Checkout = () => {
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     setCheckoutStep('creating_order');
+
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `ord_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
 
     try {
       const orderPayload = {
         paymentMethod: 'RAZORPAY',
         fairCoinsToRedeem: coinsToUse,
+        idempotencyKey: idempotencyKeyRef.current,
       };
       if (isBuyNowMode && buyNowItem) {
         orderPayload.buyNowItem = {
@@ -355,7 +375,9 @@ export const Checkout = () => {
         };
       }
 
-      const res = await api.post('/orders', orderPayload);
+      const res = await api.post('/orders', orderPayload, {
+        headers: { 'X-Idempotency-Key': idempotencyKeyRef.current },
+      });
       const order = res.data.data.order;
 
       setCheckoutStep('opening_payment');
@@ -374,6 +396,7 @@ export const Checkout = () => {
         });
         setShowMockModal(true);
         setSubmitting(false);
+        submitLockRef.current = false;
         setCheckoutStep('idle');
         return;
       }
@@ -404,6 +427,7 @@ export const Checkout = () => {
           ondismiss: function () {
             setErrorMessage('Payment process was cancelled. You can complete payment from My Orders.');
             setSubmitting(false);
+            submitLockRef.current = false;
             setCheckoutStep('idle');
           },
         },
@@ -413,12 +437,14 @@ export const Checkout = () => {
       rzp.on('payment.failed', function (resp) {
         setErrorMessage(`Payment Failed: ${resp.error?.description || 'Gateway transaction failed'}`);
         setSubmitting(false);
+        submitLockRef.current = false;
         setCheckoutStep('idle');
       });
       rzp.open();
     } catch (err) {
       setErrorMessage(err.response?.data?.message || 'Failed to initiate checkout process');
       setSubmitting(false);
+      submitLockRef.current = false;
       setCheckoutStep('idle');
     }
   };
@@ -939,15 +965,18 @@ export const Checkout = () => {
               </button>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={async () => {
+                  if (verifyLockRef.current) return;
                   setShowMockModal(false);
+                  setSubmitting(true);
                   await handleVerifyPayment({
                     razorpayOrderId: mockPaymentData.paymentData?.razorpayOrderId,
                     razorpayPaymentId: `pay_mock_${Date.now()}`,
                     razorpaySignature: `mock_signature_test_${Date.now()}`,
                   });
                 }}
-                className="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-500/20 transition-all"
+                className="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-500/20 transition-all disabled:opacity-50"
               >
                 Simulate Payment Success
               </button>

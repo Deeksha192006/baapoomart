@@ -192,7 +192,7 @@ export const Home = () => {
       {/* ========================================================================= */}
       {/* 1. HERO SECTION                                                           */}
       {/* ========================================================================= */}
-      <HeroSection banners={showcase?.banners} />
+      <HeroSection banners={showcase?.banners} skipInitialFetch={showcase === null} />
 
       {/* ========================================================================= */}
       {/* 2. PROMOTIONAL OFFERS & FLASH DEALS BANNER                                */}
@@ -497,7 +497,7 @@ export const Home = () => {
                 >
                   <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 text-[#30358F] font-bold flex items-center justify-center shrink-0 overflow-hidden">
                     {v?.logo ? (
-                      <img src={v.logo} alt={storeName} className="w-full h-full object-cover" />
+                      <img src={v.logo} alt={storeName} loading="lazy" className="w-full h-full object-cover" />
                     ) : (
                       <Store className="w-6 h-6" />
                     )}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import {
@@ -44,26 +44,48 @@ export default function VendorProducts() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const abortControllerRef = useRef(null);
 
   // Delete Dialog
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [productToDelete, setProductToDelete] = useState(null);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     fetchProducts();
-  }, [page, search, statusFilter]);
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [page, debouncedSearch, statusFilter]);
 
   const fetchProducts = async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       setLoading(true);
       setError('');
 
       const queryParams = new URLSearchParams({ page });
-      if (search.trim()) queryParams.append('search', search.trim());
+      if (debouncedSearch.trim()) queryParams.append('search', debouncedSearch.trim());
       if (statusFilter) queryParams.append('status', statusFilter);
 
-      const res = await api.get(`/vendor/products?${queryParams.toString()}`);
+      const res = await api.get(`/vendor/products?${queryParams.toString()}`, {
+        signal: controller.signal,
+      });
       const data = res.data?.data || {};
       setProducts(data.products || []);
       setStats(data.stats || {
@@ -76,10 +98,15 @@ export default function VendorProducts() {
       });
       setTotalPages(data.pages || 1);
     } catch (err) {
+      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') {
+        return;
+      }
       console.error('Failed to fetch vendor products:', err);
       setError(err.response?.data?.message || 'Failed to fetch products. Please ensure your vendor profile is approved.');
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 
@@ -388,6 +415,7 @@ export default function VendorProducts() {
                               <img
                                 src={product.images[0]}
                                 alt={product.name}
+                                loading="lazy"
                                 className="w-full h-full object-cover"
                               />
                             ) : (

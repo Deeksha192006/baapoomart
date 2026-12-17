@@ -354,23 +354,27 @@ export const authService = {
     return { user: { ...userResponse, vendor: vendorData }, tokens };
   },
 
-  async refreshTokens(refreshToken) {
+  async refreshTokens(refreshToken, meta = {}) {
     if (!refreshToken) {
       throw new ApiError(400, 'Refresh token is required', ERROR_CODES.BAD_REQUEST);
     }
 
     try {
-      const user = await tokenService.verifyAndRotateRefreshToken(refreshToken);
-      const tokens = await tokenService.generateTokens(user);
+      const { user, sessionId, lastRotatedTokenHash } = await tokenService.verifyAndRotateRefreshToken(refreshToken);
+      const tokens = await tokenService.generateTokens(user, {
+        ...meta,
+        sessionId: sessionId || undefined,
+        lastRotatedTokenHash,
+      });
       return { user, tokens };
     } catch (err) {
       throw new ApiError(401, 'Invalid or expired refresh token', ERROR_CODES.INVALID_TOKEN);
     }
   },
 
-  async logout(userId) {
+  async logout(userId, rawRefreshToken = null) {
     if (userId) {
-      await tokenService.revokeRefreshToken(userId);
+      await tokenService.revokeRefreshToken(userId, rawRefreshToken);
     }
   },
 };

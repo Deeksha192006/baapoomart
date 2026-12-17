@@ -24,6 +24,7 @@ import {
 import { logoutUser } from '../../store/authSlice';
 import BrandLogo from '../BrandLogo';
 import api, { getAccessToken } from '../../services/api';
+import { disconnectSocketClient } from '../../utils/socketClient';
 
 export const Header = () => {
   const { user, isAuthenticated } = useSelector((state) => state.auth);
@@ -77,9 +78,23 @@ export const Header = () => {
 
   useEffect(() => {
     fetchCounts();
-    const interval = setInterval(fetchCounts, 15000);
-    return () => clearInterval(interval);
-  }, [isAuthenticated, location.pathname]);
+
+    const handleSync = () => fetchCounts();
+    window.addEventListener('fk:cart-updated', handleSync);
+    window.addEventListener('fk:wishlist-updated', handleSync);
+
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        fetchCounts();
+      }
+    }, 30000);
+
+    return () => {
+      window.removeEventListener('fk:cart-updated', handleSync);
+      window.removeEventListener('fk:wishlist-updated', handleSync);
+      clearInterval(interval);
+    };
+  }, [isAuthenticated]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -92,6 +107,7 @@ export const Header = () => {
   };
 
   const handleLogout = async () => {
+    disconnectSocketClient();
     await dispatch(logoutUser());
     setUserDropdownOpen(false);
     navigate('/');

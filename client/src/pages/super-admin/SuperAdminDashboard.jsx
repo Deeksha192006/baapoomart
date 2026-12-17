@@ -37,6 +37,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { superAdminService } from '../../services/superAdminService';
+import { subscribeSocketEvent } from '../../utils/socketClient';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -74,6 +75,12 @@ export const SuperAdminDashboard = () => {
 
   useEffect(() => {
     fetchStats();
+    const unsubPaid = subscribeSocketEvent('admin:order_paid', fetchStats);
+    const unsubStatus = subscribeSocketEvent('admin:order_status_updated', fetchStats);
+    return () => {
+      unsubPaid();
+      unsubStatus();
+    };
   }, []);
 
   if (loading) {

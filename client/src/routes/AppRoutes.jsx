@@ -13,16 +13,24 @@ import {
   SuperAdminRoute,
   ProtectedRoute,
 } from './ProtectedRoute';
-import { Home } from '../pages/Home';
-import { NotFound } from '../pages/NotFound';
 
-// Helper supporting both named exports and default exports with React.lazy
+// Helper supporting both named exports, default exports, and resilient chunk retry
 const lazyLoad = (importer, exportName) =>
   React.lazy(() =>
-    importer().then((mod) => ({
-      default: exportName && mod[exportName] ? mod[exportName] : mod.default,
-    }))
+    importer()
+      .catch(
+        () =>
+          new Promise((resolve, reject) => {
+            setTimeout(() => importer().then(resolve).catch(reject), 400);
+          })
+      )
+      .then((mod) => ({
+        default: exportName && mod[exportName] ? mod[exportName] : mod.default,
+      }))
   );
+
+const Home = lazyLoad(() => import('../pages/Home'), 'Home');
+const NotFound = lazyLoad(() => import('../pages/NotFound'), 'NotFound');
 
 const RouteLoadingFallback = () => (
   <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 p-6">

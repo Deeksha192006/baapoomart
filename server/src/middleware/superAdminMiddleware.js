@@ -1,7 +1,11 @@
+import jwt from 'jsonwebtoken';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { ROLES } from '../constants/roles.js';
 import { Settings } from '../models/Settings.js';
+import { User } from '../models/User.js';
+import { env } from '../config/env.js';
+import { cacheService } from '../services/cacheService.js';
 import { authenticate } from './authMiddleware.js';
 
 /**
@@ -26,13 +30,40 @@ export const requireSuperAdmin = (req, res, next) => {
  */
 export const checkMaintenanceMode = async (req, res, next) => {
   try {
-    const maintenanceSetting = await Settings.findOne({ key: 'MAINTENANCE_MODE' });
-    const isMaintenance = maintenanceSetting?.value === true || maintenanceSetting?.value === 'true';
+    const maintenanceValue = await cacheService.getOrSet(
+      'setting:MAINTENANCE_MODE',
+      15,
+      async () => {
+        const setting = await Settings.findOne({ key: 'MAINTENANCE_MODE' }).select('value').lean();
+        return setting?.value === true || setting?.value === 'true';
+      }
+    );
 
-    if (isMaintenance) {
-      // If user is Super Admin, allow through
+    if (maintenanceValue) {
+      // Allow auth endpoints and super admin routes through token check
       if (req.user && req.user.role === ROLES.SUPER_ADMIN) {
         return next();
+      }
+
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        try {
+          const token = authHeader.split(' ')[1];
+          const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET);
+          if (decoded?.role === ROLES.SUPER_ADMIN) {
+            const user = await User.findById(decoded.userId).select('role status tokenVersion').lean();
+            if (
+              user &&
+              user.role === ROLES.SUPER_ADMIN &&
+              user.status === 'ACTIVE' &&
+              (decoded.tv === undefined || Number(decoded.tv) === Number(user.tokenVersion || 0))
+            ) {
+              return next();
+            }
+          }
+        } catch {
+          // Ignore invalid/expired token and fall through to 503 maintenance response
+        }
       }
 
       return res.status(503).json({
@@ -44,7 +75,7 @@ export const checkMaintenanceMode = async (req, res, next) => {
     }
 
     next();
-  } catch (error) {
+  } catch {
     // If setting check fails, fail open to avoid downtime
     next();
   }

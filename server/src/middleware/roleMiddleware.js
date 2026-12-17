@@ -11,8 +11,8 @@ export const authorize = (...allowedRoles) => {
       const currentRole = (req.user.role || '').toUpperCase();
       const normalizedAllowed = allowedRoles.map((r) => String(r).toUpperCase());
 
-      // SUPER_ADMIN and ADMIN have master authority across all roles
-      if (currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN') {
+      // Only SUPER_ADMIN has unconditional master bypass; ADMIN must be explicitly allowed on a route
+      if (currentRole === 'SUPER_ADMIN') {
         return next();
       }
 

@@ -4,7 +4,12 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 
 export const createOrder = asyncWrapper(async (req, res) => {
-  const order = await orderService.createOrder(req.user._id, req.body);
+  const idempotencyKey =
+    req.headers['x-idempotency-key'] || req.body?.idempotencyKey || undefined;
+  const order = await orderService.createOrder(req.user._id, {
+    ...req.body,
+    idempotencyKey,
+  });
   return res.status(201).json(new ApiResponse(201, { order }, 'Order created successfully'));
 });
 

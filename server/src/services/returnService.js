@@ -579,6 +579,14 @@ export const returnService = {
       throw new ApiError(404, 'Return request not found', ERROR_CODES.NOT_FOUND);
     }
 
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(actor.role);
+    if (!isAdmin) {
+      const vendor = await Vendor.findOne({ userId: actor._id });
+      if (!vendor || returnRequest.vendorId.toString() !== vendor._id.toString()) {
+        throw new ApiError(403, 'Access denied: You are not authorized for this vendor request', ERROR_CODES.FORBIDDEN);
+      }
+    }
+
     const fromStatus = returnRequest.status;
     let toStatus = returnRequest.status;
 

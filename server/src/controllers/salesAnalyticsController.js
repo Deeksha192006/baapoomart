@@ -11,6 +11,7 @@ import { buildCommissionSpreadsheetML } from '../utils/commissionExportBuilder.j
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
+import { cacheService } from '../services/cacheService.js';
 
 const ADMIN_STORE_NAME = 'BAAPOO MART Admin Store';
 const IST_OFFSET = 5.5 * 60 * 60 * 1000;
@@ -75,6 +76,13 @@ export function parseDateRange(range = 'THIS_MONTH', customStart, customEnd) {
         } else {
           start = new Date(customStart);
           end = new Date(customEnd);
+        }
+        const maxSpanMs = 366 * 24 * 60 * 60 * 1000;
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+          start = getUtcFromIST(y, m, 1, 0, 0, 0, 0);
+          end = new Date();
+        } else if (end.getTime() - start.getTime() > maxSpanMs) {
+          start = new Date(end.getTime() - maxSpanMs);
         }
       } else {
         start = getUtcFromIST(y, m, 1, 0, 0, 0, 0);
@@ -204,185 +212,184 @@ export function allocateLineItem(order, item, cachedSummary = null) {
 export const getSalesOverview = asyncWrapper(async (req, res) => {
   const { range = 'TODAY', startDate, endDate } = req.query;
 
-  // 1. Calculate Today's boundaries for specific "Today" cards
-  const todayRange = parseDateRange('TODAY');
-  // 2. Calculate Active Selected Period boundaries
-  const selectedRange = parseDateRange(range, startDate, endDate);
+  const overviewPayload = await cacheService.getOrSet(
+    `sales:overview:${range}:${startDate || ''}:${endDate || ''}`,
+    15,
+    async () => {
+      // 1. Calculate Today's boundaries for specific "Today" cards
+      const todayRange = parseDateRange('TODAY');
+      // 2. Calculate Active Selected Period boundaries
+      const selectedRange = parseDateRange(range, startDate, endDate);
 
-  // Fetch orders for both ranges + 30-day idle customers count in parallel
-  const [todayOrders, periodOrders, idleCustomersCount] = await Promise.all([
-    Order.find({ createdAt: { $gte: todayRange.start, $lte: todayRange.end } })
-      .populate('items.vendorId', 'storeName slug')
-      .lean(),
-    Order.find({ createdAt: { $gte: selectedRange.start, $lte: selectedRange.end } })
-      .populate('items.vendorId', 'storeName slug')
-      .lean(),
-    idleCustomerService.getIdleCustomerCount({ days: 30 }),
-  ]);
+      const overviewProjection =
+        'userId items grandTotal total itemsSubtotal subtotal discountTotal discount taxTotal tax shippingTotal shippingFee paymentStatus paymentMethod orderStatus commissionSummary createdAt';
 
-  const computeMetrics = (orderList) => {
-    let qualifyingOrdersCount = 0;
-    let qualifyingTotalSales = 0;
-    let qualifyingProductsSold = 0;
-    let qualifyingVendorSales = 0;
-    let qualifyingAdminSales = 0;
-    let totalCommissionCollected = 0;
-    let totalCommissionAllActive = 0;
-    let totalPlatformFeeEarnings = 0;
-    let totalProductCommissionEarnings = 0;
-    let totalSellerEarnings = 0;
-    let allActivePlatformFeeEarnings = 0;
-    let allActiveProductCommissionEarnings = 0;
-    let allActiveSellerEarnings = 0;
-    let allActiveOrdersCount = 0;
-    let allActiveProductsSold = 0;
-    let allActiveSalesRevenue = 0;
+      // Fetch orders for both ranges + 30-day idle customers count in parallel
+      const [todayOrders, periodOrders, idleCustomersCount] = await Promise.all([
+        Order.find({ createdAt: { $gte: todayRange.start, $lte: todayRange.end } })
+          .select(overviewProjection)
+          .populate('items.vendorId', 'storeName slug')
+          .lean(),
+        Order.find({ createdAt: { $gte: selectedRange.start, $lte: selectedRange.end } })
+          .select(overviewProjection)
+          .populate('items.vendorId', 'storeName slug')
+          .lean(),
+        idleCustomerService.getIdleCustomerCount({ days: 30 }),
+      ]);
 
-    let grossSales = 0;
-    let totalDiscounts = 0;
-    let totalTaxes = 0;
-    let totalShipping = 0;
+      const computeMetrics = (orderList) => {
+        let qualifyingOrdersCount = 0;
+        let qualifyingTotalSales = 0;
+        let qualifyingProductsSold = 0;
+        let qualifyingVendorSales = 0;
+        let qualifyingAdminSales = 0;
+        let totalCommissionCollected = 0;
+        let totalCommissionAllActive = 0;
+        let totalPlatformFeeEarnings = 0;
+        let totalProductCommissionEarnings = 0;
+        let totalSellerEarnings = 0;
+        let allActivePlatformFeeEarnings = 0;
+        let allActiveProductCommissionEarnings = 0;
+        let allActiveSellerEarnings = 0;
+        let allActiveOrdersCount = 0;
+        let allActiveProductsSold = 0;
+        let allActiveSalesRevenue = 0;
 
-    let pendingOrdersCount = 0;
-    let pendingOrdersAmount = 0;
-    let cancelledOrdersCount = 0;
-    let cancelledOrdersAmount = 0;
-    let refundedOrdersCount = 0;
-    let refundedOrdersAmount = 0;
-    let successfulPaymentsCount = 0;
-    let successfulPaymentsAmount = 0;
-    let failedPaymentsCount = 0;
-    let failedPaymentsAmount = 0;
+        let grossSales = 0;
+        let totalDiscounts = 0;
+        let totalTaxes = 0;
+        let totalShipping = 0;
 
-    const uniqueCustomerSet = new Set();
+        let pendingOrdersCount = 0;
+        let pendingOrdersAmount = 0;
+        let cancelledOrdersCount = 0;
+        let cancelledOrdersAmount = 0;
+        let refundedOrdersCount = 0;
+        let refundedOrdersAmount = 0;
+        let successfulPaymentsCount = 0;
+        let successfulPaymentsAmount = 0;
+        let failedPaymentsCount = 0;
+        let failedPaymentsAmount = 0;
 
-    orderList.forEach((order) => {
-      const orderTotal = order.grandTotal || order.total || 0;
-      const isPaid = isQualifyingPaidSale(order);
+        const uniqueCustomerSet = new Set();
 
-      // Track Payment Statuses
-      if (isPaid) {
-        successfulPaymentsCount += 1;
-        successfulPaymentsAmount = moneyUtils.addMoney(successfulPaymentsAmount, orderTotal);
-      }
-      if (order.paymentStatus === 'FAILED') {
-        failedPaymentsCount += 1;
-        failedPaymentsAmount = moneyUtils.addMoney(failedPaymentsAmount, orderTotal);
-      }
+        orderList.forEach((order) => {
+          const orderTotal = order.grandTotal || order.total || 0;
+          const isPaid = isQualifyingPaidSale(order);
 
-      // Track Cancelled
-      if (order.orderStatus === 'CANCELLED') {
-        cancelledOrdersCount += 1;
-        cancelledOrdersAmount = moneyUtils.addMoney(cancelledOrdersAmount, orderTotal);
-        return; // Exclude from sales calculations
-      }
+          if (isPaid) {
+            successfulPaymentsCount += 1;
+            successfulPaymentsAmount = moneyUtils.addMoney(successfulPaymentsAmount, orderTotal);
+          }
+          if (order.paymentStatus === 'FAILED') {
+            failedPaymentsCount += 1;
+            failedPaymentsAmount = moneyUtils.addMoney(failedPaymentsAmount, orderTotal);
+          }
 
-      // Two-Stage Commission Summary across active non-cancelled/non-refunded orders
-      if (order.paymentStatus !== 'REFUNDED' && order.orderStatus !== 'REFUNDED') {
-        const ordSummary = resolveOrderCommissionSummary(order);
-        allActiveOrdersCount += 1;
-        allActiveProductsSold += ordSummary.totalProductsCount || 0;
-        allActiveSalesRevenue = moneyUtils.addMoney(allActiveSalesRevenue, ordSummary.totalSalesAmount || 0);
-        allActivePlatformFeeEarnings = moneyUtils.addMoney(allActivePlatformFeeEarnings, ordSummary.platformFeeAmount || 0);
-        allActiveProductCommissionEarnings = moneyUtils.addMoney(allActiveProductCommissionEarnings, ordSummary.productCommissionAmount || 0);
-        allActiveSellerEarnings = moneyUtils.addMoney(allActiveSellerEarnings, ordSummary.sellerNetEarnings || 0);
-        totalCommissionAllActive = moneyUtils.addMoney(totalCommissionAllActive, ordSummary.totalSuperAdminCommission || 0);
+          if (order.orderStatus === 'CANCELLED') {
+            cancelledOrdersCount += 1;
+            cancelledOrdersAmount = moneyUtils.addMoney(cancelledOrdersAmount, orderTotal);
+            return;
+          }
 
-        if (isPaid) {
-          totalPlatformFeeEarnings = moneyUtils.addMoney(totalPlatformFeeEarnings, ordSummary.platformFeeAmount || 0);
-          totalProductCommissionEarnings = moneyUtils.addMoney(totalProductCommissionEarnings, ordSummary.productCommissionAmount || 0);
-          totalSellerEarnings = moneyUtils.addMoney(totalSellerEarnings, ordSummary.sellerNetEarnings || 0);
-          totalCommissionCollected = moneyUtils.addMoney(totalCommissionCollected, ordSummary.totalSuperAdminCommission || 0);
-        }
-      }
+          const ordSummary = resolveOrderCommissionSummary(order);
+          if (order.paymentStatus !== 'REFUNDED' && order.orderStatus !== 'REFUNDED') {
+            allActiveOrdersCount += 1;
+            allActiveProductsSold += ordSummary.totalProductsCount || 0;
+            allActiveSalesRevenue = moneyUtils.addMoney(allActiveSalesRevenue, ordSummary.totalSalesAmount || 0);
+            allActivePlatformFeeEarnings = moneyUtils.addMoney(allActivePlatformFeeEarnings, ordSummary.platformFeeAmount || 0);
+            allActiveProductCommissionEarnings = moneyUtils.addMoney(allActiveProductCommissionEarnings, ordSummary.productCommissionAmount || 0);
+            allActiveSellerEarnings = moneyUtils.addMoney(allActiveSellerEarnings, ordSummary.sellerNetEarnings || 0);
+            totalCommissionAllActive = moneyUtils.addMoney(totalCommissionAllActive, ordSummary.totalSuperAdminCommission || 0);
 
-      // Track Refunded
-      if (order.paymentStatus === 'REFUNDED' || order.orderStatus === 'REFUNDED') {
-        refundedOrdersCount += 1;
-        refundedOrdersAmount = moneyUtils.addMoney(refundedOrdersAmount, orderTotal);
-      }
+            if (isPaid) {
+              totalPlatformFeeEarnings = moneyUtils.addMoney(totalPlatformFeeEarnings, ordSummary.platformFeeAmount || 0);
+              totalProductCommissionEarnings = moneyUtils.addMoney(totalProductCommissionEarnings, ordSummary.productCommissionAmount || 0);
+              totalSellerEarnings = moneyUtils.addMoney(totalSellerEarnings, ordSummary.sellerNetEarnings || 0);
+              totalCommissionCollected = moneyUtils.addMoney(totalCommissionCollected, ordSummary.totalSuperAdminCommission || 0);
+            }
+          }
 
-      // Track Pending (orders awaiting payment or fulfillment, excluding failed or refunded payments)
-      if (
-        order.paymentStatus !== 'FAILED' &&
-        order.paymentStatus !== 'REFUNDED' &&
-        order.orderStatus !== 'REFUNDED' &&
-        (order.paymentStatus === 'PENDING' || order.orderStatus === 'PENDING')
-      ) {
-        pendingOrdersCount += 1;
-        pendingOrdersAmount = moneyUtils.addMoney(pendingOrdersAmount, orderTotal);
-      }
+          if (order.paymentStatus === 'REFUNDED' || order.orderStatus === 'REFUNDED') {
+            refundedOrdersCount += 1;
+            refundedOrdersAmount = moneyUtils.addMoney(refundedOrdersAmount, orderTotal);
+          }
 
-      // Qualifying Sales Calculation
-      if (isPaid) {
-        qualifyingOrdersCount += 1;
-        if (order.userId) uniqueCustomerSet.add(order.userId.toString());
+          if (
+            order.paymentStatus !== 'FAILED' &&
+            order.paymentStatus !== 'REFUNDED' &&
+            order.orderStatus !== 'REFUNDED' &&
+            (order.paymentStatus === 'PENDING' || order.orderStatus === 'PENDING')
+          ) {
+            pendingOrdersCount += 1;
+            pendingOrdersAmount = moneyUtils.addMoney(pendingOrdersAmount, orderTotal);
+          }
 
-        // Process line items for granular seller attribution
-        order.items?.forEach((item) => {
-          const allocated = allocateLineItem(order, item);
-          qualifyingProductsSold += allocated.quantity;
-          grossSales = moneyUtils.addMoney(grossSales, allocated.lineTotal);
-          totalDiscounts = moneyUtils.addMoney(totalDiscounts, allocated.discount);
-          totalTaxes = moneyUtils.addMoney(totalTaxes, allocated.tax);
-          totalShipping = moneyUtils.addMoney(totalShipping, allocated.shipping);
+          if (isPaid) {
+            qualifyingOrdersCount += 1;
+            if (order.userId) uniqueCustomerSet.add(order.userId.toString());
 
-          if (allocated.isVendor) {
-            qualifyingVendorSales = moneyUtils.addMoney(qualifyingVendorSales, allocated.finalAmount);
-          } else {
-            qualifyingAdminSales = moneyUtils.addMoney(qualifyingAdminSales, allocated.finalAmount);
+            order.items?.forEach((item) => {
+              const allocated = allocateLineItem(order, item, ordSummary);
+              qualifyingProductsSold += allocated.quantity;
+              grossSales = moneyUtils.addMoney(grossSales, allocated.lineTotal);
+              totalDiscounts = moneyUtils.addMoney(totalDiscounts, allocated.discount);
+              totalTaxes = moneyUtils.addMoney(totalTaxes, allocated.tax);
+              totalShipping = moneyUtils.addMoney(totalShipping, allocated.shipping);
+
+              if (allocated.isVendor) {
+                qualifyingVendorSales = moneyUtils.addMoney(qualifyingVendorSales, allocated.finalAmount);
+              } else {
+                qualifyingAdminSales = moneyUtils.addMoney(qualifyingAdminSales, allocated.finalAmount);
+              }
+            });
           }
         });
-      }
-    });
 
-    qualifyingTotalSales = moneyUtils.addMoney(qualifyingVendorSales, qualifyingAdminSales);
-    const netSales = moneyUtils.subtractMoney(qualifyingTotalSales, refundedOrdersAmount, true);
+        qualifyingTotalSales = moneyUtils.addMoney(qualifyingVendorSales, qualifyingAdminSales);
+        const netSales = moneyUtils.subtractMoney(qualifyingTotalSales, refundedOrdersAmount, true);
 
-    return {
-      totalSales: qualifyingTotalSales,
-      netSales,
-      grossSales,
-      totalOrders: qualifyingOrdersCount,
-      productsSold: qualifyingProductsSold,
-      vendorSales: qualifyingVendorSales,
-      adminSales: qualifyingAdminSales,
-      uniqueCustomers: uniqueCustomerSet.size,
-      successfulPayments: { count: successfulPaymentsCount, amount: successfulPaymentsAmount },
-      pendingPayments: { count: pendingOrdersCount, amount: pendingOrdersAmount },
-      failedPayments: { count: failedPaymentsCount, amount: failedPaymentsAmount },
-      refunds: { count: refundedOrdersCount + cancelledOrdersCount, amount: moneyUtils.addMoney(refundedOrdersAmount, cancelledOrdersAmount) },
-      pendingOrdersCount,
-      pendingOrdersAmount,
-      cancelledOrdersCount,
-      cancelledOrdersAmount,
-      refundedOrdersCount,
-      refundedOrdersAmount,
-      totalDiscounts,
-      totalTaxes,
-      totalShipping,
-      totalPlatformFeeEarnings,
-      totalProductCommissionEarnings,
-      totalSuperAdminCommissionEarnings: totalCommissionCollected,
-      totalSellerEarnings,
-      totalCommissionCollected,
-      totalCommissionAllActive,
-      allActivePlatformFeeEarnings,
-      allActiveProductCommissionEarnings,
-      allActiveSellerEarnings,
-      allActiveOrdersCount,
-      allActiveProductsSold,
-      allActiveSalesRevenue,
-    };
-  };
+        return {
+          totalSales: qualifyingTotalSales,
+          netSales,
+          grossSales,
+          totalOrders: qualifyingOrdersCount,
+          productsSold: qualifyingProductsSold,
+          vendorSales: qualifyingVendorSales,
+          adminSales: qualifyingAdminSales,
+          uniqueCustomers: uniqueCustomerSet.size,
+          successfulPayments: { count: successfulPaymentsCount, amount: successfulPaymentsAmount },
+          pendingPayments: { count: pendingOrdersCount, amount: pendingOrdersAmount },
+          failedPayments: { count: failedPaymentsCount, amount: failedPaymentsAmount },
+          refunds: { count: refundedOrdersCount + cancelledOrdersCount, amount: moneyUtils.addMoney(refundedOrdersAmount, cancelledOrdersAmount) },
+          pendingOrdersCount,
+          pendingOrdersAmount,
+          cancelledOrdersCount,
+          cancelledOrdersAmount,
+          refundedOrdersCount,
+          refundedOrdersAmount,
+          totalDiscounts,
+          totalTaxes,
+          totalShipping,
+          totalPlatformFeeEarnings,
+          totalProductCommissionEarnings,
+          totalSuperAdminCommissionEarnings: totalCommissionCollected,
+          totalSellerEarnings,
+          totalCommissionCollected,
+          totalCommissionAllActive,
+          allActivePlatformFeeEarnings,
+          allActiveProductCommissionEarnings,
+          allActiveSellerEarnings,
+          allActiveOrdersCount,
+          allActiveProductsSold,
+          allActiveSalesRevenue,
+        };
+      };
 
-  const todayMetrics = { ...computeMetrics(todayOrders), idleCustomers: idleCustomersCount };
-  const periodMetrics = { ...computeMetrics(periodOrders), idleCustomers: idleCustomersCount };
+      const todayMetrics = { ...computeMetrics(todayOrders), idleCustomers: idleCustomersCount };
+      const periodMetrics = { ...computeMetrics(periodOrders), idleCustomers: idleCustomersCount };
 
-  return res.status(200).json(
-    new ApiResponse(
-      200,
-      {
+      return {
         range,
         startDate: selectedRange.start,
         endDate: selectedRange.end,
@@ -390,7 +397,14 @@ export const getSalesOverview = asyncWrapper(async (req, res) => {
         idleThresholdDays: 30,
         today: todayMetrics,
         period: periodMetrics,
-      },
+      };
+    }
+  );
+
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      overviewPayload,
       'Sales overview analytics retrieved successfully'
     )
   );

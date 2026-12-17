@@ -57,5 +57,8 @@ const platformLedgerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+platformLedgerSchema.index({ type: 1, createdAt: -1 });
+platformLedgerSchema.index({ sourceEntityId: 1, type: 1 });
+
 export const PlatformLedger = mongoose.model('PlatformLedger', platformLedgerSchema);
 export default PlatformLedger;

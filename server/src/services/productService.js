@@ -6,6 +6,7 @@ import { ProductStatusHistory } from '../models/ProductStatusHistory.js';
 import { VendorSubscription } from '../models/VendorSubscription.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { cacheService } from './cacheService.js';
 
 export const productService = {
   async getProducts({
@@ -67,58 +68,77 @@ export const productService = {
     const safePage = Math.max(Number(page) || 1, 1);
     const skip = (safePage - 1) * safeLimit;
 
-    // Exclude inactive/unapproved vendors at query level so MongoDB skip/limit/count remain exact without loading all products
-    const { Vendor } = await import('../models/Vendor.js');
-    const activeVendors = await Vendor.find({ status: { $in: ['APPROVED', 'ACTIVE'] } })
-      .select('_id')
-      .lean();
-    const activeVendorIds = activeVendors.map((v) => v._id);
-
-    if (vendor) {
-      query.vendorId = vendor;
-      query.sourceType = { $ne: 'SUPER_ADMIN' };
-    } else {
-      query.$and = [
-        ...(query.$and || []),
-        {
-          $or: [
-            { sourceType: 'SUPER_ADMIN' },
-            { vendorId: { $in: activeVendorIds } },
-          ],
-        },
-      ];
-    }
-
-    const [products, total] = await Promise.all([
-      Product.find(query)
-        .populate('categoryId', 'name slug')
-        .populate('brandId', 'name slug')
-        .populate('vendorId', 'storeName slug logo')
-        .sort(sortOptions)
-        .skip(skip)
-        .limit(safeLimit)
-        .lean(),
-      Product.countDocuments(query),
-    ]);
-
-    return {
-      products,
-      total,
+    const cacheKey = `products:list:${JSON.stringify({
+      search: search || '',
+      category: category || '',
+      brand: brand || '',
+      vendor: vendor || '',
+      minPrice: minPrice || '',
+      maxPrice: maxPrice || '',
+      rating: rating || '',
+      availability: availability || '',
+      sort,
       page: safePage,
-      pages: Math.ceil(total / safeLimit) || 1,
       limit: safeLimit,
-    };
+    })}`;
+
+    return cacheService.getOrSet(cacheKey, 20, async () => {
+      // Exclude inactive/unapproved vendors at query level so MongoDB skip/limit/count remain exact without loading all products
+      const { Vendor } = await import('../models/Vendor.js');
+      const activeVendors = await Vendor.find({ status: { $in: ['APPROVED', 'ACTIVE'] } })
+        .select('_id')
+        .lean();
+      const activeVendorIds = activeVendors.map((v) => v._id);
+
+      if (vendor) {
+        query.vendorId = vendor;
+        query.sourceType = { $ne: 'SUPER_ADMIN' };
+      } else {
+        query.$and = [
+          ...(query.$and || []),
+          {
+            $or: [
+              { sourceType: 'SUPER_ADMIN' },
+              { vendorId: { $in: activeVendorIds } },
+            ],
+          },
+        ];
+      }
+
+      const [products, total] = await Promise.all([
+        Product.find(query)
+          .populate('categoryId', 'name slug')
+          .populate('brandId', 'name slug')
+          .populate('vendorId', 'storeName slug logo')
+          .sort(sortOptions)
+          .skip(skip)
+          .limit(safeLimit)
+          .lean(),
+        Product.countDocuments(query),
+      ]);
+
+      return {
+        products,
+        total,
+        page: safePage,
+        pages: Math.ceil(total / safeLimit) || 1,
+        limit: safeLimit,
+      };
+    });
   },
 
   async getProductBySlug(slug) {
-    const product = await Product.findOne({ slug, status: { $in: ['APPROVED', 'ACTIVE'] }, isDeleted: false })
-      .populate('categoryId', 'name slug')
-      .populate('brandId', 'name slug')
-      .populate({
-        path: 'vendorId',
-        match: { status: { $in: ['APPROVED', 'ACTIVE'] } },
-        select: 'storeName slug logo description phone email'
-      });
+    const product = await cacheService.getOrSet(`products:slug:${slug}`, 30, async () => {
+      return Product.findOne({ slug, status: { $in: ['APPROVED', 'ACTIVE'] }, isDeleted: false })
+        .populate('categoryId', 'name slug')
+        .populate('brandId', 'name slug')
+        .populate({
+          path: 'vendorId',
+          match: { status: { $in: ['APPROVED', 'ACTIVE'] } },
+          select: 'storeName slug logo description phone email',
+        })
+        .lean();
+    });
 
     if (!product || (product.sourceType !== 'SUPER_ADMIN' && !product.vendorId)) {
       throw new ApiError(404, 'Product not found or vendor is inactive', ERROR_CODES.NOT_FOUND);
@@ -412,6 +432,7 @@ export const productService = {
     }
 
     await product.save();
+    await cacheService.invalidatePrefix('products:');
     return product;
   },
 
@@ -427,6 +448,7 @@ export const productService = {
 
     product.isDeleted = true;
     await product.save();
+    await cacheService.invalidatePrefix('products:');
 
     await ProductStatusHistory.create({
       productId: product._id,
@@ -565,6 +587,7 @@ export const productService = {
     const oldStatus = product.status;
     product.status = status;
     await product.save();
+    await cacheService.invalidatePrefix('products:');
 
     const { AuditLog } = await import('../models/AuditLog.js');
     await AuditLog.create({

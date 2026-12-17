@@ -569,6 +569,19 @@ const escapeCsvCell = (val = '') => `"${String(val).replace(/"/g, '""')}"`;
 
 export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
   const { type = 'admin', range = 'TODAY', startDate, endDate, paymentStatus = 'ALL', orderStatus = 'ALL', search = '' } = req.query;
+  let effectiveType = String(type || '').toLowerCase();
+  if (req.baseUrl?.includes('/vendor')) {
+    effectiveType = 'vendor';
+  } else if (req.baseUrl?.includes('/customer')) {
+    effectiveType = 'customer';
+  } else if (!effectiveType) {
+    effectiveType = 'admin';
+  }
+
+  if (effectiveType === 'admin' && !['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
+    throw new ApiError(403, 'Access denied: Admin privileges required for platform export', ERROR_CODES.FORBIDDEN);
+  }
+
   const { start, end } = parseDateRange(range, startDate, endDate);
   const searchLower = search.trim().toLowerCase();
 
@@ -579,22 +592,32 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
   let filename = `daily-sales-${range.toLowerCase()}-${Date.now()}.csv`;
   let csvContent = '\uFEFF';
 
-  if (type === 'admin') {
-    const orders = await Order.find(filterQuery)
-      .populate('userId', 'name')
-      .lean();
+  if (effectiveType === 'admin') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.write('\uFEFFOrder ID,Date,Customer,Product,Qty,Unit Price,Total,Seller Type,Seller Name,Payment Status,Order Status\n');
 
-    csvContent += 'Order ID,Date,Customer,Product,Qty,Unit Price,Total,Seller Type,Seller Name,Payment Status,Order Status\n';
-    orders.forEach((o) => {
-      o.items.forEach((item) => {
-        const orderNum = o.orderNumber || o.publicOrderId || '';
+    const cursor = Order.find(filterQuery)
+      .select('orderNumber publicOrderId createdAt userId items paymentStatus orderStatus')
+      .populate('userId', 'name')
+      .lean()
+      .cursor();
+
+    for await (const o of cursor) {
+      const orderNum = o.orderNumber || o.publicOrderId || '';
+      const dateIso = new Date(o.createdAt).toISOString();
+      const custName = o.userId?.name || 'Customer';
+      let chunk = '';
+      for (const item of o.items || []) {
         const prodName = item.name || item.productNameSnapshot || '';
-        if (searchLower && !orderNum.toLowerCase().includes(searchLower) && !prodName.toLowerCase().includes(searchLower)) return;
+        if (searchLower && !orderNum.toLowerCase().includes(searchLower) && !prodName.toLowerCase().includes(searchLower)) continue;
         const isVendor = Boolean(item.vendorId);
-        csvContent += `${escapeCsvCell(orderNum)},${escapeCsvCell(new Date(o.createdAt).toISOString())},${escapeCsvCell(o.userId?.name || 'Customer')},${escapeCsvCell(prodName)},${item.quantity},${item.price},${item.lineTotal || item.price * item.quantity},${escapeCsvCell(isVendor ? 'VENDOR' : 'ADMIN_STORE')},${escapeCsvCell(isVendor ? item.vendorNameSnapshot || 'Vendor' : 'Admin Store')},${escapeCsvCell(o.paymentStatus)},${escapeCsvCell(o.orderStatus)}\n`;
-      });
-    });
-  } else if (type === 'vendor') {
+        chunk += `${escapeCsvCell(orderNum)},${escapeCsvCell(dateIso)},${escapeCsvCell(custName)},${escapeCsvCell(prodName)},${item.quantity},${item.price},${item.lineTotal || item.price * item.quantity},${escapeCsvCell(isVendor ? 'VENDOR' : 'ADMIN_STORE')},${escapeCsvCell(isVendor ? item.vendorNameSnapshot || 'Vendor' : 'Admin Store')},${escapeCsvCell(o.paymentStatus)},${escapeCsvCell(o.orderStatus)}\n`;
+      }
+      if (chunk) res.write(chunk);
+    }
+    return res.end();
+  } else if (effectiveType === 'vendor') {
     const vendor = await resolveVendorForRequest(req, { lean: true });
     if (!vendor) {
       if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
@@ -627,7 +650,7 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
         }
       });
     });
-  } else if (type === 'customer') {
+  } else if (effectiveType === 'customer') {
     const orders = await Order.find({
       ...filterQuery,
       userId: req.user._id,

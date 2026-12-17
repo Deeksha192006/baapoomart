@@ -76,4 +76,7 @@ const subscriptionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+subscriptionSchema.index({ ownerUserId: 1, status: 1, createdAt: -1 });
+subscriptionSchema.index({ status: 1, endDate: 1 });
+
 export const Subscription = mongoose.model('Subscription', subscriptionSchema);

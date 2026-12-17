@@ -821,9 +821,12 @@ export const platformCommissionService = {
           });
 
           if (!existingRefLedger) {
-            const newRefBalance = moneyUtils.addMoney(refVendor.balance || 0, referralCommission);
-            refVendor.balance = newRefBalance;
-            await refVendor.save(opts);
+            const updatedRefVendor = await Vendor.findOneAndUpdate(
+              { _id: refVendor._id },
+              { $inc: { balance: Number(referralCommission) || 0 } },
+              { ...opts, new: true }
+            );
+            const newRefBalance = Math.round(((updatedRefVendor?.balance || 0)) * 100) / 100;
 
             await VendorLedger.create(
               [
@@ -864,10 +867,17 @@ export const platformCommissionService = {
         });
 
         if (!existingLedger) {
-          const newBalance = moneyUtils.addMoney(vendor.balance || 0, vendorShare);
-          vendor.balance = newBalance;
-          vendor.totalSales = moneyUtils.addMoney(vendor.totalSales || 0, grossAmount);
-          await vendor.save(opts);
+          const updatedVendor = await Vendor.findOneAndUpdate(
+            { _id: vendor._id },
+            {
+              $inc: {
+                balance: Number(vendorShare) || 0,
+                totalSales: Number(grossAmount) || 0,
+              },
+            },
+            { ...opts, new: true }
+          );
+          const newBalance = Math.round(((updatedVendor?.balance || 0)) * 100) / 100;
 
           await VendorLedger.create(
             [
@@ -1064,10 +1074,17 @@ export const platformCommissionService = {
         });
 
         if (!existingLedger) {
-          const newBalance = moneyUtils.addMoney(vendor.balance || 0, vendorShare);
-          vendor.balance = newBalance;
-          vendor.totalSales = moneyUtils.addMoney(vendor.totalSales || 0, grossAmount);
-          await vendor.save(opts);
+          const updatedVendor = await Vendor.findOneAndUpdate(
+            { _id: vendor._id },
+            {
+              $inc: {
+                balance: Number(vendorShare) || 0,
+                totalSales: Number(grossAmount) || 0,
+              },
+            },
+            { ...opts, new: true }
+          );
+          const newBalance = Math.round(((updatedVendor?.balance || 0)) * 100) / 100;
 
           await VendorLedger.create(
             [
@@ -1135,9 +1152,12 @@ export const platformCommissionService = {
           });
 
           if (!existingRefLedger) {
-            const newRefBalance = moneyUtils.addMoney(refVendor.balance || 0, referralCommission);
-            refVendor.balance = newRefBalance;
-            await refVendor.save(opts);
+            const updatedRefVendor = await Vendor.findOneAndUpdate(
+              { _id: refVendor._id },
+              { $inc: { balance: Number(referralCommission) || 0 } },
+              { ...opts, new: true }
+            );
+            const newRefBalance = Math.round(((updatedRefVendor?.balance || 0)) * 100) / 100;
 
             await VendorLedger.create(
               [
@@ -1263,16 +1283,18 @@ export const platformCommissionService = {
 
         if (refComm) {
           if (refComm.settlementStatus === 'PAID') {
-            let refVendor = await Vendor.findById(suborder.referrerVendorId);
-            if (refVendor) {
-              const newBal = moneyUtils.subtractMoney(refVendor.balance || 0, refComm.commissionAmount, true);
-              refVendor.balance = newBal;
-              await refVendor.save(opts);
+            const updatedRefVendor = await Vendor.findOneAndUpdate(
+              { _id: suborder.referrerVendorId },
+              [{ $set: { balance: { $max: [0, { $subtract: [{ $ifNull: ['$balance', 0] }, Number(refComm.commissionAmount) || 0] }] } } }],
+              { ...opts, new: true }
+            );
+            if (updatedRefVendor) {
+              const newBal = Math.round(((updatedRefVendor.balance || 0)) * 100) / 100;
 
               await VendorLedger.create(
                 [
                   {
-                    vendorId: refVendor._id,
+                    vendorId: updatedRefVendor._id,
                     orderId: order._id,
                     suborderId: suborder._id,
                     transactionType: 'REFUND_REVERSAL',
@@ -1380,14 +1402,17 @@ export const platformCommissionService = {
 
     // Ledger record for payout deduction from balance
     if (settlement.vendorId) {
-      const vendor = await Vendor.findById(settlement.vendorId._id || settlement.vendorId);
-      if (vendor) {
-        const remainingBalance = moneyUtils.subtractMoney(vendor.balance || 0, settlement.netPayable, true);
-        vendor.balance = remainingBalance;
-        await vendor.save();
+      const vendorIdVal = settlement.vendorId._id || settlement.vendorId;
+      const updatedVendor = await Vendor.findOneAndUpdate(
+        { _id: vendorIdVal },
+        [{ $set: { balance: { $max: [0, { $subtract: [{ $ifNull: ['$balance', 0] }, Number(settlement.netPayable) || 0] }] } } }],
+        { new: true }
+      );
+      if (updatedVendor) {
+        const remainingBalance = Math.round(((updatedVendor.balance || 0)) * 100) / 100;
 
         await VendorLedger.create({
-          vendorId: vendor._id,
+          vendorId: updatedVendor._id,
           suborderId: settlement.suborderId,
           transactionType: 'PAYOUT',
           credit: 0,
@@ -1482,14 +1507,17 @@ export const platformCommissionService = {
 
     // Ledger record for payout deduction from balance
     if (refComm.referrerVendorId) {
-      const vendor = await Vendor.findById(refComm.referrerVendorId._id || refComm.referrerVendorId);
-      if (vendor) {
-        const remainingBalance = moneyUtils.subtractMoney(vendor.balance || 0, refComm.commissionAmount, true);
-        vendor.balance = remainingBalance;
-        await vendor.save();
+      const vendorIdVal = refComm.referrerVendorId._id || refComm.referrerVendorId;
+      const updatedVendor = await Vendor.findOneAndUpdate(
+        { _id: vendorIdVal },
+        [{ $set: { balance: { $max: [0, { $subtract: [{ $ifNull: ['$balance', 0] }, Number(refComm.commissionAmount) || 0] }] } } }],
+        { new: true }
+      );
+      if (updatedVendor) {
+        const remainingBalance = Math.round(((updatedVendor.balance || 0)) * 100) / 100;
 
         await VendorLedger.create({
-          vendorId: vendor._id,
+          vendorId: updatedVendor._id,
           suborderId: refComm.suborderId,
           orderId: refComm.orderId,
           transactionType: 'VENDOR_REFERRAL_PAYOUT',

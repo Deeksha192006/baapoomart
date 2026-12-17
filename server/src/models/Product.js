@@ -75,6 +75,8 @@ productSchema.index({ status: 1, isDeleted: 1, stock: 1 });
 productSchema.index({ vendorId: 1, isDeleted: 1, status: 1, createdAt: -1 });
 productSchema.index({ isFeatured: 1, status: 1, isDeleted: 1 });
 productSchema.index({ status: 1, isDeleted: 1, reviewCount: -1 });
+productSchema.index({ sourceType: 1, isDeleted: 1, status: 1 });
+productSchema.index({ vendorId: 1, status: 1, stock: 1 });
 
 export const Product = mongoose.model('Product', productSchema);
 export default Product;

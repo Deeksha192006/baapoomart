@@ -14,37 +14,47 @@ import { ApiError } from '../utils/ApiError.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 
 export const fulfillmentService = {
-  async createFulfillmentForOrder(orderId) {
-    const session = await mongoose.startSession();
-    session.startTransaction();
+  async createFulfillmentForOrder(orderId, externalSession = null) {
+    const ownsSession = !externalSession;
+    const session = externalSession || (await mongoose.startSession());
+    if (ownsSession && typeof session.startTransaction === 'function') {
+      session.startTransaction();
+    }
+
+    const withSess = (q) => (session ? q.session(session) : q);
+    const createOpts = session ? { session } : undefined;
 
     try {
-      const order = await Order.findById(orderId).session(session);
+      const order = await withSess(Order.findById(orderId));
       if (!order) {
         throw new ApiError(404, 'Order not found', ERROR_CODES.NOT_FOUND);
       }
 
       // Check if fulfillment already exists for this order
-      const existing = await Fulfillment.findOne({ orderId }).session(session);
+      const existing = await withSess(Fulfillment.findOne({ orderId }));
       if (existing) {
-        await session.abortTransaction();
-        session.endSession();
+        if (ownsSession) {
+          await session.abortTransaction();
+          session.endSession();
+        }
         return; // Idempotency
       }
 
-      const vendorOrders = await VendorOrder.find({ parentOrderId: order._id }).session(session);
+      const vendorOrders = await withSess(VendorOrder.find({ parentOrderId: order._id }));
       if (vendorOrders.length === 0) {
         // No vendor suborders to fulfill (e.g. direct platform inventory)
-        await session.commitTransaction();
-        session.endSession();
+        if (ownsSession) {
+          await session.commitTransaction();
+          session.endSession();
+        }
         return;
       }
 
       // Resolve Delivery Zone by pincode (shippingAddress.zip)
-      const deliveryZone = await DeliveryZone.findOne({
+      const deliveryZone = await withSess(DeliveryZone.findOne({
         pincodes: order.shippingAddress.zip,
         status: 'ACTIVE',
-      }).session(session);
+      }));
 
       const hubId = deliveryZone ? deliveryZone.hubId : null;
 
@@ -54,11 +64,11 @@ export const fulfillmentService = {
         let sourceId = vo.vendorId || null;
 
         if (vo.vendorId) {
-          const vendor = await Vendor.findById(vo.vendorId).session(session);
+          const vendor = await withSess(Vendor.findById(vo.vendorId));
           if (vendor) {
-            const shopkeeper = await Shopkeeper.findOne({ userId: vendor.userId }).session(session);
+            const shopkeeper = await withSess(Shopkeeper.findOne({ userId: vendor.userId }));
             if (shopkeeper) {
-              const shop = await Shop.findOne({ shopkeeperId: shopkeeper._id, status: 'ACTIVE' }).session(session);
+              const shop = await withSess(Shop.findOne({ shopkeeperId: shopkeeper._id, status: 'ACTIVE' }));
               if (shop) {
                 sourceType = 'SHOP';
                 sourceId = shop._id;
@@ -87,7 +97,7 @@ export const fulfillmentService = {
               items,
             },
           ],
-          { session }
+          createOpts
         );
 
         await OrderStatusHistory.create(
@@ -100,15 +110,19 @@ export const fulfillmentService = {
               note: 'Fulfillment automatically initialized',
             },
           ],
-          { session }
+          createOpts
         );
       }
 
-      await session.commitTransaction();
-      session.endSession();
+      if (ownsSession) {
+        await session.commitTransaction();
+        session.endSession();
+      }
     } catch (error) {
-      await session.abortTransaction();
-      session.endSession();
+      if (ownsSession) {
+        await session.abortTransaction();
+        session.endSession();
+      }
       throw error;
     }
   },

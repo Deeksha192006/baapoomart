@@ -16,8 +16,8 @@ const paymentSchema = new mongoose.Schema(
       default: 'PENDING',
       index: true,
     },
-    razorpayOrderId: { type: String, index: true, sparse: true },
-    razorpayPaymentId: { type: String, index: true, sparse: true },
+    razorpayOrderId: { type: String },
+    razorpayPaymentId: { type: String },
     failureReason: { type: String, default: '' },
     verifiedAt: { type: Date },
     gatewaySignature: { type: String, default: '' },
@@ -32,5 +32,20 @@ const paymentSchema = new mongoose.Schema(
 paymentSchema.index({ userId: 1, createdAt: -1 });
 paymentSchema.index({ status: 1, createdAt: -1 });
 paymentSchema.index({ orderId: 1, status: 1 });
+
+paymentSchema.index(
+  { razorpayOrderId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { razorpayOrderId: { $type: 'string', $gt: '' } },
+  }
+);
+paymentSchema.index(
+  { razorpayPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { razorpayPaymentId: { $type: 'string', $gt: '' } },
+  }
+);
 
 export const Payment = mongoose.model('Payment', paymentSchema);

@@ -5,6 +5,7 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { cacheService } from '../services/cacheService.js';
 
 function escapeRegex(text) {
   return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
@@ -16,29 +17,37 @@ function escapeRegex(text) {
  */
 export const getCategories = asyncWrapper(async (req, res) => {
   const { search } = req.query;
-  const filter = {
-    $and: [
-      {
-        $or: [
-          { status: 'ACTIVE' },
-          { isActive: true }
+  const normalizedSearch = search && search.trim() ? search.trim().toLowerCase() : '';
+  const categories = await cacheService.getOrSet(
+    `categories:public:${normalizedSearch}`,
+    60,
+    async () => {
+      const filter = {
+        $and: [
+          {
+            $or: [
+              { status: 'ACTIVE' },
+              { isActive: true }
+            ]
+          },
+          { status: { $ne: 'INACTIVE' } }
         ]
-      },
-      { status: { $ne: 'INACTIVE' } }
-    ]
-  };
+      };
 
-  if (search && search.trim()) {
-    filter.$and.push({
-      name: { $regex: new RegExp(escapeRegex(search.trim()), 'i') }
-    });
-  }
+      if (normalizedSearch) {
+        filter.$and.push({
+          name: { $regex: new RegExp(escapeRegex(search.trim()), 'i') }
+        });
+      }
 
-  const categories = await Category.find(filter)
-    .populate('parentCategory', 'name slug')
-    .sort({ name: 1 })
-    .lean();
+      return Category.find(filter)
+        .populate('parentCategory', 'name slug')
+        .sort({ name: 1 })
+        .lean();
+    }
+  );
 
+  res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
   return res.status(200).json(new ApiResponse(200, { categories }, 'Active categories retrieved'));
 });
 
@@ -137,6 +146,8 @@ export const createVendorCategory = asyncWrapper(async (req, res) => {
     createdByRole: 'VENDOR',
     createdByName: vendor?.storeName || req.user?.name || 'Vendor',
   });
+
+  await cacheService.invalidatePrefix('categories:');
 
   return res.status(201).json(
     new ApiResponse(
@@ -265,6 +276,8 @@ export const createAdminCategory = asyncWrapper(async (req, res) => {
     createdByName: 'Super Admin',
   });
 
+  await cacheService.invalidatePrefix('categories:');
+
   return res.status(201).json(
     new ApiResponse(201, { category }, 'Category created successfully and available to all vendors.')
   );
@@ -314,6 +327,7 @@ export const updateAdminCategory = asyncWrapper(async (req, res) => {
   }
 
   await category.save();
+  await cacheService.invalidatePrefix('categories:');
 
   return res.status(200).json(new ApiResponse(200, { category }, 'Category updated successfully'));
 });
@@ -339,6 +353,7 @@ export const toggleCategoryStatus = asyncWrapper(async (req, res) => {
   category.isActive = category.status === 'ACTIVE';
 
   await category.save();
+  await cacheService.invalidatePrefix('categories:');
 
   return res.status(200).json(
     new ApiResponse(
@@ -372,6 +387,7 @@ export const deleteCategory = asyncWrapper(async (req, res) => {
   }
 
   await Category.findByIdAndDelete(id);
+  await cacheService.invalidatePrefix('categories:');
 
   return res.status(200).json(new ApiResponse(200, null, 'Category deleted successfully'));
 });

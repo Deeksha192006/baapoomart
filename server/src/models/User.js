@@ -142,6 +142,10 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
     mfaEnabled: {
       type: Boolean,
       default: false,
@@ -251,6 +255,7 @@ userSchema.pre('save', async function (next) {
 });
 
 userSchema.index({ role: 1, status: 1, createdAt: -1 });
+userSchema.index({ role: 1, status: 1, lastLoginAt: 1 });
 userSchema.index({ referredBy: 1, status: 1 });
 
 export const User = mongoose.model('User', userSchema);

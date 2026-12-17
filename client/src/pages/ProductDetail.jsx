@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api, { getAccessToken } from '../services/api';
@@ -63,6 +63,8 @@ export const ProductDetail = () => {
   const [reviewErrorMsg, setReviewErrorMsg] = useState('');
   const [cartError, setCartError] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+  const addLockRef = useRef(false);
+  const buyLockRef = useRef(false);
 
   usePageSeo({
     title: product?.name
@@ -97,7 +99,6 @@ export const ProductDetail = () => {
 
   useEffect(() => {
     fetchProduct();
-    checkWishlist();
   }, [slug]);
 
   const checkWishlist = async () => {
@@ -228,6 +229,8 @@ export const ProductDetail = () => {
   };
 
   const handleAddToCart = async () => {
+    if (addLockRef.current || adding) return;
+    addLockRef.current = true;
     setAdding(true);
     setCartError('');
     try {
@@ -237,6 +240,7 @@ export const ProductDetail = () => {
         variantSku: selectedVariantSku || undefined,
       });
       setAdded(true);
+      window.dispatchEvent(new CustomEvent('fk:cart-updated'));
       setTimeout(() => setAdded(false), 3000);
     } catch (err) {
       if (err.response?.status === 401) {
@@ -246,15 +250,18 @@ export const ProductDetail = () => {
       setCartError(err.response?.data?.message || 'Unable to add item to cart.');
     } finally {
       setAdding(false);
+      addLockRef.current = false;
     }
   };
 
   const handleBuyNow = async () => {
+    if (buyLockRef.current || buyingNow) return;
     setCartError('');
     if (!isAuthenticated) {
       navigate(`/login?redirect=${encodeURIComponent(`/products/${slug}`)}`);
       return;
     }
+    buyLockRef.current = true;
     setBuyingNow(true);
     try {
       const buyNowItem = {
@@ -276,6 +283,7 @@ export const ProductDetail = () => {
       setCartError('Unable to proceed to checkout.');
     } finally {
       setBuyingNow(false);
+      buyLockRef.current = false;
     }
   };
 
@@ -444,7 +452,7 @@ export const ProductDetail = () => {
                     activeImageIndex === idx ? 'border-[#ED1C2E] shadow-xs ring-2 ring-[#ED1C2E]/20' : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <img src={img} alt={`${details.name} thumbnail ${idx + 1}`} className="w-full h-full object-contain p-1" />
+                  <img src={img} alt={`${details.name} thumbnail ${idx + 1}`} loading="lazy" className="w-full h-full object-contain p-1" />
                 </button>
               ))}
             </div>

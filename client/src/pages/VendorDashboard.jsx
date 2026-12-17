@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../services/api';
+import { subscribeSocketEvent } from '../utils/socketClient';
 import ReferralHyperlinkRow from '../components/ReferralHyperlinkRow';
 import { buildVendorReferralLink } from '../utils/referralLinks';
 import {
@@ -85,6 +86,18 @@ export const VendorDashboard = () => {
 
   useEffect(() => {
     loadAll();
+    const unsubNewOrder = subscribeSocketEvent('vendor:new_order', () => {
+      fetchVendorData();
+      fetchVendorOrders();
+    });
+    const unsubSuborder = subscribeSocketEvent('vendor:suborder_updated', () => {
+      fetchVendorData();
+      fetchVendorOrders();
+    });
+    return () => {
+      unsubNewOrder();
+      unsubSuborder();
+    };
   }, []);
 
   const handleUpdateOrderStatus = async (orderId, action) => {

@@ -129,6 +129,9 @@ export const userController = {
       user.passwordHash = await bcrypt.hash(validatedData.newPassword, salt);
       await user.save();
 
+      const { tokenService } = await import('../services/tokenService.js');
+      await tokenService.revokeAllSessions(user._id);
+
       res.status(200).json({ success: true, message: 'Password updated successfully' });
     } catch (err) {
       if (err instanceof z.ZodError) {

@@ -9,7 +9,9 @@ export const runFailedSettlementJob = async () => {
     const stuckSettlements = await VendorWithdrawal.find({
       status: 'PENDING',
       createdAt: { $lt: cutoff }
-    }).populate('vendorId');
+    })
+      .populate('vendorId', 'storeName')
+      .lean();
 
     console.log(`[JOB:FailedSettlement] Found ${stuckSettlements.length} settlements pending for >48h`);
     for (const st of stuckSettlements) {
@@ -19,5 +21,6 @@ export const runFailedSettlementJob = async () => {
     console.log(`[JOB:FailedSettlement] Finished successfully`);
   } catch (err) {
     console.error(`[JOB:FailedSettlement] Error encountered:`, err);
+    throw err;
   }
 };

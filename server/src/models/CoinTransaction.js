@@ -31,11 +31,20 @@ const coinTransactionSchema = new mongoose.Schema(
     balanceAfter: { type: Number, required: true },
     source: { type: String, required: true }, // e.g. "REGISTRATION", "PRODUCT_PURCHASE", "CHECKOUT_REDEMPTION", "ORDER_CANCELLATION", "SPIN_WHEEL"
     referenceId: { type: String, default: '', index: true }, // e.g. orderId, spinHistoryId, referralId
-    idempotencyKey: { type: String, default: '', index: true },
+    idempotencyKey: { type: String, default: '' },
     description: { type: String, default: '' },
     status: { type: String, enum: ['COMPLETED', 'FAILED', 'REVERSED', 'PENDING'], default: 'COMPLETED' },
   },
   { timestamps: true }
+);
+
+coinTransactionSchema.index({ userId: 1, createdAt: -1 });
+coinTransactionSchema.index(
+  { idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string', $gt: '' } },
+  }
 );
 
 export const CoinTransaction = mongoose.model('CoinTransaction', coinTransactionSchema);

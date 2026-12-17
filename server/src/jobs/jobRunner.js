@@ -93,6 +93,10 @@ export const startJobs = () => {
   // Check idle customers (30+ days without ordering) 45s after boot and every 24 hours
   jobBootTimeouts.push(setTimeout(triggerIdleCustomerAlert, 45 * 1000));
   jobTimers.push(setInterval(triggerIdleCustomerAlert, 24 * 60 * 60 * 1000));
+
+  for (const t of [...jobTimers, ...jobBootTimeouts]) {
+    if (t && typeof t.unref === 'function') t.unref();
+  }
 };
 
 export const stopJobs = () => {

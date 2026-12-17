@@ -12,6 +12,7 @@ export const runSevenDaySettlementJob = async () => {
     return result;
   } catch (err) {
     console.error('[JOB:15DaySettlement] Error:', err.message);
+    throw err;
   }
 };
 

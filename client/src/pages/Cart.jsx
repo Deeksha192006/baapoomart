@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../services/api';
@@ -21,6 +21,7 @@ export const Cart = () => {
   const [couponError, setCouponError] = useState('');
   const [couponSuccess, setCouponSuccess] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const updatingQtyRef = useRef(false);
 
   useEffect(() => {
     fetchCart();
@@ -100,6 +101,8 @@ export const Cart = () => {
   };
 
   const handleUpdateQuantity = async (productId, quantity, variantSku = '') => {
+    if (updatingQtyRef.current) return;
+    updatingQtyRef.current = true;
     try {
       const res = await api.put('/cart/update', { productId, quantity, variantSku });
       const updatedCart = res.data.data.cart;
@@ -108,8 +111,11 @@ export const Cart = () => {
         const validKeys = updatedCart.items.map((item) => getItemKey(item));
         setSelectedItemKeys((prev) => prev.filter((k) => validKeys.includes(k)));
       }
+      window.dispatchEvent(new CustomEvent('fk:cart-updated'));
     } catch (e) {
       console.error(e);
+    } finally {
+      updatingQtyRef.current = false;
     }
   };
 
@@ -276,6 +282,7 @@ export const Cart = () => {
                   <img
                     src={item.productId?.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
                     alt={item.productId?.name}
+                    loading="lazy"
                     className="w-16 h-16 object-contain rounded-xl bg-[#F7F7F9] shrink-0 border border-slate-200 p-1"
                   />
 

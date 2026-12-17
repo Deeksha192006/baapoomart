@@ -592,6 +592,12 @@ export const cancelShipment = asyncWrapper(async (req, res) => {
 export const createReturnShipment = asyncWrapper(async (req, res) => {
   const { id } = req.params;
 
+  if (req.user.role === 'VENDOR') {
+    const vendor = await getVendorForUser(req.user._id, req);
+    const shipment = await Shipment.findOne({ _id: id, vendorId: vendor._id });
+    if (!shipment) throw new ApiError(404, 'Shipment not found', ERROR_CODES.NOT_FOUND);
+  }
+
   const result = await shippingService.createReturnShipment(id, req.body);
   return res.status(201).json(new ApiResponse(201, result, 'Return shipment initiated'));
 });
