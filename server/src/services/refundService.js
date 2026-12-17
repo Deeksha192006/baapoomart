@@ -186,7 +186,7 @@ export const refundService = {
           const subTotal = Number(suborder.subtotal || suborder.itemsSubtotal || returnedItemsTotal || 1);
           const commRatio = suborder.platformCommission != null && subTotal > 0
             ? suborder.platformCommission / subTotal
-            : 0.05;
+            : 0.06;
           const platformFeeDebit = moneyUtils.roundMoney(returnedItemsTotal * commRatio);
           const vendorEarningDebit = moneyUtils.subtractMoney(returnedItemsTotal, platformFeeDebit);
 

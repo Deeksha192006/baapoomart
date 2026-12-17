@@ -56,7 +56,7 @@ export const Footer = () => {
             </div>
             <div>
               <div className="font-black text-[#222222] text-xs">Dedicated Support</div>
-              <div className="text-[11px] text-slate-500">Quick Indian Helpline</div>
+              <div className="text-[11px] text-slate-500">10:00 AM – 6:00 PM IST Support</div>
             </div>
           </div>
         </div>

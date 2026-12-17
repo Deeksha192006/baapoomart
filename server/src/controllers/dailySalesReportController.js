@@ -171,9 +171,9 @@ export const getAdminDailySales = asyncWrapper(async (req, res) => {
         sellerType: isVendorItem ? 'VENDOR' : 'ADMIN_STORE',
         sellerName: isVendorItem ? item.vendorNameSnapshot || 'Independent Vendor' : 'BAAPOO MART Admin Store',
         vendorId: item.vendorId || null,
-        commissionRate: isVendorItem ? item.commissionRate || 5 : 0,
-        platformCommission: isVendorItem ? item.platformCommission || round2(itemTotal * 0.05) : 0,
-        vendorShare: isVendorItem ? item.vendorShare || round2(itemTotal * 0.95) : 0,
+        commissionRate: isVendorItem ? item.commissionRate || 6 : 0,
+        platformCommission: isVendorItem ? item.platformCommission || round2(itemTotal * 0.06) : 0,
+        vendorShare: isVendorItem ? item.vendorShare || round2(itemTotal * 0.94) : 0,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
         settlementStatus: item.settlementStatus || 'PENDING_DELIVERY',
@@ -333,8 +333,8 @@ export const getVendorDailySales = asyncWrapper(async (req, res) => {
         orderHasVendorItem = true;
         const lineTotal = Number(item.lineTotal || item.price * item.quantity || 0);
         const qty = Number(item.quantity || 1);
-        const comm = Number(item.platformCommission !== undefined ? item.platformCommission : round2(lineTotal * 0.05));
-        const earn = Number(item.vendorShare !== undefined ? item.vendorShare : round2(lineTotal * 0.95));
+        const comm = Number(item.platformCommission !== undefined ? item.platformCommission : round2(lineTotal * 0.06));
+        const earn = Number(item.vendorShare !== undefined ? item.vendorShare : round2(lineTotal * 0.94));
 
         if (isPaid && !isCancelledOrRefunded) {
           todaySales += lineTotal;
@@ -600,7 +600,7 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
       if (['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role)) {
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="vendor-sales-${range.toLowerCase()}-${Date.now()}.csv"`);
-        return res.status(200).send('\uFEFFOrder ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n');
+        return res.status(200).send('\uFEFFOrder ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 6%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n');
       }
       throw new ApiError(403, 'Vendor profile not found', ERROR_CODES.FORBIDDEN);
     }
@@ -611,7 +611,7 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
     }).lean();
 
     filename = `vendor-sales-${range.toLowerCase()}-${Date.now()}.csv`;
-    csvContent += 'Order ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 5%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n';
+    csvContent += 'Order ID,Date,Product,Qty,Price,Sale Amount,Product Commission (N x 6%),Vendor Net Earnings,Payment Status,Delivery Status,Settlement Status\n';
     orders.forEach((o) => {
       const { itemBreakdowns } = platformCommissionService.calculateOrderCommission(o.items || []);
       o.items.forEach((item, idx) => {
@@ -621,7 +621,7 @@ export const exportDailySalesCsv = asyncWrapper(async (req, res) => {
           if (searchLower && !orderNum.toLowerCase().includes(searchLower) && !prodName.toLowerCase().includes(searchLower)) return;
           const total = item.lineTotal || item.price * item.quantity;
           const b = itemBreakdowns?.[idx];
-          const comm = Number(item.platformCommission !== undefined ? item.platformCommission : (b ? b.platformCommission : round2(total * ((Number(item.quantity) || 1) * 0.05))));
+          const comm = Number(item.platformCommission !== undefined ? item.platformCommission : (b ? b.platformCommission : round2(total * ((Number(item.quantity) || 1) * 0.06))));
           const earn = Number(item.vendorShare !== undefined ? item.vendorShare : (b ? b.vendorShare : round2(total - comm)));
           csvContent += `${escapeCsvCell(orderNum)},${escapeCsvCell(new Date(o.createdAt).toISOString())},${escapeCsvCell(prodName)},${item.quantity},${item.price},${total},${comm},${earn},${escapeCsvCell(o.paymentStatus)},${escapeCsvCell(o.orderStatus)},${escapeCsvCell(item.settlementStatus || 'PENDING_DELIVERY')}\n`;
         }

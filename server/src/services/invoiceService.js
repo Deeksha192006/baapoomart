@@ -141,7 +141,7 @@ export const invoiceService = {
           sellerSnapshot: {
             vendorId: vendor?._id || suborder.vendorId || null,
             storeName: isSuperAdminSuborder ? 'BAAPOO MART Direct' : (vendor?.storeName || suborder.vendorNameSnapshot || 'Marketplace Seller'),
-            legalBusinessName: isSuperAdminSuborder ? (brandingSnapshot.legalName || 'BAAPOO MART Digital Commerce Pvt. Ltd.') : (vendorBusiness?.businessType || vendor?.storeName || ''),
+            legalBusinessName: isSuperAdminSuborder ? (brandingSnapshot.legalName || 'Baapoo Supermarket Pvt Ltd') : (vendorBusiness?.businessType || vendor?.storeName || ''),
             businessType: isSuperAdminSuborder ? 'Platform Direct Store' : (vendorBusiness?.businessType || ''),
             gstin: isGstRegistered ? (isSuperAdminSuborder ? brandingSnapshot.gstin : vendorBusiness.gstNumber) : '',
             pan: isSuperAdminSuborder ? (brandingSnapshot.pan || '') : (vendorBusiness?.panNumber || ''),
@@ -235,10 +235,10 @@ export const invoiceService = {
           email: brandingSnapshot.supportEmail,
           phone: brandingSnapshot.supportPhone,
           address: {
-            street: brandingSnapshot.registeredAddress,
-            city: 'Bengaluru',
-            state: 'Karnataka',
-            zip: '560103',
+            street: brandingSnapshot.registeredAddress || 'No 14, Thiruvalluvar Salai, Valasaravakkam',
+            city: 'Chennai',
+            state: 'Tamil Nadu',
+            zip: '600087',
             country: 'India',
           },
         },

@@ -291,8 +291,10 @@ export const SuperAdminSettings = () => {
       setBannerFormError('Please select an image to upload or paste a direct image URL.');
       return;
     }
-    if (bannerForm.imageSourceType === 'URL' && !/^https?:\/\/.+/i.test(bannerForm.imageUrl.trim())) {
-      setBannerFormError('Please enter a valid HTTP or HTTPS image URL.');
+    const imgTrimmed = bannerForm.imageUrl.trim();
+    const isSafeAssetOrHttpUrl = /^(\/images\/|https?:\/\/)/i.test(imgTrimmed);
+    if (bannerForm.imageSourceType === 'URL' && !isSafeAssetOrHttpUrl) {
+      setBannerFormError('Please enter a valid HTTP/HTTPS image URL or /images/ path.');
       return;
     }
 
@@ -841,7 +843,7 @@ export const SuperAdminSettings = () => {
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Appoint, upload, edit, reorder, preview, and toggle customer homepage hero showcase banners.
+                    Upload, replace, edit, reorder, and toggle the auto-scrolling 2-second hero banners (with centered taglines) on the Customer Homepage &amp; Dashboard.
                   </p>
                 </div>
               </div>
@@ -1041,10 +1043,11 @@ export const SuperAdminSettings = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenEditBanner(banner)}
-                        className="p-1.5 rounded-lg border border-slate-200 hover:bg-blue-50 hover:text-blue-600 text-slate-600 transition"
-                        title="Edit Banner"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition"
+                        title="Replace Image / Edit Banner"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
+                        <span>Replace / Edit</span>
                       </button>
 
                       <button
@@ -1173,8 +1176,8 @@ export const SuperAdminSettings = () => {
                     /* Image URL Field */
                     <div>
                       <input
-                        type="url"
-                        placeholder="https://images.unsplash.com/photo-... or https://example.com/banner.jpg"
+                        type="text"
+                        placeholder="https://images.unsplash.com/photo-... or /images/banners/banner-1.jpg"
                         value={bannerForm.imageUrl}
                         onChange={(e) => {
                           setBannerForm({ ...bannerForm, imageUrl: e.target.value });

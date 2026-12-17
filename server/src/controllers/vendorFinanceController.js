@@ -81,7 +81,7 @@ export const getVendorStatement = asyncWrapper(async (req, res) => {
       if (t.transactionType === 'SALE') {
         sales += t.credit;
       } else if (t.transactionType === 'SALE_EARNED') {
-        const grossEst = Math.round((t.credit / 0.95) * 100) / 100;
+        const grossEst = Math.round((t.credit / 0.94) * 100) / 100;
         sales += grossEst;
         commission += Math.round((grossEst - t.credit) * 100) / 100;
         totalEarned += t.credit;
@@ -99,7 +99,7 @@ export const getVendorStatement = asyncWrapper(async (req, res) => {
   // Fallback to vendor profile totalSales if still 0
   if (sales === 0 && vendor.totalSales > 0) {
     sales = vendor.totalSales;
-    commission = Math.round(vendor.totalSales * 0.05 * 100) / 100;
+    commission = Math.round(vendor.totalSales * 0.06 * 100) / 100;
     totalEarned = Math.round((sales - commission) * 100) / 100;
   }
 

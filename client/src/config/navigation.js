@@ -265,7 +265,6 @@ export const superAdminNavGroups = [
       { name: 'Daily Sales Report', path: '/super-admin/payments', icon: BarChart3, highlight: true },
       { name: 'Vendor Payouts', path: '/super-admin/payouts', icon: ArrowDownCircle },
       { name: 'Platform Commission Management', path: '/super-admin/commissions', icon: Percent, highlight: true },
-      { name: 'VIP Pass Plans', path: '/super-admin/subscriptions', icon: Crown },
     ],
   },
   {

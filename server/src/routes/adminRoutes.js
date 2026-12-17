@@ -119,6 +119,9 @@ import {
   exportSalesCsv,
   getSalesCommissionWorkbook,
   exportSalesExcel,
+  getIdleCustomers,
+  triggerSuperAdminIdleAlert,
+  sendIdleCustomerReminder,
 } from '../controllers/salesAnalyticsController.js';
 import adminOfflineBillRoutes from './adminOfflineBillRoutes.js';
 import adminAttributionRoutes from './adminAttributionRoutes.js';
@@ -295,6 +298,9 @@ router.get('/sales/customers/:customerId/history', getCustomerPurchaseHistory);
 router.get('/sales/export', exportSalesCsv);
 router.get('/sales/export-excel', exportSalesExcel);
 router.get('/sales/workbook', getSalesCommissionWorkbook);
+router.get('/sales/idle-customers', getIdleCustomers);
+router.post('/sales/idle-customers/notify-admin', triggerSuperAdminIdleAlert);
+router.post('/sales/idle-customers/notify', sendIdleCustomerReminder);
 
 // Vendor Subscription Plan Management
 router.get('/vendor-subscription-plans', getAdminVendorSubscriptionPlans);

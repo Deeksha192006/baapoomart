@@ -16,12 +16,35 @@ export const legalDocumentService = {
         await LegalDocument.create(DEFAULT_LEGAL_DOCUMENTS[type]);
         console.log(`[legalDocumentService] Seeded default document: ${type}`);
       } else if (existing && DEFAULT_LEGAL_DOCUMENTS[type] && type === LEGAL_DOCUMENT_TYPES.VENDOR_TERMS) {
-        if (!existing.content.includes('3% referral commission')) {
+        if (!existing.content.includes('3% referral commission') || existing.content.includes('**5% commission**')) {
           existing.content = DEFAULT_LEGAL_DOCUMENTS[type].content;
           existing.version = DEFAULT_LEGAL_DOCUMENTS[type].version || '1.2';
           await existing.save();
           console.log(`[legalDocumentService] Synced updated terms for: ${type}`);
         }
+      } else if (
+        existing &&
+        type === LEGAL_DOCUMENT_TYPES.GRIEVANCE_POLICY &&
+        (existing.content.includes('9:00 AM – 7:00 PM IST') || existing.content.includes('Bengaluru, Karnataka 560103'))
+      ) {
+        existing.content = DEFAULT_LEGAL_DOCUMENTS[type].content;
+        await existing.save();
+        console.log(`[legalDocumentService] Synced contact & support hours for: ${type}`);
+      } else if (
+        existing &&
+        type === LEGAL_DOCUMENT_TYPES.PRIVACY_POLICY &&
+        existing.content.includes('Tech Hub, Bangalore')
+      ) {
+        existing.content = DEFAULT_LEGAL_DOCUMENTS[type].content;
+        await existing.save();
+        console.log(`[legalDocumentService] Synced address for: ${type}`);
+      } else if (existing && type === LEGAL_DOCUMENT_TYPES.REFUND_POLICY && existing.content.includes('Available 24/7 through your customer account portal.')) {
+        existing.content = existing.content.replace(
+          '- **Help Center:** Available 24/7 through your customer account portal.',
+          '- **Support Timing:** Customer care available 10:00 AM – 6:00 PM IST (self-service tracking available anytime through your customer account portal).'
+        );
+        await existing.save();
+        console.log(`[legalDocumentService] Synced support hours for: ${type}`);
       }
     }
   },

@@ -253,10 +253,20 @@ export const vendorOnboardingService = {
       'businessType', 'legalBusinessName', 'gstNumber', 'panNumber',
       'cinNumber', 'udyamNumber', 'fssaiNumber', 'businessCategory',
       'annualTurnover', 'yearEstablished', 'websiteUrl', 'supportEmail', 'supportPhone',
+      'specialProductCategory',
     ];
     const safeBusinessPayload = {};
     for (const key of allowedBusinessFields) {
       if (payload[key] !== undefined) safeBusinessPayload[key] = payload[key];
+    }
+    if (payload.specialProductCategory !== undefined) {
+      const cleanSpecialCat = String(payload.specialProductCategory || '').trim();
+      const specialCatLabel = VENDOR_SPECIAL_CATEGORIES[cleanSpecialCat] || '';
+      if (cleanSpecialCat && !specialCatLabel) {
+        throw new ApiError(400, 'Invalid Special Product Category selected.', ERROR_CODES.BAD_REQUEST);
+      }
+      safeBusinessPayload.specialProductCategory = cleanSpecialCat;
+      safeBusinessPayload.specialProductCategoryLabel = specialCatLabel;
     }
 
     let business = await VendorBusiness.findOne({ vendorId: vendor._id });
@@ -309,6 +319,10 @@ export const vendorOnboardingService = {
     const safeKycPayload = {};
     for (const key of allowedKycFields) {
       if (payload[key] !== undefined) safeKycPayload[key] = payload[key];
+    }
+    if (payload.specialCategoryProofUpload !== undefined) {
+      safeKycPayload.specialCategoryProofStatus = payload.specialCategoryProofUpload ? 'PENDING' : 'NOT_REQUIRED';
+      safeKycPayload.specialCategoryProofReason = '';
     }
 
     let kyc = await VendorDocument.findOne({ vendorId: vendor._id });

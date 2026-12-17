@@ -53,7 +53,7 @@ export const VendorFinance = () => {
       <div>
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Vendor Wallet & Financial Dashboard</h1>
         <p className="text-sm text-slate-600 mt-1">
-          View how much you have earned in your wallet, dynamic product commissions (5% × products), and automatic 15-day payouts
+          View how much you have earned in your wallet, dynamic product commissions (6% × products), and automatic 15-day payouts
         </p>
       </div>
 
@@ -84,7 +84,7 @@ export const VendorFinance = () => {
           <h3 className="text-2xl font-black text-rose-600">
             ₹{(summaryData.commission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </h3>
-          <span className="text-[11px] text-slate-400 mt-1 block">5% per product commission</span>
+          <span className="text-[11px] text-slate-400 mt-1 block">6% per product commission</span>
         </div>
 
         {/* 3. Total Earned in Wallet */}

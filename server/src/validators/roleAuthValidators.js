@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VENDOR_SPECIAL_CATEGORIES } from '../models/VendorBusiness.js';
 
 // Disallowed injection fields helper
 const disallowPrivilegeEscalation = (data, ctx) => {
@@ -86,7 +87,7 @@ export const vendorRegistrationSchema = z
     businessName: z.string().min(2, 'Business name must be at least 2 characters').trim().optional(),
     businessType: z.string().trim().optional(),
     specialProductCategory: z
-      .enum(['', 'FARMER_PRODUCER_ORGANIZATION', 'WOMEN_SELF_HELP_GROUP', 'MAKE_IN_INDIA', 'STARTUP_INDIA'])
+      .enum(['', ...Object.keys(VENDOR_SPECIAL_CATEGORIES)])
       .optional()
       .nullable()
       .or(z.literal('')),

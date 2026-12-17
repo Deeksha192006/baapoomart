@@ -1,6 +1,6 @@
 /**
  * Builds an Excel-compatible SpreadsheetML (.xls) workbook focused strictly on
- * Product Fee / Sales, 5% Platform Commission per product, and Total Commission Collected.
+ * Product Fee / Sales, 6% Platform Commission per product, and Total Commission Collected.
  */
 
 const escapeXml = (val) => {
@@ -67,13 +67,13 @@ export const buildCommissionSpreadsheetML = (workbook) => {
   const periodLabel = `${range} (${startDate ? new Date(startDate).toISOString().slice(0, 10) : ''} to ${endDate ? new Date(endDate).toISOString().slice(0, 10) : ''})`;
   const generatedLabel = generatedAt ? new Date(generatedAt).toISOString() : new Date().toISOString();
 
-  // Sheet 1 (Default Opening Sheet): Product Commission Report — ONLY Product Fee, 5% Commission & Collected Money
+  // Sheet 1 (Default Opening Sheet): Product Commission Report — ONLY Product Fee, 6% Commission & Collected Money
   const pCount = products.length;
   const firstProdRow = 12;
   const lastProdRow = firstProdRow + Math.max(0, pCount - 1);
 
   const summaryBlock = [
-    makeRow([cellText('BAAPOO MART — Product Sales & 5% Commission Report', 'Title')], 26),
+    makeRow([cellText('BAAPOO MART — Product Sales & 6% Commission Report', 'Title')], 26),
     makeRow([cellText(`Period: ${periodLabel} | Generated: ${generatedLabel}`, 'Meta')], 18),
     makeRow([]),
     makeRow([
@@ -92,19 +92,19 @@ export const buildCommissionSpreadsheetML = (workbook) => {
       cellText('Total product value (Qty x Product Unit Price)'),
     ]),
     makeRow([
-      cellText('Total 5% Commission (INR)'),
+      cellText('Total 6% Commission (INR)'),
       cellNum(productTotals.platformCommission || 0, 'CurrencyBold', pCount > 0 ? `=SUM(R${firstProdRow}C8:R${lastProdRow}C8)` : null),
-      cellText('5% platform commission across all sold products'),
+      cellText('6% platform commission across all sold products'),
     ]),
     makeRow([
-      cellText('Paid 5% Commission Collected (INR)'),
+      cellText('Paid 6% Commission Collected (INR)'),
       cellNum(productTotals.paidCommission || 0, 'CurrencyBold', pCount > 0 ? `=SUM(R${firstProdRow}C9:R${lastProdRow}C9)` : null),
-      cellText('5% commission from confirmed PAID / delivered COD orders'),
+      cellText('6% commission from confirmed PAID / delivered COD orders'),
     ]),
     makeRow([
-      cellText('Pending Payment 5% Commission (INR)'),
+      cellText('Pending Payment 6% Commission (INR)'),
       cellNum(productTotals.pendingCommission || 0, 'Currency', pCount > 0 ? `=SUM(R${firstProdRow}C10:R${lastProdRow}C10)` : null),
-      cellText('5% commission awaiting customer payment confirmation'),
+      cellText('6% commission awaiting customer payment confirmation'),
     ]),
     makeRow([]),
   ];
@@ -117,10 +117,10 @@ export const buildCommissionSpreadsheetML = (workbook) => {
     cellText('Product Fee / Unit Price (INR)', 'Header'),
     cellText('Total Product Amount (INR)', 'Header'),
     cellText('Commission Rate (%)', 'Header'),
-    cellText('5% Commission Total (INR)', 'Header'),
+    cellText('6% Commission Total (INR)', 'Header'),
     cellText('Paid Commission Collected (INR)', 'Header'),
     cellText('Pending Commission (INR)', 'Header'),
-    cellText('Vendor Net 95% (INR)', 'Header'),
+    cellText('Vendor Net 94% (INR)', 'Header'),
   ], 26);
 
   const prodDataRows = products.map((p) =>
@@ -131,7 +131,7 @@ export const buildCommissionSpreadsheetML = (workbook) => {
       cellInt(p.totalUnitsSold ?? p.quantitySold ?? 0),
       cellNum(p.unitPrice || 0, 'Currency'),
       cellNum(p.grossSales || 0, 'CurrencyBold'),
-      cellNum(p.commissionRate ?? 5, 'Number'),
+      cellNum(p.commissionRate ?? 6, 'Number'),
       cellNum(p.platformCommission ?? p.commissionAmount ?? 0, 'CurrencyBold', '=ROUND(RC[-2]*(RC[-1]/100),2)'),
       cellNum(p.paidCommission || 0, 'CurrencyBold'),
       cellNum(p.pendingCommission || 0, 'Currency'),
@@ -178,8 +178,8 @@ export const buildCommissionSpreadsheetML = (workbook) => {
     cellText('Product Fee / Unit Price (INR)', 'Header'),
     cellText('Total Product Amount (INR)', 'Header'),
     cellText('Commission Rate (%)', 'Header'),
-    cellText('5% Commission (INR)', 'Header'),
-    cellText('Vendor Net 95% (INR)', 'Header'),
+    cellText('6% Commission (INR)', 'Header'),
+    cellText('Vendor Net 94% (INR)', 'Header'),
     cellText('Payment Status', 'Header'),
     cellText('Delivery Status', 'Header'),
   ], 24);
@@ -194,7 +194,7 @@ export const buildCommissionSpreadsheetML = (workbook) => {
       cellInt(tx.quantity || 1),
       cellNum(tx.unitPrice || 0, 'Currency'),
       cellNum(tx.eligibleSaleAmount || 0, 'Currency', '=ROUND(RC[-2]*RC[-1],2)'),
-      cellNum(tx.commissionRate ?? 5, 'Number'),
+      cellNum(tx.commissionRate ?? 6, 'Number'),
       cellNum(tx.platformCommission || 0, 'CurrencyBold', '=ROUND(RC[-2]*(RC[-1]/100),2)'),
       cellNum(tx.vendorShare || 0, 'Currency', '=ROUND(RC[-3]-RC[-1],2)'),
       cellText(tx.paymentStatus || ''),
@@ -227,8 +227,8 @@ export const buildCommissionSpreadsheetML = (workbook) => {
     : makeRow([cellText('No order line items recorded in this period/filter.')]);
 
   const txRows = [
-    makeRow([cellText(`Order-Wise Product Sales & 5% Commission — ${periodLabel}`, 'Title')], 24),
-    makeRow([cellText('5% Commission and Vendor Net columns automatically recalculate in Excel if prices or quantities change.', 'Meta')], 18),
+    makeRow([cellText(`Order-Wise Product Sales & 6% Commission — ${periodLabel}`, 'Title')], 24),
+    makeRow([cellText('6% Commission and Vendor Net columns automatically recalculate in Excel if prices or quantities change.', 'Meta')], 18),
     txHeader,
     ...txDataRows,
     txTotalRow,
@@ -240,10 +240,10 @@ export const buildCommissionSpreadsheetML = (workbook) => {
     cellText('Total Orders', 'Header'),
     cellText('Units Sold', 'Header'),
     cellText('Total Product Sales (INR)', 'Header'),
-    cellText('5% Commission Total (INR)', 'Header'),
+    cellText('6% Commission Total (INR)', 'Header'),
     cellText('Paid Commission Collected (INR)', 'Header'),
     cellText('Pending Commission (INR)', 'Header'),
-    cellText('Vendor Net 95% (INR)', 'Header'),
+    cellText('Vendor Net 94% (INR)', 'Header'),
   ], 24);
 
   const vendorDataRows = vendors.map((v) =>
@@ -252,7 +252,7 @@ export const buildCommissionSpreadsheetML = (workbook) => {
       cellInt(v.totalOrders || 0),
       cellInt(v.totalUnits || 0),
       cellNum(v.grossSales || 0, 'Currency'),
-      cellNum(v.platformCommissionTotal || 0, 'CurrencyBold', '=ROUND(RC[-1]*0.05,2)'),
+      cellNum(v.platformCommissionTotal || 0, 'CurrencyBold', '=ROUND(RC[-1]*0.06,2)'),
       cellNum(v.paidCommission || 0, 'CurrencyBold'),
       cellNum(v.pendingCommission || 0, 'Currency'),
       cellNum(v.vendorEarningsTotal || 0, 'Currency', '=ROUND(RC[-4]-RC[-3],2)'),
@@ -274,7 +274,7 @@ export const buildCommissionSpreadsheetML = (workbook) => {
     : makeRow([cellText('No vendor sales recorded for this period.')]);
 
   const vendorRows = [
-    makeRow([cellText(`Vendor-Wise 5% Commission Summary — ${periodLabel}`, 'Title')], 24),
+    makeRow([cellText(`Vendor-Wise 6% Commission Summary — ${periodLabel}`, 'Title')], 24),
     vendorHeader,
     ...vendorDataRows,
     vendorTotalRow,
@@ -309,7 +309,7 @@ export const buildCommissionSpreadsheetML = (workbook) => {
       cellNum(o.platformFeeRate ?? 0, 'Number'),
       cellNum(o.platformFeeAmount || 0, 'Currency', '=ROUND(RC[-2]*(RC[-1]/100),2)'),
       cellNum(o.remainingAfterPlatformFee || 0, 'Currency', '=ROUND(RC[-3]-RC[-1],2)'),
-      cellNum(o.productCommissionRate || 0, 'Number', '=RC[-5]*5'),
+      cellNum(o.productCommissionRate || 0, 'Number', '=RC[-5]*6'),
       cellNum(o.productCommissionAmount || 0, 'Currency', '=ROUND(RC[-2]*(RC[-1]/100),2)'),
       cellNum(o.totalSuperAdminCommission || 0, 'CurrencyBold', '=ROUND(RC[-4]+RC[-1],2)'),
       cellNum(o.sellerNetEarnings || 0, 'CurrencyBold', '=ROUND(RC[-7]-RC[-1],2)'),
@@ -339,7 +339,7 @@ export const buildCommissionSpreadsheetML = (workbook) => {
 
   const ordRows = [
     makeRow([cellText(`Order-Level Product Commission Report — ${periodLabel}`, 'Title')], 24),
-    makeRow([cellText('Product-Based Commission: (Total Products x 5%) applied directly on Total Sales | Platform Fee = 0% (Removed).', 'Meta')], 18),
+    makeRow([cellText('Product-Based Commission: (Total Products x 6%) applied directly on Total Sales | Platform Fee = 0%.', 'Meta')], 18),
     ordHeader,
     ...ordDataRows,
     ordTotalRow,

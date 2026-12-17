@@ -104,7 +104,28 @@ const FAQS = [
   },
 ];
 
+const getSupportDeskStatus = () => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      hour: 'numeric',
+      hour12: false,
+    }).formatToParts(new Date());
+    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+    const isOnline = hour >= 10 && hour < 18;
+    return {
+      isOnline,
+      label: isOnline
+        ? 'Support Desk Online (10 AM – 6 PM IST)'
+        : 'Support Hours: 10:00 AM – 6:00 PM IST',
+    };
+  } catch {
+    return { isOnline: false, label: 'Support Hours: 10:00 AM – 6:00 PM IST' };
+  }
+};
+
 export const CustomerHelp = () => {
+  const supportStatus = getSupportDeskStatus();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentTab = searchParams.get('tab') || 'help';
 
@@ -182,7 +203,7 @@ export const CustomerHelp = () => {
         <div className="relative z-10 max-w-2xl space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-bold uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>24/7 Customer Care</span>
+            <span>Customer Care • 10:00 AM – 6:00 PM IST</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
             How can we help you today?
@@ -243,9 +264,19 @@ export const CustomerHelp = () => {
           </button>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2 text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>Support Desk Online</span>
+        <div
+          className={`hidden sm:flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-xl border ${
+            supportStatus.isOnline
+              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+              : 'text-amber-700 bg-amber-50 border-amber-200'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              supportStatus.isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+            }`}
+          ></span>
+          <span>{supportStatus.label}</span>
         </div>
       </div>
 
@@ -358,7 +389,7 @@ export const CustomerHelp = () => {
                 <span>Submit a Support Ticket</span>
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Our support agents respond within 2 hours during active business hours.
+                Our support agents respond within 2 hours during active support hours (10:00 AM – 6:00 PM IST).
               </p>
             </div>
 
@@ -501,11 +532,16 @@ export const CustomerHelp = () => {
                 <Phone className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-black text-slate-900">Toll-Free Customer Care</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Direct phone assistance for order escalations</p>
+                <h3 className="text-sm font-black text-slate-900">Customer Care Helpline</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Direct phone assistance for order & support queries</p>
               </div>
-              <div className="text-sm font-black text-blue-600">1800-889-FAIR (3247)</div>
-              <div className="text-[11px] text-slate-400">Available Mon - Sun: 8:00 AM - 10:00 PM IST</div>
+              <a href="tel:+919382832238" className="text-sm font-black text-blue-600 hover:underline block">
+                +919382832238
+              </a>
+              <div className="text-[11px] text-slate-400">Available: 10:00 AM - 6:00 PM IST</div>
+              <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-100 leading-relaxed">
+                Baapoo Supermarket Pvt Ltd, No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087
+              </div>
             </div>
 
             {/* Email Support */}
@@ -523,7 +559,7 @@ export const CustomerHelp = () => {
               >
                 support@fairkart.dev
               </a>
-              <div className="text-[11px] text-slate-400">Average response time: &lt; 2 hours</div>
+              <div className="text-[11px] text-slate-400">Support timings: 10:00 AM - 6:00 PM IST</div>
             </div>
 
             {/* Security Guarantee */}

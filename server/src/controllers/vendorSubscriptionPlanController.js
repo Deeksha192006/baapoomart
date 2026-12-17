@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import Razorpay from 'razorpay';
 import { env } from '../config/env.js';
 import { escapeRegex } from '../utils/regex.js';
 import { VendorSubscriptionPlan } from '../models/VendorSubscriptionPlan.js';
@@ -664,6 +665,101 @@ export const getCurrentVendorSubscription = async (req, res, next) => {
 };
 
 /**
+ * Vendor: Create Razorpay order for Vendor Subscription Checkout
+ */
+export const createVendorSubscriptionOrder = async (req, res, next) => {
+  try {
+    const vendor = await getVendorForUser(req.user, req);
+    if (!vendor) {
+      throw new ApiError(404, 'Vendor profile not found', ERROR_CODES.NOT_FOUND);
+    }
+
+    const { planId } = req.body;
+    if (!planId) {
+      throw new ApiError(400, 'Plan ID is required', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const plan = await VendorSubscriptionPlan.findById(planId);
+    if (!plan || plan.isDeleted || plan.status === 'Inactive' || plan.status === 'INACTIVE') {
+      throw new ApiError(400, 'Selected vendor subscription plan is inactive or does not exist.', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const finalAmount = Math.max(0, Number(plan.price || 0) - Number(plan.discount || 0));
+    if (finalAmount <= 0) {
+      return res.status(200).json(
+        new ApiResponse(200, { freePlan: true, isMock: true, amount: 0, currency: 'INR', plan }, 'Free plan ready')
+      );
+    }
+
+    const amountInPaise = Math.round(finalAmount * 100);
+    if (amountInPaise < 100) {
+      throw new ApiError(400, 'Minimum payable subscription amount is ₹1.00', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const keyId = env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID;
+    const keySecret = env.RAZORPAY_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET;
+
+    if (!keyId || keyId === 'rzp_test_demo' || !keySecret || keySecret === 'rzp_secret_demo') {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          {
+            razorpayOrderId: `order_mock_vsub_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+            amount: amountInPaise,
+            currency: 'INR',
+            keyId: keyId || 'rzp_test_demo',
+            isMock: true,
+            plan,
+          },
+          'Development mock vendor subscription order created'
+        )
+      );
+    }
+
+    try {
+      const rzp = new Razorpay({ key_id: keyId, key_secret: keySecret });
+      const rzpOrder = await rzp.orders.create({
+        amount: amountInPaise,
+        currency: 'INR',
+        receipt: `vsub_${String(vendor._id).slice(-8)}_${Date.now()}`,
+        notes: {
+          planId: String(plan._id),
+          planName: plan.name,
+          vendorId: String(vendor._id),
+          userId: String(req.user._id),
+          type: 'VENDOR_SUBSCRIPTION',
+        },
+      });
+
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          {
+            razorpayOrderId: rzpOrder.id,
+            amount: rzpOrder.amount,
+            currency: rzpOrder.currency || 'INR',
+            keyId,
+            isMock: false,
+            plan,
+          },
+          'Vendor subscription Razorpay order created'
+        )
+      );
+    } catch (rzpErr) {
+      const rzpReason = rzpErr?.error?.description || rzpErr?.message || 'Razorpay gateway error';
+      console.error('[createVendorSubscriptionOrder] Razorpay error:', rzpReason);
+      throw new ApiError(
+        502,
+        `Unable to open Razorpay payment gateway (${rzpReason}). Please check your Razorpay Live account activation and API settings.`,
+        ERROR_CODES.INTERNAL_SERVER_ERROR
+      );
+    }
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
  * Vendor: Checkout & activate subscription with server verification, calendar math, snapshots, and MLM commission
  */
 export const checkoutVendorSubscription = async (req, res, next) => {
@@ -686,11 +782,19 @@ export const checkoutVendorSubscription = async (req, res, next) => {
       throw new ApiError(400, 'Plan ID is required for checkout', ERROR_CODES.BAD_REQUEST);
     }
 
-    const requiresLiveSignature = env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo';
-    if (requiresLiveSignature) {
-      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
-        throw new ApiError(400, 'Verified Razorpay payment details are required for subscription checkout', ERROR_CODES.BAD_REQUEST);
-      }
+    const plan = await VendorSubscriptionPlan.findById(planId);
+    if (!plan || plan.isDeleted || plan.status === 'Inactive' || plan.status === 'INACTIVE') {
+      throw new ApiError(400, 'Selected vendor subscription plan is inactive or does not exist.', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const basePrice = plan.price;
+    const discount = plan.discount || 0;
+    const finalAmount = Math.max(0, basePrice - discount);
+
+    const isMockOrder = String(razorpayOrderId || '').startsWith('order_mock_');
+    const hasRazorpayProof = Boolean(razorpayOrderId && razorpayPaymentId && razorpaySignature && !isMockOrder);
+
+    if (hasRazorpayProof) {
       const generated = crypto
         .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
         .update(`${razorpayOrderId}|${razorpayPaymentId}`)
@@ -699,6 +803,17 @@ export const checkoutVendorSubscription = async (req, res, next) => {
       const b = crypto.createHash('sha256').update(String(razorpaySignature)).digest();
       if (!crypto.timingSafeEqual(a, b)) {
         throw new ApiError(400, 'Invalid Razorpay payment signature', ERROR_CODES.BAD_REQUEST);
+      }
+    } else if (finalAmount > 0) {
+      const hasConfiguredRazorpay = Boolean(
+        env.RAZORPAY_KEY_ID &&
+        env.RAZORPAY_KEY_ID !== 'rzp_test_demo' &&
+        env.RAZORPAY_KEY_SECRET &&
+        env.RAZORPAY_KEY_SECRET !== 'rzp_secret_demo'
+      );
+      const requiresLiveSignature = hasConfiguredRazorpay || env.NODE_ENV === 'production';
+      if (requiresLiveSignature) {
+        throw new ApiError(400, 'Verified Razorpay payment details are required for subscription checkout', ERROR_CODES.BAD_REQUEST);
       }
     }
 
@@ -723,17 +838,6 @@ export const checkoutVendorSubscription = async (req, res, next) => {
       );
     }
 
-    // Always fetch latest authoritative plan details from database
-    const plan = await VendorSubscriptionPlan.findById(planId);
-    if (!plan || plan.isDeleted || plan.status === 'Inactive' || plan.status === 'INACTIVE') {
-      throw new ApiError(400, 'Selected vendor subscription plan is inactive or does not exist.', ERROR_CODES.BAD_REQUEST);
-    }
-
-    // Server-side authoritative price calculation (never trust frontend numbers)
-    const basePrice = plan.price;
-    const discount = plan.discount || 0;
-    const finalAmount = Math.max(0, basePrice - discount);
-
     // Calculate dates using calendar-month calculation
     const now = new Date();
     let startDate = now;
@@ -752,15 +856,17 @@ export const checkoutVendorSubscription = async (req, res, next) => {
 
     const expiryDate = calculateCalendarExpiry(startDate, plan.durationValue, plan.durationUnit);
 
-    const transactionId = `txn_vsub_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+    const transactionId = razorpayPaymentId || `txn_vsub_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
 
     // Create payment ledger record
     const payment = new Payment({
       userId: req.user._id,
       amount: finalAmount,
       currency: plan.currency || 'INR',
-      paymentMethod,
+      paymentMethod: hasRazorpayProof ? 'RAZORPAY' : paymentMethod,
       transactionId,
+      razorpayOrderId: razorpayOrderId || undefined,
+      razorpayPaymentId: razorpayPaymentId || undefined,
       status: 'SUCCESS',
       metadata: {
         vendorId: vendor._id,

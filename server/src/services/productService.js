@@ -286,6 +286,9 @@ export const productService = {
       shortDescription: productData.shortDescription || '',
       price,
       mrp,
+      discountValue: productData.discountValue !== undefined
+        ? Math.min(100, Math.max(0, Number(productData.discountValue) || 0))
+        : (mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0),
       discountPrice: productData.discountPrice ? Number(productData.discountPrice) : 0,
       taxRate: productData.taxRate !== undefined ? Number(productData.taxRate) : 5,
       hsnCode: productData.hsnCode || '',
@@ -372,6 +375,9 @@ export const productService = {
     if (productData.description !== undefined) product.description = productData.description;
     if (productData.shortDescription !== undefined) product.shortDescription = productData.shortDescription;
     if (productData.sku !== undefined && String(productData.sku).trim()) product.sku = String(productData.sku).trim();
+    if (productData.discountValue !== undefined) {
+      product.discountValue = Math.min(100, Math.max(0, Number(productData.discountValue) || 0));
+    }
     if (productData.discountPrice !== undefined) product.discountPrice = Number(productData.discountPrice);
     if (productData.taxRate !== undefined) product.taxRate = Number(productData.taxRate);
     if (productData.hsnCode !== undefined) product.hsnCode = productData.hsnCode;

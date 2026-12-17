@@ -145,7 +145,7 @@ export const AdminSubscriptionPlans = () => {
         'Free Standard Delivery on All Orders',
         '2x Fair Coins on Every Purchase',
         'VIP Member Badge & Exclusive Flash Sales',
-        'Priority 24/7 Dedicated Customer Care'
+        'Priority Dedicated Customer Care (10 AM – 6 PM IST)'
       ],
       badge: '',
       status: 'Active'

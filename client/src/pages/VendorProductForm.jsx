@@ -62,6 +62,7 @@ export default function VendorProductForm() {
     description: '',
     mrp: '',
     price: '',
+    discountValue: '',
     taxRate: '5',
     hsnCode: '',
     stock: '',
@@ -177,6 +178,12 @@ export default function VendorProductForm() {
           description: p.description || '',
           mrp: p.mrp ? String(p.mrp) : '',
           price: p.price ? String(p.price) : '',
+          discountValue:
+            p.discountValue !== undefined && p.discountValue !== null
+              ? String(p.discountValue)
+              : (p.mrp && p.price && Number(p.mrp) > Number(p.price)
+                ? String(Math.round(((Number(p.mrp) - Number(p.price)) / Number(p.mrp)) * 100))
+                : '0'),
           taxRate: '5',
           hsnCode: p.hsnCode || '',
           stock: p.stock !== undefined ? String(p.stock) : '',
@@ -202,6 +209,78 @@ export default function VendorProductForm() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
+    if (name === 'discountValue') {
+      if (value === '') {
+        setFormData((prev) => ({
+          ...prev,
+          discountValue: '',
+          price: prev.mrp ? String(Number(prev.mrp)) : prev.price,
+        }));
+        return;
+      }
+      const rawDisc = Number(value);
+      const clampedDisc = isNaN(rawDisc) ? 0 : Math.min(100, Math.max(0, rawDisc));
+      setFormData((prev) => {
+        const mrpNum = Number(prev.mrp);
+        const nextPrice =
+          !isNaN(mrpNum) && mrpNum > 0
+            ? String(Number((mrpNum * (1 - clampedDisc / 100)).toFixed(2)))
+            : prev.price;
+        return {
+          ...prev,
+          discountValue: String(clampedDisc),
+          price: nextPrice,
+        };
+      });
+      return;
+    }
+
+    if (name === 'mrp') {
+      const mrpNum = Number(value);
+      setFormData((prev) => {
+        if (value === '' || isNaN(mrpNum) || mrpNum <= 0) {
+          return { ...prev, mrp: value };
+        }
+        const discNum = Number(prev.discountValue);
+        if (prev.discountValue !== '' && !isNaN(discNum) && discNum >= 0) {
+          const clampedDisc = Math.min(100, Math.max(0, discNum));
+          return {
+            ...prev,
+            mrp: value,
+            price: String(Number((mrpNum * (1 - clampedDisc / 100)).toFixed(2))),
+          };
+        }
+        const priceNum = Number(prev.price);
+        if (prev.price !== '' && !isNaN(priceNum) && mrpNum >= priceNum) {
+          return {
+            ...prev,
+            mrp: value,
+            discountValue: String(Math.round(((mrpNum - priceNum) / mrpNum) * 100)),
+          };
+        }
+        return { ...prev, mrp: value };
+      });
+      return;
+    }
+
+    if (name === 'price') {
+      const priceNum = Number(value);
+      setFormData((prev) => {
+        const mrpNum = Number(prev.mrp);
+        if (value !== '' && !isNaN(priceNum) && !isNaN(mrpNum) && mrpNum > 0) {
+          const nextDisc = mrpNum > priceNum ? Math.round(((mrpNum - priceNum) / mrpNum) * 100) : 0;
+          return {
+            ...prev,
+            price: value,
+            discountValue: String(Math.min(100, Math.max(0, nextDisc))),
+          };
+        }
+        return { ...prev, price: value };
+      });
+      return;
+    }
+
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -452,6 +531,7 @@ export default function VendorProductForm() {
         description: formData.description.trim(),
         mrp: Number(formData.mrp) || 0,
         price: Number(formData.price) || 0,
+        discountValue: Number(formData.discountValue) || 0,
         taxRate: 5,
         hsnCode: formData.hsnCode.trim(),
         stock: Number(formData.stock) || 0,
@@ -968,7 +1048,7 @@ export default function VendorProductForm() {
               <p className="text-xs text-slate-500 mt-0.5">Configure prices, discounts, and GST compliance</p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* MRP */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
@@ -1009,9 +1089,30 @@ export default function VendorProductForm() {
                 </div>
               </div>
 
+              {/* Discount % (auto-updates Selling Price from MRP) */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  Discount (%)
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    name="discountValue"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={formData.discountValue}
+                    onChange={handleChange}
+                    placeholder="20"
+                    className="w-full pl-4 pr-9 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800 placeholder-slate-400"
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-medium">%</span>
+                </div>
+              </div>
+
               {/* Live Discount Indicator */}
               {discountPercent !== null && (
-                <div className="sm:col-span-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs text-emerald-800">
+                <div className="sm:col-span-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs text-emerald-800">
                   <div className="flex items-center gap-2">
                     <Percent className="w-4 h-4 text-emerald-600" />
                     <span>Customer Discount: <strong className="font-bold">{discountPercent}% OFF</strong></span>
@@ -1022,9 +1123,9 @@ export default function VendorProductForm() {
                 </div>
               )}
 
-              {/* Fixed 5% Platform Commission & Vendor Earnings Breakdown */}
+              {/* Fixed 6% Platform Commission & Vendor Earnings Breakdown */}
               {Number(formData.price) > 0 && (
-                <div className="sm:col-span-2 p-4 rounded-xl bg-gradient-to-br from-slate-50 to-blue-50/40 border border-blue-200/80 shadow-xs space-y-3">
+                <div className="sm:col-span-3 p-4 rounded-xl bg-gradient-to-br from-slate-50 to-blue-50/40 border border-blue-200/80 shadow-xs space-y-3">
                   <div className="flex items-center justify-between border-b border-blue-100 pb-2">
                     <div className="flex items-center gap-2">
                       <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold">
@@ -1035,7 +1136,7 @@ export default function VendorProductForm() {
                       </span>
                     </div>
                     <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
-                      Fixed 5% Rate
+                      Fixed 6% Rate
                     </span>
                   </div>
 
@@ -1047,15 +1148,15 @@ export default function VendorProductForm() {
                       </span>
                     </div>
                     <div className="bg-white p-3 rounded-lg border border-rose-200">
-                      <span className="text-[11px] font-medium text-rose-600 block">Platform Commission (5%)</span>
+                      <span className="text-[11px] font-medium text-rose-600 block">Platform Commission (6%)</span>
                       <span className="text-base font-bold text-rose-600">
-                        -₹{(Number(formData.price) * 0.05).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        -₹{(Number(formData.price) * 0.06).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                     <div className="bg-emerald-50/70 p-3 rounded-lg border border-emerald-200">
-                      <span className="text-[11px] font-medium text-emerald-700 block">Your Expected Earnings (95%)</span>
+                      <span className="text-[11px] font-medium text-emerald-700 block">Your Expected Earnings (94%)</span>
                       <span className="text-base font-bold text-emerald-700">
-                        ₹{(Number(formData.price) * 0.95).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        ₹{(Number(formData.price) * 0.94).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                   </div>
@@ -1063,7 +1164,7 @@ export default function VendorProductForm() {
                   <div className="flex items-start gap-2 text-xs text-slate-600 bg-white/90 p-3 rounded-lg border border-blue-100">
                     <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                     <span>
-                      <strong>BAAPOO MART</strong> charges a fixed 5% platform commission on eligible vendor product sales. You receive the remaining 95% after successful delivery and settlement eligibility.
+                      <strong>BAAPOO MART</strong> charges a fixed 6% platform commission on eligible vendor product sales. You receive the remaining 94% after successful delivery and settlement eligibility.
                     </span>
                   </div>
                 </div>

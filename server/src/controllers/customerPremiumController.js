@@ -44,7 +44,7 @@ export const getPlans = asyncWrapper(async (req, res) => {
       price: 10000,
       durationValue: 1,
       durationUnit: 'YEAR',
-      description: 'Best value! 365 Days of top-tier VIP status, unlimited cashback & priority 24/7 support.',
+      description: 'Best value! 365 Days of top-tier VIP status, unlimited cashback & priority support (10 AM – 6 PM IST).',
       rewardRules: { coinsOnSubscribe: 1800 }
     }
   ];

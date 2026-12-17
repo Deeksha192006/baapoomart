@@ -52,72 +52,81 @@ export const pdfCustomerSubscriptionInvoiceGenerator = {
           doc.image(seller.logoPath, leftColX, headerTop, { fit: [60, 58] });
           corporateDetailsX = leftColX + 68; // Place text neatly beside logo
         } catch {
-          doc.fillColor(primaryColor).fontSize(16).font('Helvetica-Bold').text(seller.brandName || 'BAAPOO MART', leftColX, headerTop);
+          corporateDetailsX = leftColX;
         }
-      } else {
-        doc.fillColor(primaryColor).fontSize(16).font('Helvetica-Bold').text(seller.brandName || 'BAAPOO MART', leftColX, headerTop);
       }
 
       // Corporate Identity Details
+      const leftWidth = 232;
       let textCursorY = headerTop;
       doc.fillColor(primaryColor).fontSize(12).font('Helvetica-Bold')
-        .text(seller.brandName || 'BAAPOO MART', corporateDetailsX, textCursorY);
-      textCursorY += 15;
+        .text(seller.brandName || 'BAAPOO MART', corporateDetailsX, textCursorY, { width: leftWidth });
+      textCursorY += doc.heightOfString(seller.brandName || 'BAAPOO MART', { width: leftWidth }) + 3;
 
+      const tagline = seller.tagline || 'BUY INDIAN • BUILD INDIA';
       doc.fillColor(secondaryColor).fontSize(7.5).font('Helvetica-Bold')
-        .text(seller.tagline || 'BUY INDIAN • BUILD INDIA', corporateDetailsX, textCursorY);
-      textCursorY += 11;
+        .text(tagline, corporateDetailsX, textCursorY, { width: leftWidth });
+      textCursorY += doc.heightOfString(tagline, { width: leftWidth }) + 2;
 
+      const legalNameStr = seller.legalName || 'Baapoo Supermarket Pvt Ltd';
       doc.fillColor('#475569').fontSize(7.5).font('Helvetica')
-        .text(seller.legalName || 'BAAPOO MART Digital Commerce Pvt. Ltd.', corporateDetailsX, textCursorY, { width: 230 });
-      textCursorY += 10;
+        .text(legalNameStr, corporateDetailsX, textCursorY, { width: leftWidth });
+      textCursorY += doc.heightOfString(legalNameStr, { width: leftWidth }) + 2;
 
       if (seller.registeredAddress) {
-        doc.text(seller.registeredAddress, corporateDetailsX, textCursorY, { width: 230 });
-        textCursorY += 18;
+        doc.text(seller.registeredAddress, corporateDetailsX, textCursorY, { width: leftWidth });
+        textCursorY += doc.heightOfString(seller.registeredAddress, { width: leftWidth }) + 2;
       }
 
       if (seller.gstin) {
-        doc.text(`Platform GSTIN: ${seller.gstin}`, corporateDetailsX, textCursorY, { width: 230 });
-        textCursorY += 10;
+        const gstLine = `Platform GSTIN: ${seller.gstin}`;
+        doc.text(gstLine, corporateDetailsX, textCursorY, { width: leftWidth });
+        textCursorY += doc.heightOfString(gstLine, { width: leftWidth }) + 2;
       }
 
-      doc.text(`Support: ${seller.supportEmail || 'support@baapoomart.com'} | Web: ${seller.websiteUrl || 'baapoomart.com'}`, corporateDetailsX, textCursorY, { width: 230 });
-      textCursorY += 12;
+      const supportLine = `Support: ${seller.supportEmail || 'support@baapoomart.com'} | Web: ${seller.websiteUrl || 'baapoomart.com'}`;
+      doc.text(supportLine, corporateDetailsX, textCursorY, { width: leftWidth });
+      textCursorY += doc.heightOfString(supportLine, { width: leftWidth }) + 4;
 
       // ─── 2. INVOICE TITLE & METADATA (Right Column) ─────────────────────────
-      const rightColX = 330;
-      const rightColWidth = 230;
+      const rightColX = 315;
+      const rightColWidth = 244;
       let rightCursorY = headerTop;
 
-      doc.fillColor(primaryColor).fontSize(14).font('Helvetica-Bold')
-        .text('CUSTOMER SUBSCRIPTION INVOICE', rightColX, rightCursorY, { align: 'right', width: rightColWidth });
-      rightCursorY += 20;
+      const headerTitle = 'CUSTOMER SUBSCRIPTION INVOICE';
+      doc.fillColor(primaryColor).fontSize(13).font('Helvetica-Bold')
+        .text(headerTitle, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
+      rightCursorY += doc.heightOfString(headerTitle, { width: rightColWidth }) + 5;
 
+      const invNoText = `Invoice No: ${invoice.invoiceNumber}`;
       doc.fillColor('#0F172A').fontSize(9).font('Helvetica-Bold')
-        .text(`Invoice No: ${invoice.invoiceNumber}`, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
-      rightCursorY += 13;
+        .text(invNoText, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
+      rightCursorY += doc.heightOfString(invNoText, { width: rightColWidth }) + 3;
 
       const invoiceDateStr = new Date(invoice.issueDate || Date.now()).toLocaleDateString('en-IN', {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
       });
+      const dateLine = `Invoice Date: ${invoiceDateStr}`;
       doc.font('Helvetica').fontSize(8).fillColor('#475569')
-        .text(`Invoice Date: ${invoiceDateStr}`, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
-      rightCursorY += 12;
+        .text(dateLine, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
+      rightCursorY += doc.heightOfString(dateLine, { width: rightColWidth }) + 2;
 
       if (invoice.transactionId) {
-        doc.text(`Transaction ID: ${invoice.transactionId}`, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
-        rightCursorY += 12;
+        const txLine = `Transaction ID: ${invoice.transactionId}`;
+        doc.text(txLine, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
+        rightCursorY += doc.heightOfString(txLine, { width: rightColWidth }) + 2;
       }
 
-      doc.text(`Payment Method: ${invoice.paymentMethod || 'ONLINE'} (${invoice.status || 'PAID'})`, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
-      rightCursorY += 12;
+      const methodLine = `Payment Method: ${invoice.paymentMethod || 'ONLINE'} (${invoice.status || 'PAID'})`;
+      doc.text(methodLine, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
+      rightCursorY += doc.heightOfString(methodLine, { width: rightColWidth }) + 2;
 
       if (seller.sacCode) {
-        doc.text(`Service SAC Code: ${seller.sacCode}`, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
-        rightCursorY += 12;
+        const sacLine = `Service SAC Code: ${seller.sacCode}`;
+        doc.text(sacLine, rightColX, rightCursorY, { align: 'right', width: rightColWidth });
+        rightCursorY += doc.heightOfString(sacLine, { width: rightColWidth }) + 2;
       }
 
       // ─── 3. HORIZONTAL DIVIDER ──────────────────────────────────────────────
@@ -128,92 +137,118 @@ export const pdfCustomerSubscriptionInvoiceGenerator = {
       const infoBoxY = sectionDividerY + 8;
       const colWidth = 250;
 
-      // Left Column: Issued By (Platform / Service Provider)
+      // Left Column: Issued By
       doc.fillColor(primaryColor).fontSize(8.5).font('Helvetica-Bold')
-        .text('ISSUED BY / SERVICE PROVIDER:', 36, infoBoxY);
+        .text('ISSUED BY:', 36, infoBoxY, { width: colWidth });
 
-      let issuerY = infoBoxY + 12;
+      let issuerY = infoBoxY + 13;
+      const issuerName = seller.legalName || seller.brandName || 'BAAPOO MART';
       doc.fillColor('#0F172A').fontSize(9).font('Helvetica-Bold')
-        .text(seller.legalName || seller.brandName || 'BAAPOO MART', 36, issuerY);
-      issuerY += 12;
+        .text(issuerName, 36, issuerY, { width: colWidth });
+      issuerY += doc.heightOfString(issuerName, { width: colWidth }) + 2;
 
       doc.font('Helvetica').fontSize(8).fillColor('#475569');
       if (seller.registeredAddress) {
         doc.text(seller.registeredAddress, 36, issuerY, { width: colWidth });
-        issuerY += 22;
+        issuerY += doc.heightOfString(seller.registeredAddress, { width: colWidth }) + 4;
       }
-      doc.text(`GSTIN: ${seller.gstin || 'Unregistered / Not Configured'}`, 36, issuerY);
-      issuerY += 11;
+      const issuerGst = `GSTIN: ${seller.gstin || 'Unregistered / Not Configured'}`;
+      doc.text(issuerGst, 36, issuerY, { width: colWidth });
+      issuerY += doc.heightOfString(issuerGst, { width: colWidth }) + 2;
       if (seller.pan) {
-        doc.text(`PAN: ${seller.pan}`, 36, issuerY);
-        issuerY += 11;
+        const issuerPan = `PAN: ${seller.pan}`;
+        doc.text(issuerPan, 36, issuerY, { width: colWidth });
+        issuerY += doc.heightOfString(issuerPan, { width: colWidth }) + 2;
       }
-      doc.text(`Email: ${seller.supportEmail || 'support@baapoomart.com'}`, 36, issuerY);
-      issuerY += 11;
-      doc.text(`Phone: ${seller.supportPhone || '+91 80 4567 8900'}`, 36, issuerY);
+      const issuerEmail = `Email: ${seller.supportEmail || 'support@baapoomart.com'}`;
+      doc.text(issuerEmail, 36, issuerY, { width: colWidth });
+      issuerY += doc.heightOfString(issuerEmail, { width: colWidth }) + 2;
+      const issuerPhone = `Phone: ${seller.supportPhone || '+919382832238'}`;
+      doc.text(issuerPhone, 36, issuerY, { width: colWidth });
+      issuerY += doc.heightOfString(issuerPhone, { width: colWidth });
 
       // Right Column: Subscribed Customer Details
       const custColX = 310;
+      const custColWidth = 249;
       doc.fillColor(primaryColor).fontSize(8.5).font('Helvetica-Bold')
-        .text('SUBSCRIBED CUSTOMER DETAILS:', custColX, infoBoxY);
+        .text('SUBSCRIBED CUSTOMER DETAILS:', custColX, infoBoxY, { width: custColWidth });
 
-      let custY = infoBoxY + 12;
+      let custY = infoBoxY + 13;
+      const custName = customer.name || 'Valued Customer';
       doc.fillColor('#0F172A').fontSize(9).font('Helvetica-Bold')
-        .text(customer.name || 'Valued Customer', custColX, custY);
-      custY += 12;
+        .text(custName, custColX, custY, { width: custColWidth });
+      custY += doc.heightOfString(custName, { width: custColWidth }) + 2;
 
       doc.font('Helvetica').fontSize(8).fillColor('#475569');
-      doc.text(`Customer ID: ${customer.customerId || 'N/A'}`, custColX, custY);
-      custY += 11;
+      const custIdLine = `Customer ID: ${customer.customerId || 'N/A'}`;
+      doc.text(custIdLine, custColX, custY, { width: custColWidth });
+      custY += doc.heightOfString(custIdLine, { width: custColWidth }) + 2;
       if (customer.address) {
-        doc.text(`Address: ${customer.address}`, custColX, custY, { width: colWidth });
-        custY += 22;
+        const custAddr = `Address: ${customer.address}`;
+        doc.text(custAddr, custColX, custY, { width: custColWidth });
+        custY += doc.heightOfString(custAddr, { width: custColWidth }) + 4;
       }
       if (customer.state) {
-        doc.text(`State: ${customer.state}${customer.pincode ? ` - ${customer.pincode}` : ''}`, custColX, custY);
-        custY += 11;
+        const custState = `State: ${customer.state}${customer.pincode ? ` - ${customer.pincode}` : ''}`;
+        doc.text(custState, custColX, custY, { width: custColWidth });
+        custY += doc.heightOfString(custState, { width: custColWidth }) + 2;
       }
-      doc.text(`Email: ${customer.email || 'N/A'}`, custColX, custY);
-      custY += 11;
-      doc.text(`Phone: ${customer.phone || 'N/A'}`, custColX, custY);
+      const custEmail = `Email: ${customer.email || 'N/A'}`;
+      doc.text(custEmail, custColX, custY, { width: custColWidth });
+      custY += doc.heightOfString(custEmail, { width: custColWidth }) + 2;
+      const custPhone = `Phone: ${customer.phone || 'N/A'}`;
+      doc.text(custPhone, custColX, custY, { width: custColWidth });
+      custY += doc.heightOfString(custPhone, { width: custColWidth });
 
       // ─── 5. SUBSCRIPTION PLAN DETAILS PANEL ─────────────────────────────────
       const planPanelY = Math.max(issuerY, custY, infoBoxY + 75) + 12;
-      const planPanelHeight = 48;
-
-      // Draw light background card for Subscription Highlights
-      doc.rect(36, planPanelY, 523, planPanelHeight).fillAndStroke('#F8FAFC', '#E2E8F0');
-
       const cardColWidth = 523 / 4;
       const cardRow1Y = planPanelY + 8;
       const cardRow2Y = planPanelY + 22;
+
+      const planNameStr = plan.name || 'VIP Member Plan';
+      const planDurationStr = `${subDates.durationValue || 1} ${subDates.durationUnit || 'Months'} (${subDates.planType || plan.planType || 'VIP'})`;
+      const startStr = new Date(subDates.startDate || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const expiryStr = new Date(subDates.expiryDate || subDates.endDate || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const validityStr = `${startStr} to ${expiryStr}`;
+      const statusStr = `${(subDates.subscriptionStatus || 'Active').toUpperCase()} • PAID`;
+
+      doc.font('Helvetica-Bold').fontSize(9);
+      const h1 = doc.heightOfString(planNameStr, { width: cardColWidth - 12 });
+      doc.font('Helvetica-Bold').fontSize(8.5);
+      const h2 = doc.heightOfString(planDurationStr, { width: cardColWidth - 12 });
+      doc.font('Helvetica').fontSize(8);
+      const h3 = doc.heightOfString(validityStr, { width: cardColWidth - 8 });
+      doc.font('Helvetica-Bold').fontSize(8.5);
+      const h4 = doc.heightOfString(statusStr, { width: cardColWidth - 12 });
+      const planPanelHeight = Math.max(48, 24 + Math.max(h1, h2, h3, h4) + 8);
+
+      // Draw light background card for Subscription Highlights
+      doc.rect(36, planPanelY, 523, planPanelHeight).fillAndStroke('#F8FAFC', '#E2E8F0');
 
       // Column 1: Plan Name & Type
       doc.font('Helvetica-Bold').fontSize(7).fillColor('#64748B')
         .text('SUBSCRIPTION PLAN', 46, cardRow1Y);
       doc.font('Helvetica-Bold').fontSize(9).fillColor(primaryColor)
-        .text(plan.name || 'VIP Member Plan', 46, cardRow2Y, { width: cardColWidth - 10 });
+        .text(planNameStr, 46, cardRow2Y, { width: cardColWidth - 12 });
 
       // Column 2: Plan Duration / Billing
       doc.font('Helvetica-Bold').fontSize(7).fillColor('#64748B')
         .text('DURATION / CYCLE', 46 + cardColWidth, cardRow1Y);
-      const planDurationStr = `${subDates.durationValue || 1} ${subDates.durationUnit || 'Months'} (${subDates.planType || plan.planType || 'VIP'})`;
       doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0F172A')
-        .text(planDurationStr, 46 + cardColWidth, cardRow2Y, { width: cardColWidth - 10 });
+        .text(planDurationStr, 46 + cardColWidth, cardRow2Y, { width: cardColWidth - 12 });
 
       // Column 3: Validity Period
       doc.font('Helvetica-Bold').fontSize(7).fillColor('#64748B')
         .text('VALIDITY PERIOD', 46 + cardColWidth * 2, cardRow1Y);
-      const startStr = new Date(subDates.startDate || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-      const expiryStr = new Date(subDates.expiryDate || subDates.endDate || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
       doc.font('Helvetica').fontSize(8).fillColor('#0F172A')
-        .text(`${startStr} to ${expiryStr}`, 46 + cardColWidth * 2, cardRow2Y, { width: cardColWidth - 5 });
+        .text(validityStr, 46 + cardColWidth * 2, cardRow2Y, { width: cardColWidth - 8 });
 
       // Column 4: Status
       doc.font('Helvetica-Bold').fontSize(7).fillColor('#64748B')
         .text('SUBSCRIPTION STATUS', 46 + cardColWidth * 3, cardRow1Y);
       doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#059669')
-        .text(`${(subDates.subscriptionStatus || 'Active').toUpperCase()} • PAID`, 46 + cardColWidth * 3, cardRow2Y);
+        .text(statusStr, 46 + cardColWidth * 3, cardRow2Y, { width: cardColWidth - 12 });
 
       // ─── 6. ITEMISED PRICING TABLE ──────────────────────────────────────────
       const tableTopY = planPanelY + planPanelHeight + 12;
@@ -235,19 +270,26 @@ export const pdfCustomerSubscriptionInvoiceGenerator = {
         doc.text(h.label, h.x, tableTopY + 5.5, { width: h.width, align: h.align });
       });
 
-      // Table Data Row
+      // Table Data Row (Dynamic height to prevent line wrapping overlap)
       const rowY = tableTopY + 22;
-      const rowHeight = 36;
+      const descTitle = `Customer VIP Membership - ${plan.name || 'VIP Plan'}`;
+      const descSubtitle = `Duration: ${planDurationStr} | Valid to: ${expiryStr}`;
+
+      doc.font('Helvetica-Bold').fontSize(7.5);
+      const descTitleHeight = doc.heightOfString(descTitle, { width: headers[1].width });
+      doc.font('Helvetica').fontSize(6.5);
+      const descSubHeight = doc.heightOfString(descSubtitle, { width: headers[1].width });
+      const rowHeight = Math.max(38, 6 + descTitleHeight + 3 + descSubHeight + 8);
+
       doc.rect(36, rowY, 523, rowHeight).fillAndStroke('#FFFFFF', '#E2E8F0');
 
       doc.fillColor('#0F172A').fontSize(7.5).font('Helvetica-Bold');
       doc.text('1', headers[0].x, rowY + 6, { width: headers[0].width, align: 'left' });
 
       // Service Description text
-      const descTitle = `Customer VIP Membership - ${plan.name || 'VIP Plan'}`;
       doc.text(descTitle, headers[1].x, rowY + 6, { width: headers[1].width, align: 'left' });
       doc.font('Helvetica').fontSize(6.5).fillColor('#64748B')
-        .text(`Duration: ${planDurationStr} | Valid to: ${expiryStr}`, headers[1].x, rowY + 18, { width: headers[1].width, align: 'left' });
+        .text(descSubtitle, headers[1].x, rowY + 6 + descTitleHeight + 3, { width: headers[1].width, align: 'left' });
 
       // SAC Code
       doc.font('Helvetica').fontSize(7.5).fillColor('#334155')
@@ -289,7 +331,7 @@ export const pdfCustomerSubscriptionInvoiceGenerator = {
       doc.font('Helvetica').fontSize(6.5).fillColor('#64748B');
       terms.forEach((t) => {
         doc.text(t, 36, termY, { width: termsWidth });
-        termY += 10;
+        termY += doc.heightOfString(t, { width: termsWidth }) + 3;
       });
 
       // Right Box: Price Breakdown Grid
@@ -345,7 +387,7 @@ export const pdfCustomerSubscriptionInvoiceGenerator = {
 
       doc.font('Helvetica').fontSize(6.5).fillColor('#94A3B8')
         .text(
-          `Registered Office: ${seller.registeredAddress || 'Bengaluru, India'} | Support: ${seller.supportEmail || 'support@baapoomart.com'} | URL: ${seller.websiteUrl || 'baapoomart.com'}`,
+          `Registered Office: ${seller.registeredAddress || 'No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087'} | Support: ${seller.supportEmail || 'support@baapoomart.com'} | Ph: ${seller.supportPhone || '+919382832238'}`,
           36,
           footerY + 18,
           { align: 'center', width: 523 }

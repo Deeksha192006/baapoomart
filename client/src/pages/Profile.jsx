@@ -4,6 +4,8 @@ import api from '../services/api';
 import { ShieldCheck, User as UserIcon, Mail, Phone, Lock, CheckCircle, RefreshCw } from 'lucide-react';
 import { fetchCurrentUser } from '../store/authSlice';
 import { motion } from 'framer-motion';
+import ReferralHyperlinkRow from '../components/ReferralHyperlinkRow';
+import { buildCustomerReferralLink } from '../utils/referralLinks';
 
 export const Profile = () => {
   const dispatch = useDispatch();
@@ -216,6 +218,17 @@ export const Profile = () => {
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-blue-700 cursor-not-allowed"
                   />
                 </div>
+
+                {/* Clickable Referral Hyperlink */}
+                {user?.referralCode && (
+                  <div className="md:col-span-2 space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">My Shareable Referral Link</label>
+                    <ReferralHyperlinkRow
+                      referralLink={buildCustomerReferralLink(user.referralCode)}
+                      type="customer"
+                    />
+                  </div>
+                )}
 
               </div>
 

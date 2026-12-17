@@ -1,10 +1,12 @@
 import { runSubscriptionExpiryJob } from './subscriptionExpiryJob.js';
 import { runFailedSettlementJob } from './failedSettlementJob.js';
 import { runSevenDaySettlementJob } from './sevenDaySettlementJob.js';
+import { runIdleCustomerNotificationJob } from './idleCustomerNotificationJob.js';
 
 let isSubscriptionExpiryRunning = false;
 let isFailedSettlementRunning = false;
 let isSevenDaySettlementRunning = false;
+let isIdleCustomerRunning = false;
 
 const jobTimers = [];
 const jobBootTimeouts = [];
@@ -15,6 +17,7 @@ const jobTelemetry = {
     subscriptionExpiry: { lastRunAt: null, lastStatus: 'IDLE', lastError: null, runs: 0 },
     failedSettlement: { lastRunAt: null, lastStatus: 'IDLE', lastError: null, runs: 0 },
     fifteenDaySettlement: { lastRunAt: null, lastStatus: 'IDLE', lastError: null, runs: 0 },
+    idleCustomerAlert: { lastRunAt: null, lastStatus: 'IDLE', lastError: null, runs: 0 },
   },
 };
 
@@ -78,6 +81,18 @@ export const startJobs = () => {
   // Run 15-day automated vendor settlement payout every 12 hours (plus once 60s after boot)
   jobBootTimeouts.push(setTimeout(triggerFifteenDaySettlement, 60 * 1000));
   jobTimers.push(setInterval(triggerFifteenDaySettlement, 12 * 60 * 60 * 1000));
+
+  const triggerIdleCustomerAlert = () =>
+    runWithTelemetry(
+      'idleCustomerAlert',
+      () => isIdleCustomerRunning,
+      (v) => { isIdleCustomerRunning = v; },
+      runIdleCustomerNotificationJob
+    );
+
+  // Check idle customers (30+ days without ordering) 45s after boot and every 24 hours
+  jobBootTimeouts.push(setTimeout(triggerIdleCustomerAlert, 45 * 1000));
+  jobTimers.push(setInterval(triggerIdleCustomerAlert, 24 * 60 * 60 * 1000));
 };
 
 export const stopJobs = () => {

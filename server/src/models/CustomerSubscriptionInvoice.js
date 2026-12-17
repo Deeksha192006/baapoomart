@@ -120,13 +120,13 @@ const customerSubscriptionInvoiceSchema = new mongoose.Schema(
     // ── Seller / Platform Snapshot ────────────────────────────────────────────
     sellerSnapshot: {
       brandName: { type: String, default: 'BAAPOO MART' },
-      legalName: { type: String, default: 'BAAPOO MART Digital Commerce Pvt. Ltd.' },
+      legalName: { type: String, default: 'Baapoo Supermarket Pvt Ltd' },
       tagline: { type: String, default: 'BUY INDIAN • BUILD INDIA' },
       logoPath: { type: String, default: '' },
       websiteUrl: { type: String, default: 'https://baapoomart.com' },
       supportEmail: { type: String, default: 'support@baapoomart.com' },
-      supportPhone: { type: String, default: '+91 80 4567 8900' },
-      registeredAddress: { type: String, default: '' },
+      supportPhone: { type: String, default: '+919382832238' },
+      registeredAddress: { type: String, default: 'No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087' },
       gstin: { type: String, default: '' },
       pan: { type: String, default: '' },
       sacCode: { type: String, default: '998315' }, // SAC for Hosting and IT SaaS

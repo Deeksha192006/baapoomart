@@ -1,14 +1,107 @@
 import { Banner } from '../models/Banner.js';
+import { Settings } from '../models/Settings.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
 import { escapeRegex } from '../utils/regex.js';
 
+const DEFAULT_BANNERS = [
+  {
+    title: 'BUY INDIAN • BUILD INDIA',
+    imageSourceType: 'URL',
+    imageUrl: '/images/banners/banner-1.jpg',
+    heading: 'Shop Indian. Support Indian.',
+    subtitle: 'Discover authentic collections from verified Indian weavers, artisans, and manufacturers with BAAPOO MART.',
+    buttonLabel: 'Shop Now',
+    buttonDestinationUrl: '/products',
+    altText: 'BAAPOO MART Indian Handloom and Artisan Collection',
+    isActive: true,
+    displayOrder: 0,
+  },
+  {
+    title: 'GI TAGGED & ORGANIC',
+    imageSourceType: 'URL',
+    imageUrl: '/images/banners/banner-2.jpg',
+    heading: 'Authentic Harvest. Pure Origins.',
+    subtitle: 'Explore certified GI-tagged Indian spices, Darjeeling tea, and farm-fresh organic FPO specialties.',
+    buttonLabel: 'Explore Products',
+    buttonDestinationUrl: '/products',
+    altText: 'GI Tagged Indian Spices and Organic Produce',
+    isActive: true,
+    displayOrder: 1,
+  },
+  {
+    title: 'ARTS & CRAFT HERITAGE',
+    imageSourceType: 'URL',
+    imageUrl: '/images/banners/banner-3.jpg',
+    heading: 'Crafted by Indian Artisans.',
+    subtitle: 'Celebrate handmade pottery, brassware, carved wood art, and timeless traditional crafts from local makers.',
+    buttonLabel: 'Shop Artisans',
+    buttonDestinationUrl: '/products',
+    altText: 'Handmade Indian Arts and Crafts',
+    isActive: true,
+    displayOrder: 2,
+  },
+  {
+    title: 'MADE IN INDIA FASHION',
+    imageSourceType: 'URL',
+    imageUrl: '/images/banners/banner-4.jpg',
+    heading: 'Timeless Indian Style & Craft.',
+    subtitle: 'Curated handwoven apparel, jewelry, and lifestyle essentials directly from verified Indian brands.',
+    buttonLabel: 'View Collection',
+    buttonDestinationUrl: '/products',
+    altText: 'Made in India Fashion and Accessories',
+    isActive: true,
+    displayOrder: 3,
+  },
+  {
+    title: 'SUPERCHARGED SAVINGS',
+    imageSourceType: 'URL',
+    imageUrl: '/images/banners/banner-5.jpg',
+    heading: 'Rewarding Every Indian Order.',
+    subtitle: 'Earn Fair Coins on every order, spin the weekly wheel, and unlock VIP savings across BAAPOO MART.',
+    buttonLabel: 'Join VIP Pass',
+    buttonDestinationUrl: '/customer/subscription',
+    altText: 'BAAPOO MART Festive Rewards and VIP Benefits',
+    isActive: true,
+    displayOrder: 4,
+  },
+];
+
+let bannerSeedPromise = null;
+
+/**
+ * Seeds the 5 default hero banners once if none have been initialized yet.
+ */
+export async function ensureDefaultBanners() {
+  if (bannerSeedPromise) {
+    return bannerSeedPromise;
+  }
+  bannerSeedPromise = (async () => {
+    const existingCount = await Banner.countDocuments();
+    if (existingCount > 0) return;
+
+    const flag = await Settings.findOne({ key: 'DEFAULT_BANNERS_INITIALIZED' }).lean();
+    if (flag?.value === 'true') return;
+
+    await Banner.insertMany(DEFAULT_BANNERS);
+    await Settings.findOneAndUpdate(
+      { key: 'DEFAULT_BANNERS_INITIALIZED' },
+      { value: 'true', description: 'Tracks one-time seeding of 5 default homepage hero banners' },
+      { upsert: true, new: true }
+    );
+  })().finally(() => {
+    bannerSeedPromise = null;
+  });
+  return bannerSeedPromise;
+}
+
 /**
  * Super Admin: List all banners with sorting and optional filtering
  */
 export const getSuperAdminBanners = asyncWrapper(async (req, res) => {
+  await ensureDefaultBanners();
   const { search, status } = req.query;
   const query = {};
 
@@ -46,6 +139,7 @@ export const getSuperAdminBanners = asyncWrapper(async (req, res) => {
  * Public: Retrieve active banners for customer homepage
  */
 export const getActiveBanners = asyncWrapper(async (req, res) => {
+  await ensureDefaultBanners();
   const now = new Date();
 
   // Find active banners that are either unconstrained by dates or within valid window
@@ -97,14 +191,17 @@ export const createBanner = asyncWrapper(async (req, res) => {
 
 function validateBannerImagePayload(sourceType, imageStr) {
   const trimmed = String(imageStr || '').trim();
+  const isSafeLocalBanner = /^\/images\/[a-zA-Z0-9_.\-/]+$/.test(trimmed) && !trimmed.includes('..');
+  const isHttpUrl = /^https?:\/\/.+/i.test(trimmed);
+
   if (sourceType === 'URL') {
-    if (!/^https?:\/\/.+/i.test(trimmed)) {
-      throw new ApiError(400, 'Please enter a valid HTTP or HTTPS image URL', ERROR_CODES.BAD_REQUEST);
+    if (!isHttpUrl && !isSafeLocalBanner) {
+      throw new ApiError(400, 'Please enter a valid HTTP/HTTPS image URL or /images/ asset path', ERROR_CODES.BAD_REQUEST);
     }
     return trimmed;
   }
 
-  if (/^https?:\/\/.+/i.test(trimmed)) {
+  if (isHttpUrl || isSafeLocalBanner) {
     return trimmed;
   }
 
@@ -126,6 +223,12 @@ function validateBannerImagePayload(sourceType, imageStr) {
   return trimmed;
 }
 
+  // Validate safe destination link (block javascript:, data:, vbscript: XSS payloads)
+  const cleanDestUrl = buttonDestinationUrl ? buttonDestinationUrl.trim() : '';
+  if (cleanDestUrl && !/^(\/(?!\/)|https?:\/\/)/i.test(cleanDestUrl)) {
+    throw new ApiError(400, 'Button destination link must start with /, http://, or https://', ERROR_CODES.BAD_REQUEST);
+  }
+
   // Validate image URL or data
   const trimmedImage = validateBannerImagePayload(imageSourceType, imageUrl);
 
@@ -143,7 +246,7 @@ function validateBannerImagePayload(sourceType, imageStr) {
     heading: heading ? heading.trim() : '',
     subtitle: subtitle ? subtitle.trim() : '',
     buttonLabel: buttonLabel ? buttonLabel.trim() : '',
-    buttonDestinationUrl: buttonDestinationUrl ? buttonDestinationUrl.trim() : '',
+    buttonDestinationUrl: cleanDestUrl,
     altText: altText ? altText.trim() : title.trim(),
     isActive: Boolean(isActive),
     displayOrder: order,
@@ -193,7 +296,13 @@ export const updateBanner = asyncWrapper(async (req, res) => {
   if (heading !== undefined) banner.heading = heading.trim();
   if (subtitle !== undefined) banner.subtitle = subtitle.trim();
   if (buttonLabel !== undefined) banner.buttonLabel = buttonLabel.trim();
-  if (buttonDestinationUrl !== undefined) banner.buttonDestinationUrl = buttonDestinationUrl.trim();
+  if (buttonDestinationUrl !== undefined) {
+    const cleanDestUrl = buttonDestinationUrl.trim();
+    if (cleanDestUrl && !/^(\/(?!\/)|https?:\/\/)/i.test(cleanDestUrl)) {
+      throw new ApiError(400, 'Button destination link must start with /, http://, or https://', ERROR_CODES.BAD_REQUEST);
+    }
+    banner.buttonDestinationUrl = cleanDestUrl;
+  }
   if (altText !== undefined) banner.altText = altText.trim();
   if (isActive !== undefined) banner.isActive = Boolean(isActive);
   if (displayOrder !== undefined && !isNaN(Number(displayOrder))) banner.displayOrder = Number(displayOrder);

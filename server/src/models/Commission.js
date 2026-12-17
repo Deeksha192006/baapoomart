@@ -33,7 +33,7 @@ const commissionSchema = new mongoose.Schema(
     platformFeeRate: { type: Number, default: 0 },
     platformFeeAmount: { type: Number, default: 0 },
     remainingAfterPlatformFee: { type: Number, default: 0 },
-    productCommissionRate: { type: Number, default: 5 },
+    productCommissionRate: { type: Number, default: 6 },
     productCommissionAmount: { type: Number, default: 0 },
     sellerNetEarnings: { type: Number, default: 0 },
     commissionPercentage: { type: Number, required: true },

@@ -60,6 +60,9 @@ import {
   exportSalesCsv,
   getSalesCommissionWorkbook,
   exportSalesExcel,
+  getIdleCustomers,
+  triggerSuperAdminIdleAlert,
+  sendIdleCustomerReminder,
 } from '../controllers/salesAnalyticsController.js';
 import {
   getMlmSummary,
@@ -104,6 +107,9 @@ router.get('/sales/customers/:customerId/history', getCustomerPurchaseHistory);
 router.get('/sales/export', exportSalesCsv);
 router.get('/sales/export-excel', exportSalesExcel);
 router.get('/sales/workbook', getSalesCommissionWorkbook);
+router.get('/sales/idle-customers', getIdleCustomers);
+router.post('/sales/idle-customers/notify-admin', triggerSuperAdminIdleAlert);
+router.post('/sales/idle-customers/notify', sendIdleCustomerReminder);
 
 // Super Admin Product Management & Selling
 router.get('/products', getSuperAdminProducts);

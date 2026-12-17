@@ -18,10 +18,11 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import ReferralHyperlinkRow from '../components/ReferralHyperlinkRow';
+import { buildCustomerReferralLink } from '../utils/referralLinks';
 
 export const Referrals = () => {
   const [data, setData] = useState(null);
-  const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -44,17 +45,10 @@ export const Referrals = () => {
   };
 
   const referralCode = data?.referralCode || 'BAAPOOMART';
-  const clientUrl = window.location.origin;
-  const referralLink = data?.referralLink || `${clientUrl}/register?ref=${referralCode}`;
+  const referralLink = buildCustomerReferralLink(referralCode);
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
     referralLink
   )}&color=4f46e5&bgcolor=ffffff`;
-
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(referralLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
-  };
 
   if (loading) {
     return (
@@ -125,34 +119,7 @@ export const Referrals = () => {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-3">
-            <div className="relative w-full">
-              <input
-                type="text"
-                readOnly
-                value={referralLink}
-                className="w-full bg-slate-50 border border-slate-200 py-3.5 pl-4 pr-10 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:outline-none"
-              />
-            </div>
-            <button
-              onClick={copyToClipboard}
-              className={`w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-200 shadow-sm whitespace-nowrap ${
-                copied
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20'
-              }`}
-            >
-              {copied ? (
-                <>
-                  <Check className="w-4 h-4" /> Copied Link!
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" /> Copy Referral Link
-                </>
-              )}
-            </button>
-          </div>
+          <ReferralHyperlinkRow referralLink={referralLink} type="customer" />
 
           <div className="flex items-center justify-between pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">

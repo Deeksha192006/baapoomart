@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import {
   Store,
   User,
@@ -91,6 +91,8 @@ const SPECIAL_PRODUCT_CATEGORIES = [
   { value: 'WOMEN_SELF_HELP_GROUP', label: 'Women Self Help Group Products' },
   { value: 'MAKE_IN_INDIA', label: 'Make in India Products' },
   { value: 'STARTUP_INDIA', label: 'Startup India Products' },
+  { value: 'GI_TAGGED_PRODUCTS', label: 'GI Tagged Products' },
+  { value: 'ARTS_AND_CRAFT_PRODUCTS', label: 'Arts and Craft Products' },
 ];
 
 const SpecialProductCategoryBox = ({ formData, onChange, onFileUpload, errors }) => {
@@ -105,7 +107,7 @@ const SpecialProductCategoryBox = ({ formData, onChange, onFileUpload, errors })
             <span>Special Product Category / Program Certification (Optional)</span>
           </h3>
           <p className="text-xs text-slate-600 mt-0.5">
-            Optional: Select if you sell under FPO, Women SHG, Make in India, or Startup India. If selected, upload supporting proof for Super Admin verification before approval.
+            Optional: Select if you sell under FPO, Women SHG, Make in India, Startup India, GI Tagged Products, or Arts and Craft Products. If selected, upload supporting proof for Super Admin verification before approval.
           </p>
         </div>
         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white text-indigo-700 border border-indigo-200 w-fit">
@@ -172,6 +174,7 @@ const SpecialProductCategoryBox = ({ formData, onChange, onFileUpload, errors })
 
 export const VendorOnboarding = () => {
   const [searchParams] = useSearchParams();
+  const routeLocation = useLocation();
   const [currentStep, setCurrentStep] = useState(1);
   const [status, setStatus] = useState(null); // PENDING, UNDER_REVIEW, REJECTED
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -249,46 +252,56 @@ export const VendorOnboarding = () => {
       setInvitationLoading(true);
       setInvitationError('');
 
-      franchiseVendorService.validateInvitationToken(tok)
-        .then((res) => {
-          if (res?.alreadyActivated) {
-            setStatus('APPROVED');
-            setAppointedVendor(res.vendor);
-          } else if (res?.alreadySubmitted) {
-            setStatus('UNDER_REVIEW');
-            setAppointedVendor(res.vendor);
-          } else if (res?.valid && res.vendor) {
-            setAppointedVendor(res.vendor);
-            setFormData((prev) => ({
-              ...prev,
-              name: res.vendor.name || prev.name,
-              username: res.vendor.username || prev.username,
-              franchiseCode: res.vendor.franchiseCode || prev.franchiseCode,
-              email: res.vendor.email || prev.email,
-              phone: res.vendor.phone || prev.phone,
-              whatsappNumber: res.vendor.whatsappNumber || res.vendor.phone || prev.whatsappNumber,
-              storeName: res.vendor.storeName || prev.storeName,
-              state: res.vendor.territory?.state || prev.state,
-              district: res.vendor.territory?.district || prev.district,
-              talukArea: res.vendor.territory?.taluk || prev.talukArea,
-              fullAddress: res.vendor.territory?.fullAddress || prev.fullAddress,
-              pincode: res.vendor.pincode || prev.pincode,
-              businessType: res.vendor.businessType || prev.businessType,
-              panNumber: res.vendor.panNumber || prev.panNumber,
-              gstNumber: res.vendor.gstNumber || prev.gstNumber,
-              description: res.vendor.description || prev.description,
-              associatedShopkeeper: res.vendor.associatedShopkeeper || prev.associatedShopkeeper,
-              identityDocumentType: res.vendor.identityDocumentType || prev.identityDocumentType,
-              identityDocumentNumber: res.vendor.identityDocumentNumber || prev.identityDocumentNumber,
-            }));
-          }
-        })
-        .catch((err) => {
-          setInvitationError(err.response?.data?.message || 'Invalid or expired invitation token.');
-        })
-        .finally(() => {
-          setInvitationLoading(false);
-        });
+      const applyInvitationResponse = (res) => {
+        if (res?.alreadyActivated) {
+          setStatus('APPROVED');
+          setAppointedVendor(res.vendor);
+        } else if (res?.alreadySubmitted) {
+          setStatus('UNDER_REVIEW');
+          setAppointedVendor(res.vendor);
+        } else if (res?.valid && res.vendor) {
+          setAppointedVendor(res.vendor);
+          setFormData((prev) => ({
+            ...prev,
+            name: res.vendor.name || prev.name,
+            username: res.vendor.username || prev.username,
+            franchiseCode: res.vendor.franchiseCode || prev.franchiseCode,
+            email: res.vendor.email || prev.email,
+            phone: res.vendor.phone || prev.phone,
+            whatsappNumber: res.vendor.whatsappNumber || res.vendor.phone || prev.whatsappNumber,
+            storeName: res.vendor.storeName || prev.storeName,
+            state: res.vendor.territory?.state || prev.state,
+            district: res.vendor.territory?.district || prev.district,
+            talukArea: res.vendor.territory?.taluk || prev.talukArea,
+            fullAddress: res.vendor.territory?.fullAddress || prev.fullAddress,
+            pincode: res.vendor.pincode || prev.pincode,
+            businessType: res.vendor.businessType || prev.businessType,
+            panNumber: res.vendor.panNumber || prev.panNumber,
+            gstNumber: res.vendor.gstNumber || prev.gstNumber,
+            description: res.vendor.description || prev.description,
+            associatedShopkeeper: res.vendor.associatedShopkeeper || prev.associatedShopkeeper,
+            identityDocumentType: res.vendor.identityDocumentType || prev.identityDocumentType,
+            identityDocumentNumber: res.vendor.identityDocumentNumber || prev.identityDocumentNumber,
+          }));
+        }
+      };
+
+      const cachedRes =
+        routeLocation.state?.validatedToken === tok ? routeLocation.state?.invitationResponse : null;
+
+      if (cachedRes) {
+        applyInvitationResponse(cachedRes);
+        setInvitationLoading(false);
+      } else {
+        franchiseVendorService.validateInvitationToken(tok)
+          .then(applyInvitationResponse)
+          .catch((err) => {
+            setInvitationError(err.response?.data?.message || 'Invalid or expired invitation token.');
+          })
+          .finally(() => {
+            setInvitationLoading(false);
+          });
+      }
     }
 
     const ref = searchParams.get('ref');

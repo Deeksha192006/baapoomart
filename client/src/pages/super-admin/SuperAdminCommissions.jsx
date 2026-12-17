@@ -550,7 +550,7 @@ export const SuperAdminCommissions = () => {
                 Platform Commission Management
               </h1>
               <p className="text-xs text-slate-500">
-                Fixed 5% platform commission accounting, vendor earnings ledger, and settlement controls.
+                Fixed 6% platform commission accounting, vendor earnings ledger, and settlement controls.
               </p>
             </div>
           </div>
@@ -686,11 +686,11 @@ export const SuperAdminCommissions = () => {
           </span>
         </div>
 
-        {/* Card 3: Total Commission Earned (5%) */}
+        {/* Card 3: Total Commission Earned (6%) */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs ring-1 ring-emerald-500/10">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider">
-              Total Platform Commission (5%)
+              Total Platform Commission (6%)
             </span>
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <Percent className="w-4 h-4" />
@@ -700,7 +700,7 @@ export const SuperAdminCommissions = () => {
             ₹{Number(metrics.totalCommissionEarned || metrics.totalPlatformCommissionEarned || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           <span className="text-[11px] text-emerald-600/90 mt-1 block font-medium">
-            5% recognized revenue from delivered orders
+            6% recognized revenue from delivered orders
           </span>
         </div>
 
@@ -964,8 +964,8 @@ export const SuperAdminCommissions = () => {
                     <th className="py-3 px-3 text-right">Unit Price</th>
                     <th className="py-3 px-3 text-right font-extrabold text-slate-900">Sale Amount</th>
                     <th className="py-3 px-3 text-center">Rate</th>
-                    <th className="py-3 px-3 text-right font-bold text-rose-600">Platform 5%</th>
-                    <th className="py-3 px-3 text-right font-bold text-emerald-700">Vendor 95%</th>
+                    <th className="py-3 px-3 text-right font-bold text-rose-600">Platform 6%</th>
+                    <th className="py-3 px-3 text-right font-bold text-emerald-700">Vendor 94%</th>
                     <th className="py-3 px-3 text-center">Payment</th>
                     <th className="py-3 px-3 text-center">Delivery</th>
                     <th className="py-3 px-3 text-center">Settlement Status</th>
@@ -1015,7 +1015,7 @@ export const SuperAdminCommissions = () => {
                           ₹{Number(tx.eligibleSaleAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-3 text-center whitespace-nowrap font-bold text-slate-600">
-                          5%
+                          6%
                         </td>
                         <td className="py-3 px-3 text-right whitespace-nowrap font-bold text-rose-600">
                           ₹{Number(tx.platformCommission).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -1104,8 +1104,8 @@ export const SuperAdminCommissions = () => {
                     <th className="py-3 px-4">Suborder #</th>
                     <th className="py-3 px-4">Vendor</th>
                     <th className="py-3 px-4 text-right">Gross Amount</th>
-                    <th className="py-3 px-4 text-right text-rose-600">Platform 5%</th>
-                    <th className="py-3 px-4 text-right text-emerald-700 font-extrabold">Net Payable 95%</th>
+                    <th className="py-3 px-4 text-right text-rose-600">Platform 6%</th>
+                    <th className="py-3 px-4 text-right text-emerald-700 font-extrabold">Net Payable 94%</th>
                     <th className="py-3 px-4 text-center">Status</th>
                     <th className="py-3 px-4">Payout Ref</th>
                     <th className="py-3 px-4 text-right">Actions</th>
@@ -1198,8 +1198,8 @@ export const SuperAdminCommissions = () => {
                   <th className="py-3 px-4 text-center">Orders</th>
                   <th className="py-3 px-4 text-center">Units Sold</th>
                   <th className="py-3 px-4 text-right">Gross Sales</th>
-                  <th className="py-3 px-4 text-right text-rose-600">Platform 5% Total</th>
-                  <th className="py-3 px-4 text-right text-emerald-700 font-bold">Vendor Earnings (95%)</th>
+                  <th className="py-3 px-4 text-right text-rose-600">Platform 6% Total</th>
+                  <th className="py-3 px-4 text-right text-emerald-700 font-bold">Vendor Earnings (94%)</th>
                   <th className="py-3 px-4 text-right text-amber-600">Pending Delivery</th>
                   <th className="py-3 px-4 text-right text-blue-700 font-bold">Eligible Payables</th>
                   <th className="py-3 px-4 text-right text-slate-900 font-bold">Total Paid Out</th>
@@ -1262,7 +1262,7 @@ export const SuperAdminCommissions = () => {
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Product Commission Performance</h3>
               <p className="text-xs text-slate-500">
-                5% platform commission and 95% vendor proceeds breakdown for every vendor product sold
+                6% platform commission and 94% vendor proceeds breakdown for every vendor product sold
               </p>
             </div>
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
@@ -1280,8 +1280,8 @@ export const SuperAdminCommissions = () => {
                   <th className="py-3 px-4 text-right">Unit Price</th>
                   <th className="py-3 px-4 text-right">Gross Sales</th>
                   <th className="py-3 px-4 text-center">Comm. Rate</th>
-                  <th className="py-3 px-4 text-right">5% Platform Comm.</th>
-                  <th className="py-3 px-4 text-right">95% Vendor Proceeds</th>
+                  <th className="py-3 px-4 text-right">6% Platform Comm.</th>
+                  <th className="py-3 px-4 text-right">94% Vendor Proceeds</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1329,7 +1329,7 @@ export const SuperAdminCommissions = () => {
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                          5%
+                          6%
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right font-bold text-rose-600">
@@ -1359,9 +1359,9 @@ export const SuperAdminCommissions = () => {
                   Super Admin: Direct Vendor Referral Commission Management (10%)
                 </strong>
                 <p>
-                  Direct vendor referral commissions are <strong>completely separate from the platform's 5% Super Admin commission</strong>.
-                  When a vendor sells a product, 5% is allocated to the Super Admin platform, 10% is allocated to the vendor's direct referrer (if present),
-                  and the remaining 85% is allocated to the selling vendor. Referral commission payouts are directly distributed to the referring vendor's wallet balance.
+                  Direct vendor referral commissions are <strong>completely separate from the platform's 6% Super Admin commission</strong>.
+                  When a vendor sells a product, 6% is allocated to the Super Admin platform, 10% is allocated to the vendor's direct referrer (if present),
+                  and the remaining 84% is allocated to the selling vendor. Referral commission payouts are directly distributed to the referring vendor's wallet balance.
                 </p>
               </div>
             </div>
@@ -1620,7 +1620,7 @@ export const SuperAdminCommissions = () => {
         </div>
       )}
 
-      {/* Payout Modal for 95% Vendor Proceeds */}
+      {/* Payout Modal for 94% Vendor Proceeds */}
       {payoutModalOpen && selectedSettlement && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
@@ -1644,7 +1644,7 @@ export const SuperAdminCommissions = () => {
                   <strong className="text-sm text-emerald-900">{selectedSettlement.vendorId?.storeName || 'Vendor'}</strong>
                 </div>
                 <div className="text-right">
-                  <span className="text-xs text-emerald-700 block">Net Payout (95%)</span>
+                  <span className="text-xs text-emerald-700 block">Net Payout (94%)</span>
                   <strong className="text-lg text-emerald-900">₹{selectedSettlement.netPayable}</strong>
                 </div>
               </div>

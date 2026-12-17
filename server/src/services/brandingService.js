@@ -56,14 +56,14 @@ export const brandingService = {
     }
 
     const brandName = settingsMap['BRAND_NAME'] || settingsMap['PLATFORM_NAME'] || 'BAAPOO MART';
-    const legalName = settingsMap['LEGAL_COMPANY_NAME'] || 'BAAPOO MART Digital Commerce Pvt. Ltd.';
+    const legalName = settingsMap['LEGAL_COMPANY_NAME'] || 'Baapoo Supermarket Pvt Ltd';
     const tagline = settingsMap['PLATFORM_TAGLINE'] || 'BUY INDIAN • BUILD INDIA';
     const websiteUrl = env.CLIENT_URL || 'https://baapoomart.com';
     const supportEmail = settingsMap['SUPPORT_EMAIL'] || 'support@baapoomart.com';
-    const supportPhone = settingsMap['SUPPORT_PHONE'] || '+91 80 4567 8900';
+    const supportPhone = settingsMap['SUPPORT_PHONE'] || '+919382832238';
     const registeredAddress =
       settingsMap['REGISTERED_ADDRESS'] ||
-      'Level 4, Tech Innovation Hub, Outer Ring Road, Bengaluru, Karnataka 560103, India';
+      'No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087';
     const gstin = finConfig?.gstin || settingsMap['PLATFORM_GSTIN'] || '';
     const pan = finConfig?.pan || settingsMap['PLATFORM_PAN'] || '';
     const primaryColor = settingsMap['PRIMARY_COLOR'] || '#30358F'; // BAAPOO Navy

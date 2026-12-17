@@ -18,11 +18,13 @@ import {
   Check,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import ReferralHyperlinkRow from '../components/ReferralHyperlinkRow';
+import { buildVendorReferralLink } from '../utils/referralLinks';
 
 export const VendorNetworkDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -46,11 +48,14 @@ export const VendorNetworkDashboard = () => {
     }
   };
 
-  const copyToClipboard = () => {
-    if (data?.referralLink) {
-      navigator.clipboard.writeText(data.referralLink);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  const vendorReferralCode = data?.referralCode || '';
+  const vendorReferralLink = buildVendorReferralLink(vendorReferralCode);
+
+  const copyCode = () => {
+    if (vendorReferralCode) {
+      navigator.clipboard.writeText(vendorReferralCode);
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 2000);
     }
   };
 
@@ -118,38 +123,25 @@ export const VendorNetworkDashboard = () => {
             direct commission is instantly credited to your wallet balance.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center gap-3 mt-3">
-            <div className="relative w-full">
-              <input
-                type="text"
-                readOnly
-                value={data?.referralLink || ''}
-                className="w-full bg-slate-50 border border-slate-200 py-3 pl-4 pr-10 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:outline-none"
-              />
-            </div>
-            <button
-              onClick={copyToClipboard}
-              className={`w-full sm:w-auto px-6 py-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-200 shadow-sm whitespace-nowrap ${
-                copied
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20'
-              }`}
-            >
-              {copied ? (
-                <>
-                  <Check className="w-4 h-4" /> Copied Link!
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" /> Copy Referral Link
-                </>
-              )}
-            </button>
+          <div className="mt-3">
+            <ReferralHyperlinkRow referralLink={vendorReferralLink} type="vendor" />
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-500 pt-2 border-t border-slate-100">
-            <span>Direct Vendor Referral Code:</span>
-            <span className="font-mono font-bold text-indigo-600 text-sm">{data?.referralCode}</span>
+          <div className="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-2">
+              <span>Direct Vendor Referral Code:</span>
+              <span className="font-mono font-bold text-indigo-600 text-sm">{vendorReferralCode || 'N/A'}</span>
+            </div>
+            {vendorReferralCode && (
+              <button
+                type="button"
+                onClick={copyCode}
+                className="text-xs text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1"
+              >
+                {codeCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{codeCopied ? 'Copied!' : 'Copy Code'}</span>
+              </button>
+            )}
           </div>
         </div>
 

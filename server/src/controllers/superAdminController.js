@@ -25,6 +25,7 @@ import { Commission } from '../models/Commission.js';
 import { Referral } from '../models/Referral.js';
 import { mlmRewardService } from '../services/mlmRewardService.js';
 import { notificationService } from '../services/notificationService.js';
+import { idleCustomerService } from '../services/idleCustomerService.js';
 import { AdminProfile } from '../models/AdminProfile.js';
 import { SuperAdminProfile } from '../models/SuperAdminProfile.js';
 import { CustomerProfile } from '../models/CustomerProfile.js';
@@ -84,6 +85,7 @@ export const getDashboardStats = asyncWrapper(async (req, res) => {
     custsActiveThisWeekCount,
     custsActiveThisMonthCount,
     dailyPurchaseTrendAgg,
+    idleCustomersCount,
   ] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ status: USER_STATUS.ACTIVE }),
@@ -171,6 +173,8 @@ export const getDashboardStats = asyncWrapper(async (req, res) => {
       },
       { $sort: { _id: 1 } },
     ]),
+
+    idleCustomerService.getIdleCustomerCount({ days: 30 }),
   ]);
 
   const totalRevenue = revenueAgg[0]?.total || 0;
@@ -209,7 +213,12 @@ export const getDashboardStats = asyncWrapper(async (req, res) => {
     customersActiveThisWeek: Math.max(custsActiveThisWeekCount, custsPurchasedThisWeekArr.length),
     customersActiveThisMonth: Math.max(custsActiveThisMonthCount, custsPurchasedThisMonthArr.length),
     inactiveCustomers: Math.max(0, totalCustomers - activeCustomers),
+    idleCustomers30Days: idleCustomersCount,
   };
+
+  if (idleCustomersCount > 0) {
+    idleCustomerService.notifySuperAdminsIdleCustomers({ days: 30 }).catch(() => {});
+  }
 
   const customerPurchaseActivity = {
     customersPurchasedToday: custsPurchasedTodayArr.length,
@@ -262,6 +271,7 @@ export const getDashboardStats = asyncWrapper(async (req, res) => {
 
           // 3. Active Customers Analytics
           activeCustomerStats,
+          idleCustomersCount,
 
           // Additional Financial Breakdown
           vendorOrderCommission,
@@ -1411,6 +1421,8 @@ export const getMLMCommissions = asyncWrapper(async (req, res) => {
       },
       { $sort: { _id: 1 } },
     ]),
+
+    idleCustomerService.getIdleCustomerCount({ days: 30 }),
   ]);
 
   const totalDistributed = statsAgg.reduce((acc, curr) => acc + curr.totalAmount, 0);
@@ -1752,7 +1764,7 @@ export const getPayoutRequests = asyncWrapper(async (req, res) => {
     vendorId: s.vendorId,
     amount: s.netPayable,
     payoutDetails: {
-      bankName: 'Order Payout Settlement (95%)',
+      bankName: 'Order Payout Settlement (94%)',
       accountNumber: s.payoutReference || `SETTLE-${s.suborderId?.subOrderNumber || s._id.toString().slice(-6)}`,
       ifscCode: 'PLATFORM_ESCROW_DISBURSED',
       accountHolderName: s.vendorId?.storeName || 'Vendor',
@@ -1761,7 +1773,7 @@ export const getPayoutRequests = asyncWrapper(async (req, res) => {
     createdAt: s.paidAt || s.createdAt,
     eligibleAt: s.eligibleAt || null,
     adminNotes: s.status === 'PAID'
-      ? `15-Day Automated Payout Completed for gross sale ₹${s.grossAmount} (5% fee ₹${s.platformCommission})`
+      ? `15-Day Automated Payout Completed for gross sale ₹${s.grossAmount} (${s.commissionRate ?? 6}% fee ₹${s.platformCommission})`
       : `15-Day Automated Payout Scheduled${s.eligibleAt ? ` for ${new Date(s.eligibleAt).toLocaleDateString('en-IN')}` : ''} — gross ₹${s.grossAmount}`,
   }));
 

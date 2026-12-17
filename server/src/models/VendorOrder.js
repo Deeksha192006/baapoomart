@@ -36,11 +36,11 @@ const vendorOrderSchema = new mongoose.Schema(
     grandTotal: { type: Number, required: true },
     platformCommission: { type: Number, required: true }, // Total Super Admin Commission (Platform Fee + Product Commission)
     vendorEarning: { type: Number, required: true }, // Net payout to seller after all commissions
-    commissionRate: { type: Number, default: 5 },
+    commissionRate: { type: Number, default: 6 },
     platformFeeRate: { type: Number, default: 0 },
     platformFeeAmount: { type: Number, default: 0 },
     remainingAfterPlatformFee: { type: Number, default: 0 },
-    productCommissionRate: { type: Number, default: 5 },
+    productCommissionRate: { type: Number, default: 6 },
     productCommissionAmount: { type: Number, default: 0 },
     // Direct Vendor Referrer 3% Commission
     referrerVendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null, index: true },

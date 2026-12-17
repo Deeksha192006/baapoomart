@@ -11,7 +11,7 @@ import { User } from '../models/User.js';
 import { moneyUtils } from '../utils/moneyUtils.js';
 
 const FIXED_COMMISSION_PERCENT = 0; // Stage 1: Platform Fee removed (0%)
-const PRODUCT_UNIT_COMMISSION_PERCENT = 5; // Stage 2: 5% per product purchased directly on order sales
+const PRODUCT_UNIT_COMMISSION_PERCENT = 6; // Stage 2: 6% per product purchased directly on order sales (5% + 1% extra)
 const FIXED_REFERRAL_COMMISSION_PERCENT = 3; // Direct Vendor Referral Commission (if applicable)
 
 export const platformCommissionService = {
@@ -117,7 +117,7 @@ export const platformCommissionService = {
     const totalSales = moneyUtils.roundMoney(Math.max(0, Number(salesAmount) || 0));
     const productCount = Math.max(0, Math.round(Number(totalProductsCount) || 0));
     const platformFeeRate = FIXED_COMMISSION_PERCENT; // 0% (platform fee removed)
-    const productCommissionRate = productCount * PRODUCT_UNIT_COMMISSION_PERCENT; // N * 5%
+    const productCommissionRate = productCount * PRODUCT_UNIT_COMMISSION_PERCENT; // N * 6%
     const referralRate = hasReferrer ? FIXED_REFERRAL_COMMISSION_PERCENT : 0;
 
     if (totalSales <= 0 || productCount <= 0) {

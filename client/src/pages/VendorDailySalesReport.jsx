@@ -153,7 +153,7 @@ export function VendorDailySalesReport() {
               Daily Sales Report
             </h1>
             <p className="text-sm text-slate-300 max-w-2xl">
-              Track your daily product sales, locked 5% platform commission deductions, eligible 95% earnings, and settlement status.
+              Track your daily product sales, locked 6% platform commission deductions, eligible 94% earnings, and settlement status.
             </p>
           </div>
 
@@ -255,11 +255,11 @@ export function VendorDailySalesReport() {
         {/* Product Commission */}
         <div className="bg-white p-5 rounded-2xl border border-rose-200 bg-rose-50/20 shadow-xs">
           <div className="flex items-center justify-between text-rose-600 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Product Commission (N×5%)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">Product Commission (N×6%)</span>
             <Percent className="w-4 h-4 text-rose-500" />
           </div>
           <div className="text-2xl font-black text-rose-600">-{formatINR(summary.platformCommission)}</div>
-          <p className="text-[11px] text-rose-500 mt-1">5% per product commission</p>
+          <p className="text-[11px] text-rose-500 mt-1">6% per product commission</p>
         </div>
 
         {/* Vendor Earnings */}
@@ -309,7 +309,7 @@ export function VendorDailySalesReport() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Daily Sales Trend</h3>
-              <p className="text-xs text-slate-400">Sales and 95% net earnings trajectory across selected period</p>
+              <p className="text-xs text-slate-400">Sales and 94% net earnings trajectory across selected period</p>
             </div>
           </div>
           <div className="h-64">
@@ -405,8 +405,8 @@ export function VendorDailySalesReport() {
                 <th className="py-3 px-4">Product</th>
                 <th className="py-3 px-4 text-center">Qty</th>
                 <th className="py-3 px-4 text-right">Sale Amount</th>
-                <th className="py-3 px-4 text-right">Fee (5%)</th>
-                <th className="py-3 px-4 text-right">Earnings (95%)</th>
+                <th className="py-3 px-4 text-right">Fee (6%)</th>
+                <th className="py-3 px-4 text-right">Earnings (94%)</th>
                 <th className="py-3 px-4 text-center">Payment</th>
                 <th className="py-3 px-4 text-center">Delivery</th>
                 <th className="py-3 px-4 text-center">Settlement</th>

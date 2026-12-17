@@ -122,9 +122,9 @@ export const emailService = {
         from: `BAAPOO MART <${SALES_FROM_ADDRESS}>`,
         replyTo: SALES_FROM_ADDRESS,
         to: user.email,
-        subject: `Welcome to BAAPOO MART, ${safeName}! Thank You for Signing Up`,
+        subject: `Welcome to BAAPOO MART, ${safeName}! Thank You for Joining Us`,
         html,
-        text: `Dear ${safeName}, warm greetings from BAAPOO MART! Thank you for signing up on our website.`,
+        text: `Dear ${safeName}, thank you for joining BAAPOO MART! Your customer account is now active.`,
       }, dedupeKey);
     } catch (err) {
       console.error('[Email Service] sendCustomerWelcome failed:', err);

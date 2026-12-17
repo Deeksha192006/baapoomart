@@ -125,7 +125,7 @@ export const SuperAdminLedger = () => {
           className="bg-white border border-slate-200/80 p-5 rounded-3xl shadow-sm"
         >
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Order Commissions (5%)</span>
+            <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Order Commissions (6%)</span>
             <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
               <ArrowDownLeft className="w-4 h-4" />
             </div>

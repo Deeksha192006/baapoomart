@@ -91,11 +91,11 @@ export const VendorLogin = () => {
 
   return (
     <AuthLayout
-      badge="FairKart Merchant Hub"
-      title="Scale Your Brand Across India with FairKart"
+      badge="BAAPOO MART Merchant Hub"
+      title="Scale Your Brand Across India with BAAPOO MART"
       subtitle="Comprehensive vendor catalog management, multi-channel product distribution, real-time inventory tracking, and guaranteed bank payouts."
       imageSrc="/images/vendor-auth.jpg"
-      imageAlt="FairKart Vendor Portal"
+      imageAlt="BAAPOO MART Vendor Portal"
       features={[
         { icon: Banknote, text: 'Fast automated vendor payouts & AES-256 bank encryption' },
         { icon: TrendingUp, text: 'Transparent analytics, sales trends & commission reports' },
@@ -114,7 +114,7 @@ export const VendorLogin = () => {
           <div className="inline-block px-2.5 py-0.5 rounded-full bg-blue-100/70 text-blue-800 text-[10px] font-black uppercase tracking-wider mb-2">
             Vendor Merchant Portal
           </div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight">FairKart Vendor Portal</h2>
+          <h2 className="text-2xl font-black text-slate-900 tracking-tight">BAAPOO MART Vendor Portal</h2>
           <p className="text-xs text-slate-500 mt-1">Manage Store & Products</p>
         </div>
 

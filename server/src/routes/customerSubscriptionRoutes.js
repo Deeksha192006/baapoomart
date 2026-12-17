@@ -2,6 +2,7 @@ import express from 'express';
 import {
   getActiveCustomerPlans,
   getCustomerSubscription,
+  createCustomerSubscriptionOrder,
   checkoutCustomerSubscription,
   getCustomerSubscriptionHistory,
   downloadCustomerSubscriptionInvoice
@@ -19,6 +20,7 @@ router.get('/plans', getActiveCustomerPlans);
 router.use(authenticate);
 
 router.get('/', getCustomerSubscription);
+router.post('/create-order', paymentLimiter, createCustomerSubscriptionOrder);
 router.post('/checkout', paymentLimiter, checkoutCustomerSubscription);
 router.post('/subscribe', paymentLimiter, checkoutCustomerSubscription);
 router.get('/history', getCustomerSubscriptionHistory);

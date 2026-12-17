@@ -89,7 +89,7 @@ export const vendorSubscriptionInvoiceService = {
     // Platform State and Vendor State for GST determination
     const platformState = branding.registeredAddress?.toLowerCase().includes('karnataka')
       ? 'Karnataka'
-      : 'Karnataka'; // Platform headquarters
+      : 'Tamil Nadu'; // Platform headquarters
 
     const vendorAddress = vendor?.address || {};
     const vendorState = vendorAddress.state || '';
@@ -231,13 +231,13 @@ export const vendorSubscriptionInvoiceService = {
 
       sellerSnapshot: {
         brandName: branding.brandName || 'BAAPOO MART',
-        legalName: branding.legalName || 'BAAPOO MART Digital Commerce Pvt. Ltd.',
+        legalName: branding.legalName || 'Baapoo Supermarket Pvt Ltd',
         tagline: branding.tagline || 'BUY INDIAN • BUILD INDIA',
         logoPath: branding.logoPath || '',
         websiteUrl: branding.websiteUrl || 'https://baapoomart.com',
         supportEmail: branding.supportEmail || 'support@baapoomart.com',
-        supportPhone: branding.supportPhone || '+91 80 4567 8900',
-        registeredAddress: branding.registeredAddress || '',
+        supportPhone: branding.supportPhone || '+919382832238',
+        registeredAddress: branding.registeredAddress || 'No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087',
         gstin: branding.gstin || '',
         pan: branding.pan || '',
         sacCode: '998315',
@@ -541,6 +541,31 @@ export const vendorSubscriptionInvoiceService = {
       invoice.markModified('pricing');
       await invoice.save();
       // Force regeneration of PDF with updated 18% GST breakdown
+      invoice.pdfStoragePath = null;
+    }
+
+    // Refresh stale Bengaluru / legacy seller snapshot if needed
+    const needsBrandingRefresh =
+      !invoice.sellerSnapshot?.registeredAddress ||
+      invoice.sellerSnapshot.registeredAddress.includes('Bengaluru') ||
+      invoice.sellerSnapshot.legalName === 'BAAPOO MART Digital Commerce Pvt. Ltd.' ||
+      invoice.sellerSnapshot.supportPhone === '+91 80 4567 8900';
+
+    if (needsBrandingRefresh) {
+      const branding = await brandingService.getBrandingSnapshot();
+      invoice.sellerSnapshot = {
+        ...invoice.sellerSnapshot,
+        brandName: branding.brandName || invoice.sellerSnapshot?.brandName || 'BAAPOO MART',
+        legalName: branding.legalName || 'Baapoo Supermarket Pvt Ltd',
+        tagline: branding.tagline || invoice.sellerSnapshot?.tagline || 'BUY INDIAN • BUILD INDIA',
+        logoPath: branding.logoPath || invoice.sellerSnapshot?.logoPath || '',
+        websiteUrl: branding.websiteUrl || invoice.sellerSnapshot?.websiteUrl || 'https://baapoomart.com',
+        supportEmail: branding.supportEmail || invoice.sellerSnapshot?.supportEmail || 'support@baapoomart.com',
+        supportPhone: branding.supportPhone || '+919382832238',
+        registeredAddress: branding.registeredAddress || 'No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087',
+      };
+      invoice.markModified('sellerSnapshot');
+      await invoice.save();
       invoice.pdfStoragePath = null;
     }
 

@@ -17,14 +17,14 @@ Welcome to **BAAPOO MART** ("Platform", "we", "us", or "our"). These Vendor Term
 ---
 
 ### 1. PLATFORM COMMISSION & PRICING RULES
-1.1. **Super Admin Platform Service Commission:** BAAPOO MART operates a transparent product-level commission model. The platform calculates a fixed **5% commission** on each eligible product unit's selling price.  
+1.1. **Super Admin Platform Service Commission:** BAAPOO MART operates a transparent product-level commission model. The platform calculates a fixed **6% commission** on each eligible product unit's selling price.  
 1.2. **Vendor Proceeds Allocation:**  
-- **Standard Unreferred Sales:** When the selling vendor does not have a qualifying direct referring vendor, the merchant receives **95% of the product selling price**.  
-- **Referred Vendor Sales:** When the selling vendor registered via a qualifying direct referring vendor, the platform allocates **3% as direct vendor referral commission** to the referring vendor, leaving **92% of the product selling price** as net proceeds for the selling vendor.  
+- **Standard Unreferred Sales:** When the selling vendor does not have a qualifying direct referring vendor, the merchant receives **94% of the product selling price**.  
+- **Referred Vendor Sales:** When the selling vendor registered via a qualifying direct referring vendor, the platform allocates **3% as direct vendor referral commission** to the referring vendor, leaving **91% of the product selling price** as net proceeds for the selling vendor.  
 1.3. **Formula:**  
-- Platform Commission = Eligible Product Line Selling Price × 5%  
+- Platform Commission = Eligible Product Line Selling Price × 6%  
 - Direct Vendor Referral Commission = Eligible Product Line Selling Price × 3% (if eligible direct referrer exists)  
-- Selling Vendor Share = Eligible Product Line Selling Price - Platform Commission (5%) - Referral Commission (3% if applicable) = 92% (or 95% if unreferred)  
+- Selling Vendor Share = Eligible Product Line Selling Price - Platform Commission (6%) - Referral Commission (3% if applicable) = 91% (or 94% if unreferred)  
 1.4. **Centralized Payment Collection:** All customer order payments are collected centrally into the platform's designated Super Admin merchant account via authorized payment gateways (e.g., Razorpay) and systematically allocated vendor-wise.  
 1.5. **Consistency Rule:** This commission formula is consistently enforced across the backend settlement engine, vendor financial ledgers, order summaries, and payout disbursements. Internal commission calculations are strictly kept out of customer-facing product displays.
 
@@ -39,7 +39,7 @@ Welcome to **BAAPOO MART** ("Platform", "we", "us", or "our"). These Vendor Term
 
 ### 3. VENDOR REFERRAL COMMISSIONS & REWARDS
 3.1. **Direct Vendor Product Sale Referral Commission (3%):** When an existing verified Vendor ("Vendor A") successfully refers a new Vendor ("Vendor B") through their official referral link or code, Vendor A receives an additional **3% referral commission** on eligible product sales achieved by Vendor B.  
-3.2. **Platform Commission Preservation:** The 3% vendor referral commission is separate and additional; the Super Admin platform commission remains fixed at 5% and is never reduced or merged.  
+3.2. **Platform Commission Preservation:** The 3% vendor referral commission is separate and additional; the Super Admin platform commission remains fixed at 6% and is never reduced or merged.  
 3.3. **Vendor Subscription Referral Reward (10%):** In addition to product sale commissions, Vendor A is eligible to receive a referral reward equal to **10% of qualifying Vendor B subscription plan payments**.  
 3.4. **Eligibility & Settlement:** Both product sale referral commissions and subscription rewards become eligible only after verified payment clearing. Product sale referral payouts strictly adhere to the mandatory 7-day post-delivery holding period to accommodate returns and cancellations.  
 3.5. **Cancellations & Reversals:** In the event of customer order return, cancellation, payment failure, or chargeback, any associated referral commission is reversed.  
@@ -189,7 +189,8 @@ In accordance with the Information Technology (Intermediary Guidelines and Digit
 - **Grievance Officer:** Privacy & Compliance Desk  
 - **Email:** grievance@baapoomart.com  
 - **Customer Support:** support@baapoomart.com  
-- **Registered Address:** BAAPOO MART Digital Commerce Pvt. Ltd., Tech Hub, Bangalore, Karnataka, India.`,
+- **Registered Address:** Baapoo Supermarket Pvt Ltd, No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087.  
+- **Customer Care Mobile:** +919382832238`,
   },
 
   [LEGAL_DOCUMENT_TYPES.COOKIE_POLICY]: {
@@ -313,7 +314,7 @@ At BAAPOO MART, we are dedicated to providing an authentic, dependable, and tran
 ### 5. CONTACT & DISPUTES
 If you have questions regarding a refund or return status, please contact our support desk:  
 - **Email:** support@baapoomart.com  
-- **Help Center:** Available 24/7 through your customer account portal.`,
+- **Support Timing:** Customer care available 10:00 AM – 6:00 PM IST (self-service tracking available anytime through your customer account portal).`,
   },
 
   [LEGAL_DOCUMENT_TYPES.SHIPPING_POLICY]: {
@@ -383,9 +384,10 @@ BAAPOO MART is committed to addressing consumer inquiries, vendor complaints, an
 
 ### 1. GENERAL CUSTOMER & VENDOR ASSISTANCE
 For general inquiries, order status updates, vendor onboarding questions, or return requests, please reach our dedicated support desk:  
+- **Customer Care Mobile:** +919382832238  
 - **Customer Support Email:** support@baapoomart.com  
 - **Vendor Partner Desk:** vendor-support@baapoomart.com  
-- **Support Hours:** Monday to Saturday, 9:00 AM – 7:00 PM IST  
+- **Support Hours:** 10:00 AM – 6:00 PM IST  
 - **Response SLA:** Within 24 hours of ticket generation.
 
 ---
@@ -395,13 +397,14 @@ If your issue or complaint is not satisfactorily resolved through primary custom
 
 - **Name:** Rajesh Kumar Sharma  
 - **Designation:** Head of Legal & Consumer Grievances  
-- **Company Name:** BAAPOO MART Digital Commerce Pvt. Ltd.  
+- **Company Name:** Baapoo Supermarket Pvt Ltd  
 - **Grievance Email:** grievance@baapoomart.com  
 - **Nodal Officer Email:** nodal-officer@baapoomart.com  
+- **Support Mobile:** +919382832238  
 - **Corporate Office Address:**  
-  BAAPOO MART Digital Commerce Pvt. Ltd.,  
-  Level 4, Tech Innovation Hub, Outer Ring Road,  
-  Bengaluru, Karnataka 560103, India.
+  Baapoo Supermarket Pvt Ltd,  
+  No 14, Thiruvalluvar Salai, Valasaravakkam,  
+  Chennai - 600087.
 
 ---
 

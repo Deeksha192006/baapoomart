@@ -64,10 +64,16 @@ export const SpinWheel = () => {
       setWonReward(reward);
       setShowPrizeModal(true);
 
+      const nextUnlock =
+        eligibility?.isPremium
+          ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+          : new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toISOString();
+
       setEligibility((prev) => ({
         ...prev,
-        eligible: (prev?.spinsRemaining || 1) > 1,
-        spinsRemaining: Math.max(0, (prev?.spinsRemaining || 1) - 1),
+        eligible: false,
+        spinsRemaining: 0,
+        nextSpinAt: nextUnlock,
       }));
 
       if (newCoinBalance !== undefined) {
@@ -91,7 +97,7 @@ export const SpinWheel = () => {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
         <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
-        <span className="text-xs font-bold text-slate-500">Loading Daily Spin Wheel...</span>
+        <span className="text-xs font-bold text-slate-500">Loading Lucky Spin Wheel...</span>
       </div>
     );
   }
@@ -108,13 +114,13 @@ export const SpinWheel = () => {
       <div className="space-y-3">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold border border-amber-200 shadow-xs">
           <Sparkles className="w-4 h-4 text-amber-500" />
-          <span>FairKart Daily Lucky Spin (5 Divisions)</span>
+          <span>FairKart Lucky Spin (5 Divisions)</span>
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-          {wheelData?.title || 'Daily FairKart Spin & Win'}
+          {wheelData?.title || 'FairKart Spin & Win'}
         </h1>
         <p className="text-sm text-slate-600 max-w-lg mx-auto">
-          {wheelData?.description || 'Spin the 5-division wheel every day to win instant Fair Coins & Free Marketplace Products!'}
+          Regular members spin once a month; subscribed VIP Pass members unlock weekly spins (1 spin every week)!
         </p>
       </div>
 
@@ -472,8 +478,8 @@ export const SpinWheel = () => {
               <Crown className="w-4 h-4 text-amber-600" />
               <span>Regular Customer: 1 Free Spin Per Month</span>
             </div>
-            <p className="text-[11px] text-slate-600 font-medium">
-              Regular accounts receive 1 spin per month. Upgrade to VIP Pass Premium to unlock <strong className="text-slate-900 font-extrabold">Daily Spins</strong>!
+              <p className="text-[11px] text-slate-600 font-medium">
+              Regular accounts receive 1 spin per month. Subscribe to a VIP Pass plan to unlock <strong className="text-slate-900 font-extrabold">Weekly Spins (1 per week)</strong>!
             </p>
           </div>
           <Link
@@ -491,7 +497,7 @@ export const SpinWheel = () => {
         {isEligible ? (
           <span className="text-emerald-700 font-bold inline-flex items-center gap-1.5 bg-emerald-50 px-3.5 py-1.5 rounded-full border border-emerald-200">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            {eligibility?.isPremium ? 'VIP Pass Active: Daily Spin Available Today!' : 'Regular Member: 1 Monthly Free Spin Available!'}
+            {eligibility?.isPremium ? 'VIP Subscriber Active: 1 Weekly Spin Available!' : 'Regular Member: 1 Monthly Free Spin Available!'}
           </span>
         ) : (
           <div className="inline-flex flex-col sm:flex-row items-center gap-2 bg-slate-100 px-4 py-2 rounded-2xl border border-slate-200 text-slate-700 font-semibold">
@@ -499,8 +505,8 @@ export const SpinWheel = () => {
               <AlertCircle className="w-4 h-4 text-slate-500 flex-shrink-0" />
               <span>
                 {eligibility?.isPremium
-                  ? 'Daily Spin Limit Reached. Come back tomorrow for your next VIP spin!'
-                  : 'Monthly Spin Limit Reached: Regular accounts get 1 spin per month.'}
+                  ? `Weekly Spin Limit Reached (1 spin per week).${eligibility?.nextSpinAt ? ` Next spin unlocks on ${new Date(eligibility.nextSpinAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.` : ' Come back next week!'}`
+                  : `Monthly Spin Limit Reached: Regular accounts get 1 spin per month.${eligibility?.nextSpinAt ? ` Resets on ${new Date(eligibility.nextSpinAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}`}
               </span>
             </div>
             {!eligibility?.isPremium && (
@@ -508,7 +514,7 @@ export const SpinWheel = () => {
                 to="/customer/subscription"
                 className="text-amber-700 font-extrabold text-xs underline hover:text-amber-800"
               >
-                Upgrade to VIP for Daily Spins →
+                Subscribe for Weekly Spins →
               </Link>
             )}
           </div>

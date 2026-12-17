@@ -584,7 +584,7 @@ export const AdminVendorReview = () => {
                     ? 'Supporting proof submitted by vendor — verify before approving vendor.'
                     : business?.specialProductCategory
                       ? 'Category selected, awaiting proof document upload.'
-                      : 'Optional program certification not selected (FPO / Women SHG / Make in India / Startup India).'}
+                      : 'Optional program certification not selected (FPO / Women SHG / Make in India / Startup India / GI Tagged Products / Arts and Craft Products).'}
                 </div>
                 {kyc?.specialCategoryProofReason && (
                   <div className="text-xs text-rose-600 mt-1 italic font-medium">

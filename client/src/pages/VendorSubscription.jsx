@@ -36,6 +36,7 @@ export const VendorSubscription = () => {
   const [paymentMethod, setPaymentMethod] = useState('RAZORPAY');
   const [confirmationData, setConfirmationData] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [modalError, setModalError] = useState(null);
   const [showAllPlans, setShowAllPlans] = useState(false);
 
   useEffect(() => {
@@ -72,58 +73,129 @@ export const VendorSubscription = () => {
     }
   };
 
+  const loadRazorpayScript = () => {
+    return new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(true));
+        existing.addEventListener('error', () => resolve(false));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
   const handleOpenCheckout = (plan) => {
     setCheckoutPlan(plan);
     setErrorMessage(null);
+    setModalError(null);
   };
 
   const handleConfirmPurchase = async () => {
     if (!checkoutPlan) return;
 
-    try {
-      setSubmitting(true);
-      setErrorMessage(null);
+    const selectedId = checkoutPlan._id || checkoutPlan.id;
 
-      // Call authoritative backend checkout endpoint
-      const res = await api.post('/vendor/subscription/checkout', {
-        planId: checkoutPlan._id || checkoutPlan.id,
-        paymentMethod,
-      }).catch(async (fallbackErr) => {
-        // Fallback to legacy verify flow if route not mapped
-        const orderRes = await api.post('/vendor-subscriptions/order', {
-          planId: checkoutPlan._id || checkoutPlan.id,
-          billingCycle: checkoutPlan.planType?.toUpperCase() || 'MONTHLY',
-        });
-        return await api.post('/vendor-subscriptions/verify', {
-          orderId: orderRes.data.data.order._id,
-          paymentId: `pay_mock_${Date.now()}`,
-          paymentStatus: 'SUCCESS',
-        });
-      });
-
+    const completeCheckout = async (paymentPayload) => {
+      const res = await api.post('/vendor/subscription/checkout', paymentPayload);
       const newSub = res.data?.data?.subscription;
       setSubscription(newSub);
       setCheckoutPlan(null);
 
-      // Show confirmation
       setConfirmationData({
         planName: checkoutPlan.name,
         duration: `${checkoutPlan.durationValue} ${checkoutPlan.durationUnit}`,
         amountPaid: checkoutPlan.price - (checkoutPlan.discount || 0),
         expiryDate: newSub?.expiryDate || newSub?.endDate,
-        transactionId: res.data?.data?.transactionId || `TXN-${Date.now().toString().slice(-6)}`,
+        transactionId: res.data?.data?.transactionId || paymentPayload.razorpayPaymentId || `TXN-${Date.now().toString().slice(-6)}`,
         invoiceId: res.data?.data?.invoice?._id,
         invoiceNumber: res.data?.data?.invoice?.invoiceNumber,
       });
 
-      // Refresh subscription data
       fetchSubscriptionData();
+    };
+
+    try {
+      setSubmitting(true);
+      setErrorMessage(null);
+      setModalError(null);
+
+      // 1. Create Razorpay order for vendor subscription
+      const orderRes = await api.post('/vendor/subscription/create-order', {
+        planId: selectedId,
+      });
+      const orderData = orderRes.data?.data || {};
+
+      // 2. Handle free plan or dev fallback if Razorpay not active
+      if (orderData.freePlan || orderData.isMock || String(orderData.razorpayOrderId || '').startsWith('order_mock_')) {
+        await completeCheckout({
+          planId: selectedId,
+          paymentMethod: orderData.freePlan ? 'FREE_PROMO' : 'DEV_MOCK_RAZORPAY',
+        });
+        setSubmitting(false);
+        return;
+      }
+
+      // 3. Load Razorpay Standard Checkout modal
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        throw new Error('Failed to load Razorpay payment gateway. Check your internet connection and retry.');
+      }
+
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'BAAPOO MART',
+        description: `${checkoutPlan.name} Vendor Subscription`,
+        order_id: orderData.razorpayOrderId,
+        theme: { color: '#30358F' },
+        handler: async (response) => {
+          try {
+            setSubmitting(true);
+            setModalError(null);
+            await completeCheckout({
+              planId: selectedId,
+              paymentMethod: 'RAZORPAY',
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+          } catch (verifyErr) {
+            console.error('Vendor subscription verification error:', verifyErr);
+            setModalError(verifyErr.response?.data?.message || verifyErr.message || 'Payment verification failed.');
+          } finally {
+            setSubmitting(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setSubmitting(false);
+            setModalError('Payment cancelled. Click Confirm & Pay when ready.');
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', (failRes) => {
+        console.error('Vendor Razorpay subscription failed:', failRes?.error);
+        setSubmitting(false);
+        setModalError(failRes?.error?.description || 'Payment failed. Please try again.');
+      });
+      rzp.open();
     } catch (err) {
       console.error('Vendor subscription purchase error:', err);
-      setErrorMessage(
-        err.response?.data?.message || 'Payment processing failed. Please try again.'
-      );
-    } finally {
+      const errMsg = err.response?.data?.message || err.message || 'Payment processing failed. Please try again.';
+      setModalError(errMsg);
+      setErrorMessage(errMsg);
       setSubmitting(false);
     }
   };
@@ -639,38 +711,23 @@ export const VendorSubscription = () => {
               </div>
             </div>
 
-            {/* Payment Method Selector */}
-            <div className="space-y-2">
-              <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                Payment Method
+            {/* Payment Method */}
+            <div className="p-3 rounded-xl border border-[#30358F]/20 bg-[#30358F]/5 flex items-center justify-between text-xs font-bold text-[#30358F]">
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4" />
+                Razorpay Secure Checkout (UPI, Cards, NetBanking)
               </span>
-              <div className="grid grid-cols-2 gap-2 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('RAZORPAY')}
-                  className={`p-3 rounded-xl border flex items-center justify-center gap-2 transition ${
-                    paymentMethod === 'RAZORPAY'
-                      ? 'border-[#30358F] bg-[#30358F]/5 text-[#30358F]'
-                      : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  Razorpay / UPI
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('WALLET')}
-                  className={`p-3 rounded-xl border flex items-center justify-center gap-2 transition ${
-                    paymentMethod === 'WALLET'
-                      ? 'border-[#30358F] bg-[#30358F]/5 text-[#30358F]'
-                      : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  <Zap className="w-4 h-4" />
-                  Direct Pay
-                </button>
-              </div>
+              <span className="px-2 py-0.5 rounded-full bg-white text-[10px] border border-[#30358F]/20">
+                Active
+              </span>
             </div>
+
+            {modalError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{modalError}</span>
+              </div>
+            )}
 
             {/* Action Buttons */}
             <div className="flex gap-3 pt-2">

@@ -48,7 +48,10 @@ export const VendorInvitationPage = () => {
           setVendorData(res.vendor);
         } else if (res.valid) {
           // Redirect vendor to the existing Apply as Vendor form — Step 2 (Password & KYC)
-          navigate(`/vendor/apply?token=${token}&step=2`, { replace: true });
+          navigate(`/vendor/apply?token=${token}&step=2`, {
+            replace: true,
+            state: { invitationResponse: res, validatedToken: token },
+          });
         }
       } catch (err) {
         setError(err.response?.data?.message || 'This invitation link is invalid or has expired.');

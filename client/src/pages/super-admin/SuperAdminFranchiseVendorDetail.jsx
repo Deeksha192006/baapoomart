@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
@@ -31,6 +31,7 @@ import { generateWhatsAppInvitation, openWhatsApp } from '../../utils/whatsappHe
 export const SuperAdminFranchiseVendorDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const locationState = useLocation().state;
 
   const [activeTab, setActiveTab] = useState('overview');
   const [data, setData] = useState(null);
@@ -46,7 +47,7 @@ export const SuperAdminFranchiseVendorDetail = () => {
 
   // Invitation link copy state
   const [copiedLink, setCopiedLink] = useState(false);
-  const [reissuedToken, setReissuedToken] = useState(null);
+  const [reissuedToken, setReissuedToken] = useState(locationState?.invitationToken || null);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -289,6 +290,49 @@ export const SuperAdminFranchiseVendorDetail = () => {
           </div>
         </div>
       </div>
+
+      {/* Pending Invitation Quick Share Banner */}
+      {!isActivated && whatsappInfo && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
+          <div className="min-w-0 space-y-1">
+            <div className="text-xs font-black text-emerald-900 uppercase tracking-wider">
+              Invitation &amp; KYC Verification Link Ready
+            </div>
+            <div className="p-2 bg-white rounded-xl border border-emerald-200 font-mono text-[11px] text-slate-700 truncate select-all">
+              {whatsappInfo.invitationLink}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              onClick={() => openWhatsApp(whatsappInfo.clickToChatUrl)}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-xs transition"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Open WhatsApp &amp; Send
+            </button>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(whatsappInfo.invitationLink);
+                setCopiedLink(true);
+                setTimeout(() => setCopiedLink(false), 2000);
+              }}
+              className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-emerald-200 text-emerald-900 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+            >
+              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedLink ? 'Copied!' : 'Copy Link'}
+            </button>
+            <a
+              href={whatsappInfo.invitationLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Open Link
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* 8 Detail Tabs */}
       <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 pb-2 text-xs font-bold">

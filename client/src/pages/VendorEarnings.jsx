@@ -37,7 +37,7 @@ export default function VendorEarnings() {
     totalAmountPaidOut: 0,
     currentPayableBalance: 0,
     refundedReversedAmounts: 0,
-    commissionRate: 5,
+    commissionRate: 6,
   });
 
   const [items, setItems] = useState([]);
@@ -264,7 +264,7 @@ export default function VendorEarnings() {
           }`}
         >
           <ShoppingBag className="w-4 h-4" />
-          <span>Product Sales & Proceeds (95%)</span>
+          <span>Product Sales & Proceeds (94%)</span>
         </button>
 
         <button
@@ -296,8 +296,8 @@ export default function VendorEarnings() {
           <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-50/80 via-white to-slate-50 border border-blue-200/80 shadow-xs flex items-start gap-3">
             <Info className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
             <div className="text-xs text-slate-700 leading-relaxed">
-              <strong className="text-blue-900 font-bold block mb-0.5">Fixed 5% Platform Commission Policy</strong>
-              BAAPOO MART charges a fixed 5% platform commission on eligible vendor product sales. Your 95% net earnings show in your wallet immediately and are settled automatically every 15 days after delivery — no withdrawal request or Super Admin approval required.
+              <strong className="text-blue-900 font-bold block mb-0.5">Fixed 6% Platform Commission Policy</strong>
+              BAAPOO MART charges a fixed 6% platform commission on eligible vendor product sales. Your 94% net earnings show in your wallet immediately and are settled automatically every 15 days after delivery — no withdrawal request or Super Admin approval required.
             </div>
           </div>
 
@@ -454,7 +454,7 @@ export default function VendorEarnings() {
                     <th className="py-3 px-4">Order ID</th>
                     <th className="py-3 px-4 text-center">Qty</th>
                     <th className="py-3 px-4 text-right">Sale Amount</th>
-                    <th className="py-3 px-4 text-right text-rose-600">Product Comm. (N×5%)</th>
+                    <th className="py-3 px-4 text-right text-rose-600">Product Comm. (N×6%)</th>
                     <th className="py-3 px-4 text-right font-extrabold text-emerald-700">Vendor Proceeds</th>
                     <th className="py-3 px-4 text-center">Payment Status</th>
                     <th className="py-3 px-4 text-center">Delivery Status</th>

@@ -203,18 +203,32 @@ export const SuperAdminMLM = () => {
   const [summary, setSummary] = useState(null);
   const [activeTab, setActiveTab] = useState('vendors'); // 'vendors' | 'customers' | 'tree' | 'financial'
 
-  // Vendor Referrals state
+  // Vendor Referrals state & filters
   const [vendorList, setVendorList] = useState([]);
   const [vendorTotal, setVendorTotal] = useState(0);
+  const [vendorPages, setVendorPages] = useState(1);
   const [vendorPage, setVendorPage] = useState(1);
   const [vendorSearch, setVendorSearch] = useState('');
+  const [vendorReferrerId, setVendorReferrerId] = useState('ALL');
+  const [vendorQualFilter, setVendorQualFilter] = useState('ALL');
+  const [vendorCommFilter, setVendorCommFilter] = useState('ALL');
+  const [vendorStartDate, setVendorStartDate] = useState('');
+  const [vendorEndDate, setVendorEndDate] = useState('');
+  const [vendorReferrers, setVendorReferrers] = useState([]);
+  const [vendorFilteredSummary, setVendorFilteredSummary] = useState(null);
   const [vendorLoading, setVendorLoading] = useState(false);
 
-  // Customer Referrals state
+  // Customer Referrals state & filters
   const [customerList, setCustomerList] = useState([]);
   const [customerTotal, setCustomerTotal] = useState(0);
+  const [customerPages, setCustomerPages] = useState(1);
   const [customerPage, setCustomerPage] = useState(1);
   const [customerSearch, setCustomerSearch] = useState('');
+  const [customerReferrerId, setCustomerReferrerId] = useState('ALL');
+  const [customerQualFilter, setCustomerQualFilter] = useState('ALL');
+  const [customerStartDate, setCustomerStartDate] = useState('');
+  const [customerEndDate, setCustomerEndDate] = useState('');
+  const [customerReferrers, setCustomerReferrers] = useState([]);
   const [customerLoading, setCustomerLoading] = useState(false);
 
   // Tree state
@@ -239,12 +253,25 @@ export const SuperAdminMLM = () => {
   };
 
   // 2. Load Vendor Referrals List
-  const loadVendorReferrals = async (page = 1, search = '') => {
+  const loadVendorReferrals = async (page = 1, search = vendorSearch, overrides = {}) => {
     try {
       setVendorLoading(true);
-      const data = await superAdminService.getVendorReferrals({ page, limit: 15, search });
+      const params = {
+        page,
+        limit: 15,
+        search,
+        referrerId: overrides.referrerId !== undefined ? overrides.referrerId : vendorReferrerId,
+        qualificationStatus: overrides.qualificationStatus !== undefined ? overrides.qualificationStatus : vendorQualFilter,
+        commissionStatus: overrides.commissionStatus !== undefined ? overrides.commissionStatus : vendorCommFilter,
+        startDate: overrides.startDate !== undefined ? overrides.startDate : vendorStartDate,
+        endDate: overrides.endDate !== undefined ? overrides.endDate : vendorEndDate,
+      };
+      const data = await superAdminService.getVendorReferrals(params);
       setVendorList(data?.referrals || []);
       setVendorTotal(data?.pagination?.total || 0);
+      setVendorPages(data?.pagination?.pages || 1);
+      if (Array.isArray(data?.referrers)) setVendorReferrers(data.referrers);
+      setVendorFilteredSummary(data?.filteredSummary || null);
     } catch (err) {
       console.error('Failed to load vendor referrals:', err);
     } finally {
@@ -253,12 +280,23 @@ export const SuperAdminMLM = () => {
   };
 
   // 3. Load Customer Referrals List
-  const loadCustomerReferrals = async (page = 1, search = '') => {
+  const loadCustomerReferrals = async (page = 1, search = customerSearch, overrides = {}) => {
     try {
       setCustomerLoading(true);
-      const data = await superAdminService.getCustomerReferrals({ page, limit: 15, search });
+      const params = {
+        page,
+        limit: 15,
+        search,
+        referrerId: overrides.referrerId !== undefined ? overrides.referrerId : customerReferrerId,
+        qualificationStatus: overrides.qualificationStatus !== undefined ? overrides.qualificationStatus : customerQualFilter,
+        startDate: overrides.startDate !== undefined ? overrides.startDate : customerStartDate,
+        endDate: overrides.endDate !== undefined ? overrides.endDate : customerEndDate,
+      };
+      const data = await superAdminService.getCustomerReferrals(params);
       setCustomerList(data?.referrals || []);
       setCustomerTotal(data?.pagination?.total || 0);
+      setCustomerPages(data?.pagination?.pages || 1);
+      if (Array.isArray(data?.referrers)) setCustomerReferrers(data.referrers);
     } catch (err) {
       console.error('Failed to load customer referrals:', err);
     } finally {
@@ -294,10 +332,59 @@ export const SuperAdminMLM = () => {
     loadVendorReferrals(1, vendorSearch);
   };
 
+  const applyVendorFilter = (overrides) => {
+    if (overrides.referrerId !== undefined) setVendorReferrerId(overrides.referrerId);
+    if (overrides.qualificationStatus !== undefined) setVendorQualFilter(overrides.qualificationStatus);
+    if (overrides.commissionStatus !== undefined) setVendorCommFilter(overrides.commissionStatus);
+    if (overrides.startDate !== undefined) setVendorStartDate(overrides.startDate);
+    if (overrides.endDate !== undefined) setVendorEndDate(overrides.endDate);
+    if (overrides.search !== undefined) setVendorSearch(overrides.search);
+    setVendorPage(1);
+    loadVendorReferrals(1, overrides.search !== undefined ? overrides.search : vendorSearch, overrides);
+  };
+
+  const clearVendorFilters = () => {
+    applyVendorFilter({
+      search: '',
+      referrerId: 'ALL',
+      qualificationStatus: 'ALL',
+      commissionStatus: 'ALL',
+      startDate: '',
+      endDate: '',
+    });
+  };
+
   const handleCustomerSearch = (e) => {
     e.preventDefault();
     setCustomerPage(1);
     loadCustomerReferrals(1, customerSearch);
+  };
+
+  const applyCustomerFilter = (overrides) => {
+    if (overrides.referrerId !== undefined) setCustomerReferrerId(overrides.referrerId);
+    if (overrides.qualificationStatus !== undefined) setCustomerQualFilter(overrides.qualificationStatus);
+    if (overrides.startDate !== undefined) setCustomerStartDate(overrides.startDate);
+    if (overrides.endDate !== undefined) setCustomerEndDate(overrides.endDate);
+    if (overrides.search !== undefined) setCustomerSearch(overrides.search);
+    setCustomerPage(1);
+    loadCustomerReferrals(1, overrides.search !== undefined ? overrides.search : customerSearch, overrides);
+  };
+
+  const clearCustomerFilters = () => {
+    applyCustomerFilter({
+      search: '',
+      referrerId: 'ALL',
+      qualificationStatus: 'ALL',
+      startDate: '',
+      endDate: '',
+    });
+  };
+
+  const openTreeForReferrer = (queryOrCode, type = 'VENDOR') => {
+    setTreeType(type);
+    setTreeSearch(queryOrCode || '');
+    setActiveTab('tree');
+    loadTree(queryOrCode || '', type);
   };
 
   const handleTreeSearch = (e) => {
@@ -554,27 +641,190 @@ export const SuperAdminMLM = () => {
       {/* Tab 1: Vendor Referrals */}
       {activeTab === 'vendors' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200">
-            <form onSubmit={handleVendorSearch} className="flex items-center gap-2 w-full sm:w-96">
-              <div className="relative w-full">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  placeholder="Search vendor name, store, or referral code..."
-                  value={vendorSearch}
-                  onChange={(e) => setVendorSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+          {/* Quick Referrer Leaderboard Filter Pills */}
+          {vendorReferrers.some((vr) => vr.totalReferred > 0) && (
+            <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                  <Filter className="w-3.5 h-3.5 text-indigo-600" />
+                  Filter by Referring Vendor (Who Referred Whom)
+                </span>
+                {vendorReferrerId !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => applyVendorFilter({ referrerId: 'ALL' })}
+                    className="text-xs font-bold text-indigo-600 hover:underline"
+                  >
+                    Show All Vendors
+                  </button>
+                )}
               </div>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-indigo-600 text-white font-semibold text-sm rounded-lg hover:bg-indigo-700 transition-colors"
-              >
-                Search
-              </button>
-            </form>
-            <div className="text-xs text-slate-500 font-medium">
-              Showing {vendorList.length} of {vendorTotal} vendor referrals
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => applyVendorFilter({ referrerId: 'ALL' })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                    vendorReferrerId === 'ALL'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  All Vendors ({vendorReferrers.length})
+                </button>
+                {vendorReferrers
+                  .filter((vr) => vr.totalReferred > 0)
+                  .map((vr) => {
+                    const selected = vendorReferrerId === vr.referrerId;
+                    return (
+                      <button
+                        key={vr.referrerId}
+                        type="button"
+                        onClick={() => applyVendorFilter({ referrerId: selected ? 'ALL' : vr.referrerId })}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 ${
+                          selected
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40'
+                        }`}
+                      >
+                        <span>{vr.name}{vr.storeName ? ` (${vr.storeName})` : ''}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                            selected ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
+                          }`}
+                        >
+                          {vr.totalReferred} referred
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Filter Toolbar */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <form onSubmit={handleVendorSearch} className="flex items-center gap-2 w-full lg:w-96">
+                <div className="relative w-full">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    placeholder="Search vendor name, store, or referral code..."
+                    value={vendorSearch}
+                    onChange={(e) => setVendorSearch(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-indigo-600 text-white font-semibold text-sm rounded-lg hover:bg-indigo-700 transition-colors shrink-0"
+                >
+                  Search
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={vendorReferrerId}
+                  onChange={(e) => applyVendorFilter({ referrerId: e.target.value })}
+                  className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="ALL">Select Vendor: All ({vendorReferrers.length})</option>
+                  {vendorReferrers.map((vr) => (
+                    <option key={vr.referrerId} value={vr.referrerId}>
+                      {vr.name}{vr.storeName ? ` (${vr.storeName})` : ''} —{' '}
+                      {vr.totalReferred > 0 ? `${vr.totalReferred} referred` : 'Nil (0 referred)'}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={vendorQualFilter}
+                  onChange={(e) => applyVendorFilter({ qualificationStatus: e.target.value })}
+                  className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="ALL">Payment: All</option>
+                  <option value="QUALIFIED">Paid (Qualified)</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="REVERSED">Reversed</option>
+                </select>
+
+                <select
+                  value={vendorCommFilter}
+                  onChange={(e) => applyVendorFilter({ commissionStatus: e.target.value })}
+                  className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="ALL">Commission: All</option>
+                  <option value="PAID">Commission Paid</option>
+                  <option value="PENDING">Commission Pending</option>
+                  <option value="NONE">None</option>
+                </select>
+
+                <input
+                  type="date"
+                  value={vendorStartDate}
+                  onChange={(e) => applyVendorFilter({ startDate: e.target.value })}
+                  title="From date"
+                  className="px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 bg-slate-50"
+                />
+                <input
+                  type="date"
+                  value={vendorEndDate}
+                  onChange={(e) => applyVendorFilter({ endDate: e.target.value })}
+                  title="To date"
+                  className="px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 bg-slate-50"
+                />
+
+                {(vendorSearch || vendorReferrerId !== 'ALL' || vendorQualFilter !== 'ALL' || vendorCommFilter !== 'ALL' || vendorStartDate || vendorEndDate) && (
+                  <button
+                    type="button"
+                    onClick={clearVendorFilters}
+                    className="px-3 py-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold hover:bg-rose-100 transition"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Filtered Referrer Breakdown Summary Strip */}
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-3 text-slate-600 font-medium">
+                <span>
+                  Showing <strong className="text-slate-900">{vendorList.length}</strong> of{' '}
+                  <strong className="text-slate-900">{vendorTotal}</strong> vendor referrals
+                </span>
+                {vendorFilteredSummary && (
+                  <>
+                    <span className="text-slate-300">|</span>
+                    <span>
+                      Qualified: <strong className="text-emerald-700">{vendorFilteredSummary.qualifiedMatched || 0}</strong>
+                    </span>
+                    <span>
+                      Pending: <strong className="text-amber-700">{vendorFilteredSummary.pendingMatched || 0}</strong>
+                    </span>
+                    <span>
+                      Sub. Payments: <strong className="text-slate-900">₹{(vendorFilteredSummary.totalSubscriptionAmount || 0).toLocaleString('en-IN')}</strong>
+                    </span>
+                    <span>
+                      Commission Earned: <strong className="text-indigo-700">₹{(vendorFilteredSummary.totalCommissionAmount || 0).toLocaleString('en-IN')}</strong>
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {vendorReferrerId !== 'ALL' && (() => {
+                const selectedRef = vendorReferrers.find((r) => r.referrerId === vendorReferrerId);
+                return selectedRef ? (
+                  <button
+                    type="button"
+                    onClick={() => openTreeForReferrer(selectedRef.referralCode || selectedRef.name, 'VENDOR')}
+                    className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                  >
+                    View {selectedRef.name}&apos;s Tree <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                ) : null;
+              })()}
             </div>
           </div>
 
@@ -604,21 +854,56 @@ export const SuperAdminMLM = () => {
                     </tr>
                   ) : vendorList.length === 0 ? (
                     <tr>
-                      <td colSpan="9" className="py-12 text-center text-slate-400">
-                        No vendor referrals recorded yet.
+                      <td colSpan="9" className="py-12 text-center">
+                        {vendorReferrerId !== 'ALL' ? (
+                          (() => {
+                            const selectedRef = vendorReferrers.find((r) => r.referrerId === vendorReferrerId);
+                            return (
+                              <div className="space-y-2 max-w-md mx-auto">
+                                <div className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-black uppercase tracking-wider border border-slate-200">
+                                  Result: Nil
+                                </div>
+                                <p className="text-sm font-bold text-slate-800">
+                                  {selectedRef ? `${selectedRef.name}${selectedRef.storeName ? ` (${selectedRef.storeName})` : ''}` : 'Selected vendor'} has 0 referrals
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  No referred vendors matched the current filters.
+                                </p>
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          <span className="text-slate-400">No vendor referrals recorded yet.</span>
+                        )}
                       </td>
                     </tr>
                   ) : (
                     vendorList.map((ref) => (
                       <tr key={ref._id} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3 px-4">
-                          <div className="font-bold text-slate-900">{ref.referrerId?.name || 'Direct / System'}</div>
-                          {ref.referrerStoreName && (
-                            <div className="text-xs text-slate-500">{ref.referrerStoreName}</div>
+                          {ref.referrerId?._id ? (
+                            <button
+                              type="button"
+                              onClick={() => applyVendorFilter({ referrerId: ref.referrerId._id })}
+                              className="text-left group"
+                              title="Click to filter referrals by this vendor"
+                            >
+                              <div className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                                {ref.referrerId?.name || 'Direct / System'}
+                              </div>
+                              {ref.referrerStoreName && (
+                                <div className="text-xs text-slate-500">{ref.referrerStoreName}</div>
+                              )}
+                              <div className="text-[11px] font-mono text-indigo-600 font-semibold">
+                                {ref.referrerId?.referralCode || 'N/A'}
+                              </div>
+                            </button>
+                          ) : (
+                            <>
+                              <div className="font-bold text-slate-900">Direct / System</div>
+                              <div className="text-[11px] font-mono text-indigo-600 font-semibold">N/A</div>
+                            </>
                           )}
-                          <div className="text-[11px] font-mono text-indigo-600 font-semibold">
-                            {ref.referrerId?.referralCode || 'N/A'}
-                          </div>
                         </td>
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-900">{ref.referredUserId?.name || 'Unknown'}</div>
@@ -678,6 +963,39 @@ export const SuperAdminMLM = () => {
                 </tbody>
               </table>
             </div>
+            {vendorPages > 1 && (
+              <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  Page <strong>{vendorPage}</strong> of <strong>{vendorPages}</strong> ({vendorTotal} total)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={vendorPage <= 1}
+                    onClick={() => {
+                      const prev = Math.max(1, vendorPage - 1);
+                      setVendorPage(prev);
+                      loadVendorReferrals(prev);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={vendorPage >= vendorPages}
+                    onClick={() => {
+                      const next = Math.min(vendorPages, vendorPage + 1);
+                      setVendorPage(next);
+                      loadVendorReferrals(next);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -685,27 +1003,84 @@ export const SuperAdminMLM = () => {
       {/* Tab 2: Customer Referrals */}
       {activeTab === 'customers' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200">
-            <form onSubmit={handleCustomerSearch} className="flex items-center gap-2 w-full sm:w-96">
-              <div className="relative w-full">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <form onSubmit={handleCustomerSearch} className="flex items-center gap-2 w-full lg:w-96">
+                <div className="relative w-full">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    placeholder="Search customer name or referral code..."
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-indigo-600 text-white font-semibold text-sm rounded-lg hover:bg-indigo-700 transition-colors shrink-0"
+                >
+                  Search
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={customerReferrerId}
+                  onChange={(e) => applyCustomerFilter({ referrerId: e.target.value })}
+                  className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="ALL">Select Customer: All ({customerReferrers.length})</option>
+                  {customerReferrers.map((cr) => (
+                    <option key={cr.referrerId} value={cr.referrerId}>
+                      {cr.name} — {cr.totalReferred > 0 ? `${cr.totalReferred} referred` : 'Nil (0 referred)'}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={customerQualFilter}
+                  onChange={(e) => applyCustomerFilter({ qualificationStatus: e.target.value })}
+                  className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="ALL">Status: All</option>
+                  <option value="QUALIFIED">QUALIFIED</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="REVERSED">REVERSED</option>
+                </select>
+
                 <input
-                  type="text"
-                  placeholder="Search customer name or referral code..."
-                  value={customerSearch}
-                  onChange={(e) => setCustomerSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  type="date"
+                  value={customerStartDate}
+                  onChange={(e) => applyCustomerFilter({ startDate: e.target.value })}
+                  title="From date"
+                  className="px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 bg-slate-50"
                 />
+                <input
+                  type="date"
+                  value={customerEndDate}
+                  onChange={(e) => applyCustomerFilter({ endDate: e.target.value })}
+                  title="To date"
+                  className="px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 bg-slate-50"
+                />
+
+                {(customerSearch || customerReferrerId !== 'ALL' || customerQualFilter !== 'ALL' || customerStartDate || customerEndDate) && (
+                  <button
+                    type="button"
+                    onClick={clearCustomerFilters}
+                    className="px-3 py-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold hover:bg-rose-100 transition"
+                  >
+                    Clear Filters
+                  </button>
+                )}
               </div>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-indigo-600 text-white font-semibold text-sm rounded-lg hover:bg-indigo-700 transition-colors"
-              >
-                Search
-              </button>
-            </form>
-            <div className="text-xs text-slate-500 font-medium">
-              Showing {customerList.length} of {customerTotal} customer referrals
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>
+                Showing <strong className="text-slate-900">{customerList.length}</strong> of{' '}
+                <strong className="text-slate-900">{customerTotal}</strong> customer referrals
+              </span>
             </div>
           </div>
 
@@ -732,8 +1107,27 @@ export const SuperAdminMLM = () => {
                     </tr>
                   ) : customerList.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="py-12 text-center text-slate-400">
-                        No customer referrals recorded yet.
+                      <td colSpan="6" className="py-12 text-center">
+                        {customerReferrerId !== 'ALL' ? (
+                          (() => {
+                            const selectedCust = customerReferrers.find((r) => r.referrerId === customerReferrerId);
+                            return (
+                              <div className="space-y-2 max-w-md mx-auto">
+                                <div className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-black uppercase tracking-wider border border-slate-200">
+                                  Result: Nil
+                                </div>
+                                <p className="text-sm font-bold text-slate-800">
+                                  {selectedCust ? selectedCust.name : 'Selected customer'} has 0 referrals
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  No referred customers matched the current filters.
+                                </p>
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          <span className="text-slate-400">No customer referrals recorded yet.</span>
+                        )}
                       </td>
                     </tr>
                   ) : (
@@ -782,6 +1176,39 @@ export const SuperAdminMLM = () => {
                 </tbody>
               </table>
             </div>
+            {customerPages > 1 && (
+              <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  Page <strong>{customerPage}</strong> of <strong>{customerPages}</strong> ({customerTotal} total)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={customerPage <= 1}
+                    onClick={() => {
+                      const prev = Math.max(1, customerPage - 1);
+                      setCustomerPage(prev);
+                      loadCustomerReferrals(prev);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={customerPage >= customerPages}
+                    onClick={() => {
+                      const next = Math.min(customerPages, customerPage + 1);
+                      setCustomerPage(next);
+                      loadCustomerReferrals(next);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold disabled:opacity-40 hover:bg-slate-50"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import express from 'express';
 import {
   getActiveVendorPlans,
   getCurrentVendorSubscription,
+  createVendorSubscriptionOrder,
   checkoutVendorSubscription,
   getVendorSubscriptionHistory
 } from '../controllers/vendorSubscriptionPlanController.js';
@@ -30,6 +31,7 @@ router.get('/', getCurrentVendorSubscription);
 router.get('/current', getCurrentVendorSubscription);
 
 // Purchase / Checkout
+router.post('/create-order', paymentLimiter, createVendorSubscriptionOrder);
 router.post('/checkout', paymentLimiter, checkoutVendorSubscription);
 router.post('/subscribe', paymentLimiter, checkoutVendorSubscription);
 

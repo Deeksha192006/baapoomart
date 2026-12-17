@@ -11,12 +11,12 @@ import {
 
 import { authenticate } from '../middleware/authMiddleware.js';
 import { authorize } from '../middleware/roleMiddleware.js';
-import { cachePublic } from '../middleware/cacheMiddleware.js';
+import { cachePublic, noStore } from '../middleware/cacheMiddleware.js';
 import { createVendorProduct } from '../controllers/vendorController.js';
 
 const router = express.Router();
 
-router.get('/home-showcase', cachePublic(60, 120), getHomeShowcase);
+router.get('/home-showcase', noStore, getHomeShowcase);
 router.get('/', cachePublic(30, 60), getProducts);
 router.post('/', authenticate, authorize('VENDOR', 'ADMIN', 'SUPER_ADMIN'), createVendorProduct);
 router.get('/featured', cachePublic(60, 120), getFeaturedProducts);

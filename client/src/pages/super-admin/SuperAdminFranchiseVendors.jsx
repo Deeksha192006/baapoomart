@@ -886,7 +886,9 @@ export const SuperAdminFranchiseVendors = () => {
           onClose={() => setShowWhatsAppModal(false)}
           onView={() => {
             setShowWhatsAppModal(false);
-            navigate(`/super-admin/franchise-vendors/${createdVendorResult.vendor._id}`);
+            navigate(`/super-admin/franchise-vendors/${createdVendorResult.vendor._id}`, {
+              state: { invitationToken: createdVendorResult.invitationToken },
+            });
           }}
           onMarkSent={async () => {
             try {

@@ -82,7 +82,7 @@ export const customerSubscriptionInvoiceService = {
     // Platform State and Customer State for GST determination
     const platformState = branding.registeredAddress?.toLowerCase().includes('karnataka')
       ? 'Karnataka'
-      : 'Karnataka';
+      : 'Tamil Nadu';
 
     const customerState = defaultAddress?.state || '';
     const isInterState = taxCalculatorService.isInterState(platformState, customerState);
@@ -181,13 +181,13 @@ export const customerSubscriptionInvoiceService = {
 
       sellerSnapshot: {
         brandName: branding.brandName || 'BAAPOO MART',
-        legalName: branding.legalName || 'BAAPOO MART Digital Commerce Pvt. Ltd.',
+        legalName: branding.legalName || 'Baapoo Supermarket Pvt Ltd',
         tagline: branding.tagline || 'BUY INDIAN • BUILD INDIA',
         logoPath: branding.logoPath || '',
         websiteUrl: branding.websiteUrl || 'https://baapoomart.com',
         supportEmail: branding.supportEmail || 'support@baapoomart.com',
-        supportPhone: branding.supportPhone || '+91 80 4567 8900',
-        registeredAddress: branding.registeredAddress || '',
+        supportPhone: branding.supportPhone || '+919382832238',
+        registeredAddress: branding.registeredAddress || 'No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087',
         gstin: branding.gstin || '',
         pan: branding.pan || '',
         sacCode: '998315',
@@ -291,10 +291,15 @@ export const customerSubscriptionInvoiceService = {
       invoice = await CustomerSubscriptionInvoice.findOne({ subscriptionId: subscriptionOrInvoiceId });
     }
 
-    // If still no invoice, try auto-generating from CustomerSubscription if valid
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(user?.role);
+
+    // If still no invoice, verify ownership BEFORE auto-generating from CustomerSubscription
     if (!invoice) {
       const sub = await CustomerSubscription.findById(subscriptionOrInvoiceId);
       if (sub) {
+        if (!isAdmin && String(sub.customerId) !== String(user._id)) {
+          throw new ApiError(403, 'You are not authorized to download this subscription invoice', ERROR_CODES.FORBIDDEN);
+        }
         invoice = await this.generateSubscriptionInvoice(sub._id);
       }
     }
@@ -304,7 +309,6 @@ export const customerSubscriptionInvoiceService = {
     }
 
     // Role-based authorization: must be customer owner or Admin
-    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(user?.role);
     if (!isAdmin) {
       const ownsInvoice = String(invoice.customerId) === String(user._id);
       if (!ownsInvoice) {
@@ -341,6 +345,31 @@ export const customerSubscriptionInvoiceService = {
       }
 
       invoice.markModified('pricing');
+      await invoice.save();
+      invoice.pdfStoragePath = null;
+    }
+
+    // Refresh stale Bengaluru / legacy seller snapshot if needed
+    const needsBrandingRefresh =
+      !invoice.sellerSnapshot?.registeredAddress ||
+      invoice.sellerSnapshot.registeredAddress.includes('Bengaluru') ||
+      invoice.sellerSnapshot.legalName === 'BAAPOO MART Digital Commerce Pvt. Ltd.' ||
+      invoice.sellerSnapshot.supportPhone === '+91 80 4567 8900';
+
+    if (needsBrandingRefresh) {
+      const branding = await brandingService.getBrandingSnapshot();
+      invoice.sellerSnapshot = {
+        ...invoice.sellerSnapshot,
+        brandName: branding.brandName || invoice.sellerSnapshot?.brandName || 'BAAPOO MART',
+        legalName: branding.legalName || 'Baapoo Supermarket Pvt Ltd',
+        tagline: branding.tagline || invoice.sellerSnapshot?.tagline || 'BUY INDIAN • BUILD INDIA',
+        logoPath: branding.logoPath || invoice.sellerSnapshot?.logoPath || '',
+        websiteUrl: branding.websiteUrl || invoice.sellerSnapshot?.websiteUrl || 'https://baapoomart.com',
+        supportEmail: branding.supportEmail || invoice.sellerSnapshot?.supportEmail || 'support@baapoomart.com',
+        supportPhone: branding.supportPhone || '+919382832238',
+        registeredAddress: branding.registeredAddress || 'No 14, Thiruvalluvar Salai, Valasaravakkam, Chennai - 600087',
+      };
+      invoice.markModified('sellerSnapshot');
       await invoice.save();
       invoice.pdfStoragePath = null;
     }

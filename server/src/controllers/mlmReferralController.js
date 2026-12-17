@@ -9,6 +9,124 @@ import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncWrapper } from '../utils/asyncWrapper.js';
 import { ERROR_CODES } from '../constants/responseCodes.js';
+import { escapeRegex } from '../utils/regex.js';
+
+async function buildReferrerSummaryList(referralType) {
+  const agg = await ReferralRelationship.aggregate([
+    { $match: { referralType } },
+    {
+      $group: {
+        _id: '$referrerId',
+        totalReferred: { $sum: 1 },
+        qualifiedCount: {
+          $sum: { $cond: [{ $eq: ['$qualificationStatus', 'QUALIFIED'] }, 1, 0] },
+        },
+        pendingCount: {
+          $sum: { $cond: [{ $eq: ['$qualificationStatus', 'PENDING'] }, 1, 0] },
+        },
+        totalSubscriptionAmount: { $sum: { $ifNull: ['$subscriptionAmount', 0] } },
+        totalCommissionAmount: { $sum: { $ifNull: ['$commissionAmount', 0] } },
+        totalCoinsAwarded: {
+          $sum: {
+            $cond: [{ $eq: ['$qualificationStatus', 'QUALIFIED'] }, { $ifNull: ['$superCoinsAwarded', 0] }, 0],
+          },
+        },
+      },
+    },
+  ]);
+
+  const statsMap = new Map(
+    agg.filter((r) => r._id).map((r) => [r._id.toString(), r])
+  );
+
+  if (referralType === 'VENDOR') {
+    const [vendorUsers, vendorDocs] = await Promise.all([
+      User.find({ role: 'VENDOR', status: { $ne: 'DELETED' } })
+        .select('name email referralCode')
+        .lean(),
+      Vendor.find({ isDeleted: { $ne: true } })
+        .select('userId storeName')
+        .lean(),
+    ]);
+
+    const vendorStoreMap = new Map(
+      vendorDocs.filter((v) => v.userId).map((v) => [v.userId.toString(), v.storeName || ''])
+    );
+
+    return vendorUsers
+      .map((u) => {
+        const idStr = u._id.toString();
+        const st = statsMap.get(idStr);
+        return {
+          referrerId: idStr,
+          name: u.name || 'Unnamed Vendor',
+          email: u.email || '',
+          referralCode: u.referralCode || '',
+          storeName: vendorStoreMap.get(idStr) || '',
+          totalReferred: st?.totalReferred || 0,
+          qualifiedCount: st?.qualifiedCount || 0,
+          pendingCount: st?.pendingCount || 0,
+          totalSubscriptionAmount: Math.round((st?.totalSubscriptionAmount || 0) * 100) / 100,
+          totalCommissionAmount: Math.round((st?.totalCommissionAmount || 0) * 100) / 100,
+          totalCoinsAwarded: 0,
+        };
+      })
+      .sort((a, b) => (b.totalReferred - a.totalReferred) || a.name.localeCompare(b.name));
+  }
+
+  const customerUsers = await User.find({ role: 'CUSTOMER', status: { $ne: 'DELETED' } })
+    .select('name email referralCode')
+    .limit(500)
+    .lean();
+
+  const list = customerUsers.map((u) => {
+    const idStr = u._id.toString();
+    const st = statsMap.get(idStr);
+    return {
+      referrerId: idStr,
+      name: u.name || 'Unnamed Customer',
+      email: u.email || '',
+      referralCode: u.referralCode || '',
+      storeName: '',
+      totalReferred: st?.totalReferred || 0,
+      qualifiedCount: st?.qualifiedCount || 0,
+      pendingCount: st?.pendingCount || 0,
+      totalSubscriptionAmount: 0,
+      totalCommissionAmount: 0,
+      totalCoinsAwarded: st?.totalCoinsAwarded || 0,
+    };
+  });
+
+  // Ensure any customer referrers beyond limit(500) are still included
+  const existingIds = new Set(list.map((c) => c.referrerId));
+  const missingAggIds = agg
+    .map((r) => r._id?.toString())
+    .filter((id) => id && !existingIds.has(id));
+  if (missingAggIds.length > 0) {
+    const extraUsers = await User.find({ _id: { $in: missingAggIds } })
+      .select('name email referralCode')
+      .lean();
+    extraUsers.forEach((u) => {
+      const idStr = u._id.toString();
+      const st = statsMap.get(idStr);
+      list.push({
+        referrerId: idStr,
+        name: u.name || 'Unnamed Customer',
+        email: u.email || '',
+        referralCode: u.referralCode || '',
+        storeName: '',
+        totalReferred: st?.totalReferred || 0,
+        qualifiedCount: st?.qualifiedCount || 0,
+        pendingCount: st?.pendingCount || 0,
+        totalSubscriptionAmount: 0,
+        totalCommissionAmount: 0,
+        totalCoinsAwarded: st?.totalCoinsAwarded || 0,
+      });
+    });
+  }
+
+  return list.sort((a, b) => (b.totalReferred - a.totalReferred) || a.name.localeCompare(b.name));
+}
 
 // ===============================================================
 // 1. SUPER ADMIN: MLM & Referral Summary (10 Cards + Financial)
@@ -106,24 +224,60 @@ export const getMlmSummary = asyncWrapper(async (req, res) => {
 // 2. SUPER ADMIN: Vendor Referrals List
 // ===============================================================
 export const getVendorReferrals = asyncWrapper(async (req, res) => {
-  const { page = 1, limit = 20, search = '' } = req.query;
+  const {
+    page = 1,
+    limit = 20,
+    search = '',
+    referrerId = '',
+    qualificationStatus = '',
+    commissionStatus = '',
+    startDate = '',
+    endDate = '',
+  } = req.query;
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
   const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
   const skip = (pageNum - 1) * limitNum;
 
   const query = { referralType: 'VENDOR' };
 
+  if (referrerId && referrerId !== 'ALL' && mongoose.Types.ObjectId.isValid(referrerId)) {
+    query.referrerId = new mongoose.Types.ObjectId(referrerId);
+  }
+  if (qualificationStatus && qualificationStatus !== 'ALL') {
+    query.qualificationStatus = qualificationStatus;
+  }
+  if (commissionStatus && commissionStatus !== 'ALL') {
+    query.commissionStatus = commissionStatus;
+  }
+  if (startDate || endDate) {
+    query.createdAt = {};
+    if (startDate) query.createdAt.$gte = new Date(startDate);
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      query.createdAt.$lte = end;
+    }
+  }
+
   if (search && search.trim()) {
-    const searchRegex = new RegExp(search.trim(), 'i');
-    const matchedUsers = await User.find({
-      $or: [{ name: searchRegex }, { email: searchRegex }, { referralCode: searchRegex }],
-    }).select('_id');
-    const matchedIds = matchedUsers.map((u) => u._id);
+    const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
+    const [matchedUsers, matchedVendors] = await Promise.all([
+      User.find({
+        $or: [{ name: searchRegex }, { email: searchRegex }, { referralCode: searchRegex }],
+      }).select('_id').lean(),
+      Vendor.find({ storeName: searchRegex }).select('userId').lean(),
+    ]);
+    const matchedIds = Array.from(
+      new Set([
+        ...matchedUsers.map((u) => u._id.toString()),
+        ...matchedVendors.map((v) => v.userId?.toString()).filter(Boolean),
+      ])
+    ).map((id) => new mongoose.Types.ObjectId(id));
 
     query.$or = [{ referrerId: { $in: matchedIds } }, { referredUserId: { $in: matchedIds } }];
   }
 
-  const [referrals, total] = await Promise.all([
+  const [referrals, total, filteredAgg, referrers] = await Promise.all([
     ReferralRelationship.find(query)
       .populate('referrerId', 'name email phone referralCode')
       .populate('referredUserId', 'name email phone referralCode status')
@@ -132,6 +286,24 @@ export const getVendorReferrals = asyncWrapper(async (req, res) => {
       .limit(limitNum)
       .lean(),
     ReferralRelationship.countDocuments(query),
+    ReferralRelationship.aggregate([
+      { $match: query },
+      {
+        $group: {
+          _id: null,
+          totalMatched: { $sum: 1 },
+          qualifiedMatched: {
+            $sum: { $cond: [{ $eq: ['$qualificationStatus', 'QUALIFIED'] }, 1, 0] },
+          },
+          pendingMatched: {
+            $sum: { $cond: [{ $eq: ['$qualificationStatus', 'PENDING'] }, 1, 0] },
+          },
+          totalSubscriptionAmount: { $sum: { $ifNull: ['$subscriptionAmount', 0] } },
+          totalCommissionAmount: { $sum: { $ifNull: ['$commissionAmount', 0] } },
+        },
+      },
+    ]),
+    buildReferrerSummaryList('VENDOR'),
   ]);
 
   // Enrich with vendor store names
@@ -151,16 +323,26 @@ export const getVendorReferrals = asyncWrapper(async (req, res) => {
     referredStoreName: r.referredUserId ? vendorMap.get(r.referredUserId._id.toString()) || '' : '',
   }));
 
+  const filteredSummary = filteredAgg[0] || {
+    totalMatched: 0,
+    qualifiedMatched: 0,
+    pendingMatched: 0,
+    totalSubscriptionAmount: 0,
+    totalCommissionAmount: 0,
+  };
+
   return res.status(200).json(
     new ApiResponse(
       200,
       {
         referrals: enriched,
+        referrers,
+        filteredSummary,
         pagination: {
           total,
           page: pageNum,
           limit: limitNum,
-          pages: Math.ceil(total / limitNum),
+          pages: Math.max(1, Math.ceil(total / limitNum)),
         },
       },
       'Vendor referrals retrieved successfully'
@@ -172,24 +354,48 @@ export const getVendorReferrals = asyncWrapper(async (req, res) => {
 // 3. SUPER ADMIN: Customer Referrals List
 // ===============================================================
 export const getCustomerReferrals = asyncWrapper(async (req, res) => {
-  const { page = 1, limit = 20, search = '' } = req.query;
+  const {
+    page = 1,
+    limit = 20,
+    search = '',
+    referrerId = '',
+    qualificationStatus = '',
+    startDate = '',
+    endDate = '',
+  } = req.query;
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
   const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
   const skip = (pageNum - 1) * limitNum;
 
   const query = { referralType: 'CUSTOMER' };
 
+  if (referrerId && referrerId !== 'ALL' && mongoose.Types.ObjectId.isValid(referrerId)) {
+    query.referrerId = new mongoose.Types.ObjectId(referrerId);
+  }
+  if (qualificationStatus && qualificationStatus !== 'ALL') {
+    query.qualificationStatus = qualificationStatus;
+  }
+  if (startDate || endDate) {
+    query.createdAt = {};
+    if (startDate) query.createdAt.$gte = new Date(startDate);
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      query.createdAt.$lte = end;
+    }
+  }
+
   if (search && search.trim()) {
-    const searchRegex = new RegExp(search.trim(), 'i');
+    const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
     const matchedUsers = await User.find({
       $or: [{ name: searchRegex }, { email: searchRegex }, { referralCode: searchRegex }],
-    }).select('_id');
+    }).select('_id').lean();
     const matchedIds = matchedUsers.map((u) => u._id);
 
     query.$or = [{ referrerId: { $in: matchedIds } }, { referredUserId: { $in: matchedIds } }];
   }
 
-  const [referrals, total] = await Promise.all([
+  const [referrals, total, referrers] = await Promise.all([
     ReferralRelationship.find(query)
       .populate('referrerId', 'name email phone referralCode')
       .populate('referredUserId', 'name email phone referralCode status')
@@ -198,6 +404,7 @@ export const getCustomerReferrals = asyncWrapper(async (req, res) => {
       .limit(limitNum)
       .lean(),
     ReferralRelationship.countDocuments(query),
+    buildReferrerSummaryList('CUSTOMER'),
   ]);
 
   return res.status(200).json(
@@ -205,11 +412,12 @@ export const getCustomerReferrals = asyncWrapper(async (req, res) => {
       200,
       {
         referrals,
+        referrers,
         pagination: {
           total,
           page: pageNum,
           limit: limitNum,
-          pages: Math.ceil(total / limitNum),
+          pages: Math.max(1, Math.ceil(total / limitNum)),
         },
       },
       'Customer referrals retrieved successfully'
@@ -292,13 +500,14 @@ export const getVendorDashboard = asyncWrapper(async (req, res) => {
   }
 
   // Ensure referralCode exists
-  if (!user.referralCode) {
-    user.referralCode = User.generateReferralCode(user.name, 'VENDOR');
-    await user.save();
+  let referralCode = user.referralCode;
+  if (!referralCode) {
+    referralCode = User.generateReferralCode(user.name, 'VENDOR');
+    await User.findByIdAndUpdate(user._id, { referralCode });
   }
 
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-  const referralLink = `${clientUrl}/vendor/register?ref=${user.referralCode}`;
+  const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim();
+  const referralLink = `${clientUrl}/vendor/register?ref=${referralCode}`;
 
   const referrals = await ReferralRelationship.find({
     referrerId: user._id,
@@ -348,7 +557,7 @@ export const getVendorDashboard = asyncWrapper(async (req, res) => {
     new ApiResponse(
       200,
       {
-        referralCode: user.referralCode,
+        referralCode,
         referralLink,
         stats: {
           totalVendorsReferred,
@@ -372,13 +581,14 @@ export const getCustomerDashboard = asyncWrapper(async (req, res) => {
   const user = req.user;
 
   // Ensure referralCode exists
-  if (!user.referralCode) {
-    user.referralCode = User.generateReferralCode(user.name, 'CUSTOMER');
-    await user.save();
+  let referralCode = user.referralCode;
+  if (!referralCode) {
+    referralCode = User.generateReferralCode(user.name, 'CUSTOMER');
+    await User.findByIdAndUpdate(user._id, { referralCode });
   }
 
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-  const referralLink = `${clientUrl}/register?ref=${user.referralCode}`;
+  const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim();
+  const referralLink = `${clientUrl}/register?ref=${referralCode}`;
 
   const [referrals, wallet] = await Promise.all([
     ReferralRelationship.find({
@@ -415,7 +625,7 @@ export const getCustomerDashboard = asyncWrapper(async (req, res) => {
     new ApiResponse(
       200,
       {
-        referralCode: user.referralCode,
+        referralCode,
         referralLink,
         stats: {
           totalCustomersReferred,

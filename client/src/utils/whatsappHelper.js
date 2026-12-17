@@ -8,6 +8,9 @@
 export function formatPhoneNumber(phone) {
   if (!phone) return '';
   let clean = String(phone).replace(/[^0-9]/g, '');
+  if (clean.length === 11 && clean.startsWith('0')) {
+    clean = clean.slice(1);
+  }
   if (clean.length === 10) {
     clean = `91${clean}`;
   }

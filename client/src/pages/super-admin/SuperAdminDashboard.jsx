@@ -33,6 +33,8 @@ import {
   Building2,
   BarChart3,
   Package,
+  Bell,
+  UserX,
 } from 'lucide-react';
 import { superAdminService } from '../../services/superAdminService';
 
@@ -112,6 +114,15 @@ export const SuperAdminDashboard = () => {
       color: 'from-blue-600 to-indigo-600',
       bgLight: 'bg-blue-50 text-blue-700',
       link: '/super-admin/users?role=USER',
+    },
+    {
+      title: 'Idle Customers (30+ Days)',
+      value: (metrics?.idleCustomersCount || 0).toLocaleString(),
+      sub: 'No order 30+ days after login • View & Notify',
+      icon: UserX,
+      color: 'from-amber-500 to-orange-600',
+      bgLight: 'bg-amber-50 text-amber-700',
+      link: '/super-admin/sales-report?openIdle=1',
     },
     {
       title: 'Marketplace Vendors',
@@ -265,6 +276,43 @@ export const SuperAdminDashboard = () => {
           </button>
         </div>
       </motion.div>
+
+      {/* Idle Customer Retention Notification Banner */}
+      {(metrics?.idleCustomersCount || 0) > 0 && (
+        <motion.div
+          variants={itemVariants}
+          className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs"
+        >
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500 text-white shrink-0 shadow-xs">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-black text-amber-950">
+                Idle Customer Alert: {(metrics?.idleCustomersCount || 0).toLocaleString()} customer
+                {(metrics?.idleCustomersCount || 0) === 1 ? ' has' : 's have'} not ordered after 30+ days of login
+              </h2>
+              <p className="text-xs text-amber-800 mt-0.5">
+                Inspect idle customers and send automated re-engagement reminders from the Sales Report &amp; Notifications center.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              to="/super-admin/sales-report?openIdle=1"
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs"
+            >
+              View &amp; Notify Idle Customers
+            </Link>
+            <Link
+              to="/super-admin/notifications"
+              className="px-4 py-2 rounded-xl bg-white hover:bg-amber-100/60 border border-amber-300 text-amber-900 text-xs font-bold transition"
+            >
+              Notifications
+            </Link>
+          </div>
+        </motion.div>
+      )}
 
       {/* KPI Cards Grid */}
       <motion.div
@@ -574,6 +622,17 @@ export const SuperAdminDashboard = () => {
             </p>
             <span className="text-[10px] text-rose-600 font-bold block mt-1">Dormant / Suspended</span>
           </div>
+
+          <Link
+            to="/super-admin/sales-report?openIdle=1"
+            className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200/80 hover:border-amber-400 transition block"
+          >
+            <span className="text-[10px] font-extrabold text-amber-800 uppercase tracking-wider block mb-1">Idle (30+ Days)</span>
+            <p className="text-xl font-black text-amber-950 font-mono">
+              {(metrics?.activeCustomerStats?.idleCustomers30Days ?? metrics?.idleCustomersCount ?? 0).toLocaleString()}
+            </p>
+            <span className="text-[10px] text-amber-700 font-bold block mt-1">No Order 30+ Days →</span>
+          </Link>
         </div>
       </motion.div>
 
@@ -905,88 +964,55 @@ export const SuperAdminDashboard = () => {
         </div>
       </motion.div>
 
-      {/* Two Column Section: Role Distribution & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Role Distribution */}
-        <motion.div
-          variants={itemVariants}
-          className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Shield className="w-4 h-4 text-blue-600" />
-              Role Distribution
-            </h3>
-            <Link to="/super-admin/roles" className="text-xs text-blue-600 font-bold hover:underline">
-              Matrix
-            </Link>
-          </div>
-          <div className="space-y-2.5">
-            {roleDistribution &&
-              Object.entries(roleDistribution).map(([roleName, count]) => (
-                <div
-                  key={roleName}
-                  className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/60 hover:border-blue-200 transition"
-                >
-                  <span className="text-xs font-bold text-slate-700">{roleName}</span>
-                  <span className="text-xs font-mono font-black text-blue-700 bg-blue-100/70 px-2.5 py-0.5 rounded-full">
-                    {count}
-                  </span>
-                </div>
-              ))}
-          </div>
-        </motion.div>
-
-        {/* Recent Audit Activity Stream */}
-        <motion.div
-          variants={itemVariants}
-          className="lg:col-span-2 bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <div className="p-1 rounded-lg bg-blue-50 text-blue-600">
-                <FileText className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
-                Recent Audit Trail
-              </h3>
+      {/* Recent Audit Activity Stream */}
+      <motion.div
+        variants={itemVariants}
+        className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <div className="p-1 rounded-lg bg-blue-50 text-blue-600">
+              <FileText className="w-4 h-4" />
             </div>
+            <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+              Recent Audit Trail
+            </h3>
           </div>
+        </div>
 
-          <div className="space-y-2.5">
-            {recentAuditLogs && recentAuditLogs.length > 0 ? (
-              recentAuditLogs.map((log) => (
-                <div
-                  key={log._id}
-                  className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/60 hover:border-blue-200 transition-colors"
-                >
-                  <div className="min-w-0 pr-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-blue-700 bg-blue-100/60 px-2 py-0.5 rounded-md font-mono">
-                        {log.action}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-700 truncate">
-                        by {log.userId?.name || 'Super Admin'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Entity: <span className="font-semibold text-slate-700">{log.entity}</span> {log.entityId ? `#${log.entityId}` : ''}
-                    </p>
-                  </div>
-                  <div className="text-right flex-shrink-0">
-                    <span className="text-[10px] text-slate-500 flex items-center gap-1 font-mono">
-                      <Clock className="w-3 h-3 text-slate-400" />
-                      {new Date(log.createdAt).toLocaleDateString()} {new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        <div className="space-y-2.5">
+          {recentAuditLogs && recentAuditLogs.length > 0 ? (
+            recentAuditLogs.map((log) => (
+              <div
+                key={log._id}
+                className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/60 hover:border-blue-200 transition-colors"
+              >
+                <div className="min-w-0 pr-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-blue-700 bg-blue-100/60 px-2 py-0.5 rounded-md font-mono">
+                      {log.action}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-700 truncate">
+                      by {log.userId?.name || 'Super Admin'}
                     </span>
                   </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Entity: <span className="font-semibold text-slate-700">{log.entity}</span> {log.entityId ? `#${log.entityId}` : ''}
+                  </p>
                 </div>
-              ))
-            ) : (
-              <p className="text-xs text-slate-500 py-6 text-center">No recent audit events recorded.</p>
-            )}
-          </div>
-        </motion.div>
-      </div>
+                <div className="text-right flex-shrink-0">
+                  <span className="text-[10px] text-slate-500 flex items-center gap-1 font-mono">
+                    <Clock className="w-3 h-3 text-slate-400" />
+                    {new Date(log.createdAt).toLocaleDateString()} {new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="text-xs text-slate-500 py-6 text-center">No recent audit events recorded.</p>
+          )}
+        </div>
+      </motion.div>
 
       {/* PAID CUSTOMER PROFILE INSPECTOR MODAL */}
       {subModalOpen && selectedSub && (

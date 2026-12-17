@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import Razorpay from 'razorpay';
 import { env } from '../config/env.js';
 import { escapeRegex } from '../utils/regex.js';
 import { CustomerSubscriptionPlan } from '../models/CustomerSubscriptionPlan.js';
@@ -58,8 +59,8 @@ async function ensureDefaultCustomerPlans() {
         benefits: [
           'Free Standard Delivery on All Orders',
           'Earn 2x Fair Coins on Marketplace Purchases',
-          'Exclusive Daily Spin Wheel Access',
-          'Priority Customer Support 24/7'
+          'Exclusive Weekly Spin Wheel Access',
+          'Priority Customer Support (10 AM – 6 PM IST)'
         ],
         badge: '',
         status: 'Active',
@@ -77,7 +78,7 @@ async function ensureDefaultCustomerPlans() {
         benefits: [
           'Free Express Delivery Across India',
           'Earn 3x Fair Coins on All Categories',
-          'Daily Spin Wheel with Guaranteed Wins',
+          'Weekly Spin Wheel with Guaranteed Wins',
           'Early Bird Access to Mega Flash Sales',
           'Zero Platform & Handling Fees'
         ],
@@ -600,6 +601,108 @@ export const getCustomerSubscription = async (req, res, next) => {
 };
 
 /**
+ * POST /api/customer/subscription/create-order
+ * Create a Razorpay order (or dev mock / free plan payload) for a Customer Subscription Plan
+ */
+export const createCustomerSubscriptionOrder = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+    const { planId } = req.body;
+
+    if (!planId) {
+      throw new ApiError(400, 'planId is required', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const plan = await CustomerSubscriptionPlan.findById(planId);
+    if (!plan || plan.isDeleted || (plan.status !== 'Active' && plan.status !== 'ACTIVE')) {
+      throw new ApiError(400, 'The selected subscription plan is inactive or unavailable for purchase', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const netPrice = Math.max(0, Number(plan.price || 0) - Number(plan.discount || 0));
+    if (netPrice <= 0) {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          {
+            freePlan: true,
+            isMock: true,
+            amount: 0,
+            currency: 'INR',
+            plan,
+          },
+          'Free subscription plan ready for activation'
+        )
+      );
+    }
+
+    const amountInPaise = Math.round(netPrice * 100);
+    if (amountInPaise < 100) {
+      throw new ApiError(400, 'Minimum payable subscription amount is ₹1.00', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const keyId = env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID;
+    const keySecret = env.RAZORPAY_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET;
+
+    if (!keyId || keyId === 'rzp_test_demo' || !keySecret || keySecret === 'rzp_secret_demo') {
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          {
+            razorpayOrderId: `order_mock_sub_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+            amount: amountInPaise,
+            currency: 'INR',
+            keyId: keyId || 'rzp_test_demo',
+            isMock: true,
+            plan,
+          },
+          'Development mock subscription order created'
+        )
+      );
+    }
+
+    try {
+      const rzp = new Razorpay({ key_id: keyId, key_secret: keySecret });
+      const rzpOrder = await rzp.orders.create({
+        amount: amountInPaise,
+        currency: 'INR',
+        receipt: `csub_${String(userId).slice(-8)}_${Date.now()}`,
+        notes: {
+          planId: String(plan._id),
+          planName: plan.name,
+          userId: String(userId),
+          type: 'CUSTOMER_SUBSCRIPTION',
+        },
+      });
+
+      return res.status(200).json(
+        new ApiResponse(
+          200,
+          {
+            razorpayOrderId: rzpOrder.id,
+            amount: rzpOrder.amount,
+            currency: rzpOrder.currency || 'INR',
+            keyId,
+            isMock: false,
+            plan,
+          },
+          'Subscription payment order created'
+        )
+      );
+    } catch (rzpErr) {
+      const rzpReason = rzpErr?.error?.description || rzpErr?.message || 'Razorpay gateway error';
+      console.error('[createCustomerSubscriptionOrder] Razorpay error:', rzpReason);
+      throw new ApiError(
+        502,
+        `Unable to open Razorpay payment gateway (${rzpReason}). Please check your Razorpay Live account activation and API settings.`,
+        ERROR_CODES.INTERNAL_SERVER_ERROR
+      );
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * POST /api/customer/subscription/checkout
  * Subscribe to an active Customer Subscription Plan
  */
@@ -608,7 +711,7 @@ export const checkoutCustomerSubscription = async (req, res, next) => {
     const userId = req.user._id;
     const {
       planId,
-      paymentMethod = 'GATEWAY',
+      paymentMethod = 'RAZORPAY',
       transactionId,
       razorpayOrderId,
       razorpayPaymentId,
@@ -619,11 +722,16 @@ export const checkoutCustomerSubscription = async (req, res, next) => {
       throw new ApiError(400, 'planId is required', ERROR_CODES.BAD_REQUEST);
     }
 
-    const requiresLiveSignature = env.NODE_ENV === 'production' && env.RAZORPAY_KEY_ID !== 'rzp_test_demo';
-    if (requiresLiveSignature) {
-      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
-        throw new ApiError(400, 'Verified Razorpay payment details are required', ERROR_CODES.BAD_REQUEST);
-      }
+    const plan = await CustomerSubscriptionPlan.findById(planId);
+    if (!plan || plan.isDeleted || (plan.status !== 'Active' && plan.status !== 'ACTIVE')) {
+      throw new ApiError(400, 'The selected subscription plan is inactive or unavailable for purchase', ERROR_CODES.BAD_REQUEST);
+    }
+
+    const netPrice = Math.max(0, Number(plan.price || 0) - Number(plan.discount || 0));
+    const isMockOrder = String(razorpayOrderId || '').startsWith('order_mock_');
+    const hasRazorpayProof = Boolean(razorpayOrderId && razorpayPaymentId && razorpaySignature && !isMockOrder);
+
+    if (hasRazorpayProof) {
       const generated = crypto
         .createHmac('sha256', env.RAZORPAY_KEY_SECRET)
         .update(`${razorpayOrderId}|${razorpayPaymentId}`)
@@ -632,6 +740,17 @@ export const checkoutCustomerSubscription = async (req, res, next) => {
       const b = crypto.createHash('sha256').update(String(razorpaySignature)).digest();
       if (!crypto.timingSafeEqual(a, b)) {
         throw new ApiError(400, 'Invalid Razorpay payment signature', ERROR_CODES.BAD_REQUEST);
+      }
+    } else if (netPrice > 0) {
+      const hasConfiguredRazorpay = Boolean(
+        env.RAZORPAY_KEY_ID &&
+        env.RAZORPAY_KEY_ID !== 'rzp_test_demo' &&
+        env.RAZORPAY_KEY_SECRET &&
+        env.RAZORPAY_KEY_SECRET !== 'rzp_secret_demo'
+      );
+      const requiresLiveSignature = hasConfiguredRazorpay || env.NODE_ENV === 'production';
+      if (requiresLiveSignature) {
+        throw new ApiError(400, 'Verified Razorpay payment details are required', ERROR_CODES.BAD_REQUEST);
       }
     }
 
@@ -666,11 +785,6 @@ export const checkoutCustomerSubscription = async (req, res, next) => {
       );
     }
 
-    const plan = await CustomerSubscriptionPlan.findById(planId);
-    if (!plan || plan.isDeleted || (plan.status !== 'Active' && plan.status !== 'ACTIVE')) {
-      throw new ApiError(400, 'The selected subscription plan is inactive or unavailable for purchase', ERROR_CODES.BAD_REQUEST);
-    }
-
     // Deactivate previous active customer subscriptions
     await CustomerSubscription.updateMany(
       {
@@ -694,7 +808,6 @@ export const checkoutCustomerSubscription = async (req, res, next) => {
     const expiryDate = calculateCalendarExpiry(startDate, plan.durationValue, plan.durationUnit);
 
     const generatedTxId = transactionId || razorpayPaymentId || `TXN-SUB-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const netPrice = Math.max(0, plan.price - (plan.discount || 0));
 
     const durationLabel = `${plan.durationValue} ${plan.durationUnit}`;
 
@@ -739,6 +852,21 @@ export const checkoutCustomerSubscription = async (req, res, next) => {
         });
       } catch (coinErr) {
         console.error('Failed to credit bonus coins on subscription:', coinErr);
+      }
+    }
+
+    if (plan.rewardRules?.superCoinsOnSubscribe > 0) {
+      try {
+        await superCoinService.creditCoins({
+          userId,
+          amount: plan.rewardRules.superCoinsOnSubscribe,
+          type: 'BONUS',
+          source: 'CUSTOMER_SUBSCRIPTION_BONUS',
+          referenceId: subscription._id.toString(),
+          description: `VIP Subscription Super Coins: ${plan.name}`
+        });
+      } catch (scErr) {
+        console.error('Failed to credit bonus super coins on subscription:', scErr);
       }
     }
 

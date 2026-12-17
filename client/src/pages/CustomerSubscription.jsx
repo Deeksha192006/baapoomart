@@ -42,13 +42,30 @@ export const CustomerSubscription = () => {
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState('confirm'); // 'confirm' | 'success'
+  const [modalError, setModalError] = useState('');
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     fetchSubscriptionData();
-  }, []);
+  }, [isAuthenticated, user?._id]);
+
+  // If returning from login with ?planId=..., automatically re-open the selected plan
+  useEffect(() => {
+    if (!loading && plans.length > 0 && (isAuthenticated || user)) {
+      const requestedPlanId = new URLSearchParams(location.search).get('planId');
+      if (requestedPlanId) {
+        const matched = plans.find((p) => String(p._id) === String(requestedPlanId));
+        if (matched) {
+          setSelectedPlan(matched);
+          setCheckoutStep('confirm');
+          setModalError('');
+          setShowCheckoutModal(true);
+        }
+      }
+    }
+  }, [loading, plans, isAuthenticated, user, location.search]);
 
   const fetchSubscriptionData = async () => {
     setLoading(true);
@@ -102,15 +119,37 @@ export const CustomerSubscription = () => {
     return Math.round(price / val);
   };
 
+  const loadRazorpayScript = () => {
+    return new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(true));
+        existing.addEventListener('error', () => resolve(false));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
   // Click on Subscribe Now
   const handleInitiateSubscribe = (plan) => {
     setError('');
+    setModalError('');
     setMessage('');
 
     // 1. Verify authentication
     if (!isAuthenticated && !user) {
       // Redirect to login preserving selected plan
-      navigate(`/login?redirect=${encodeURIComponent(location.pathname)}&planId=${plan._id}`);
+      const targetRedirect = `${location.pathname}?planId=${plan._id}`;
+      navigate(`/login?redirect=${encodeURIComponent(targetRedirect)}`);
       return;
     }
 
@@ -119,30 +158,103 @@ export const CustomerSubscription = () => {
     setShowCheckoutModal(true);
   };
 
-  // Process payment confirmation & checkout
+  // Process payment confirmation & checkout (Razorpay Standard Checkout + dev mock fallback)
   const handleConfirmSubscription = async () => {
     if (!selectedPlan) return;
 
-    try {
-      setSubscribing(true);
-      setError('');
-
-      const res = await api.post('/customer/subscription/checkout', {
-        planId: selectedPlan._id,
-        paymentMethod: 'INSTANT_VERIFIED_GATEWAY'
-      });
-
+    const finalizeCheckout = async (paymentPayload) => {
+      const res = await api.post('/customer/subscription/checkout', paymentPayload);
       if (res.data?.success || res.data?.data?.subscription) {
         const newSub = res.data?.data?.subscription || res.data?.subscription;
         setCurrentSub(newSub);
         setIsSubscribed(true);
         setCheckoutStep('success');
         dispatch(fetchCurrentUser());
+      } else {
+        throw new Error(res.data?.message || 'Unable to activate subscription.');
       }
+    };
+
+    try {
+      setSubscribing(true);
+      setError('');
+      setModalError('');
+
+      // 1. Create Razorpay order on backend
+      const orderRes = await api.post('/customer/subscription/create-order', {
+        planId: selectedPlan._id,
+      });
+      const orderData = orderRes.data?.data || {};
+
+      // 2. Handle free plans or dev mock gateway seamlessly
+      if (orderData.freePlan || orderData.isMock || String(orderData.razorpayOrderId || '').startsWith('order_mock_')) {
+        await finalizeCheckout({
+          planId: selectedPlan._id,
+          paymentMethod: orderData.freePlan ? 'FREE_PROMO' : 'DEV_MOCK_RAZORPAY',
+          transactionId: orderData.razorpayOrderId ? `pay_mock_${Date.now()}` : `FREE-${Date.now()}`,
+        });
+        setSubscribing(false);
+        return;
+      }
+
+      // 3. Open Razorpay Checkout Modal
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        throw new Error('Failed to load Razorpay payment gateway. Check your internet connection and retry.');
+      }
+
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'BAAPOO MART',
+        description: `${selectedPlan.name} Membership`,
+        order_id: orderData.razorpayOrderId,
+        prefill: {
+          name: user?.name || '',
+          email: user?.email || '',
+          contact: user?.phone || '',
+        },
+        theme: { color: '#30358F' },
+        handler: async (response) => {
+          try {
+            setSubscribing(true);
+            setModalError('');
+            await finalizeCheckout({
+              planId: selectedPlan._id,
+              paymentMethod: 'RAZORPAY',
+              transactionId: response.razorpay_payment_id,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+          } catch (verifyErr) {
+            console.error('Subscription verification error:', verifyErr);
+            setModalError(verifyErr.response?.data?.message || verifyErr.message || 'Payment verification failed.');
+          } finally {
+            setSubscribing(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setSubscribing(false);
+            setModalError('Payment cancelled. You can retry whenever ready.');
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', (failRes) => {
+        console.error('Razorpay subscription payment failed:', failRes?.error);
+        setSubscribing(false);
+        setModalError(failRes?.error?.description || 'Payment failed. Please try another payment method.');
+      });
+      rzp.open();
     } catch (err) {
       console.error('Checkout error:', err);
-      setError(err.response?.data?.message || 'Payment processing failed. Please try again.');
-    } finally {
+      const errMsg = err.response?.data?.message || err.message || 'Payment processing failed. Please try again.';
+      setModalError(errMsg);
+      setError(errMsg);
       setSubscribing(false);
     }
   };
@@ -197,7 +309,7 @@ export const CustomerSubscription = () => {
           </h1>
 
           <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed">
-            BUY INDIAN • BUILD INDIA. Enjoy zero shipping charges, 2x reward coins, daily guaranteed spin prizes, and member-only flash sale access.
+            BUY INDIAN • BUILD INDIA. Enjoy zero shipping charges, 2x reward coins, weekly guaranteed spin prizes, and member-only flash sale access.
           </p>
         </div>
       </div>
@@ -246,11 +358,13 @@ export const CustomerSubscription = () => {
                 <div className="px-3 py-1 text-center">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Expires On</span>
                   <span className="text-xs font-black text-[#30358F] font-mono">
-                    {new Date(currentSub.expiryDate || currentSub.expiresAt).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric'
-                    })}
+                    {(currentSub.expiryDate || currentSub.expiresAt)
+                      ? new Date(currentSub.expiryDate || currentSub.expiresAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric'
+                        })
+                      : 'Active'}
                   </span>
                 </div>
               </div>
@@ -399,7 +513,7 @@ export const CustomerSubscription = () => {
                           </div>
                           <div className="flex items-start gap-2 text-xs text-slate-700 leading-snug">
                             <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span>Daily Guaranteed Spin Wheel</span>
+                            <span>Weekly Guaranteed Spin Wheel (1 Spin/Week)</span>
                           </div>
                         </>
                       )}
@@ -466,10 +580,14 @@ export const CustomerSubscription = () => {
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-slate-800">₹{amount}</td>
                       <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                        {new Date(h.startDate || h.startedAt || h.createdAt).toLocaleDateString()}
+                        {(h.startDate || h.startedAt || h.createdAt)
+                          ? new Date(h.startDate || h.startedAt || h.createdAt).toLocaleDateString('en-IN')
+                          : '-'}
                       </td>
                       <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                        {new Date(h.expiryDate || h.expiresAt).toLocaleDateString()}
+                        {(h.expiryDate || h.expiresAt)
+                          ? new Date(h.expiryDate || h.expiresAt).toLocaleDateString('en-IN')
+                          : 'Pending'}
                       </td>
                       <td className="py-3 px-4">
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -566,9 +684,16 @@ export const CustomerSubscription = () => {
                     <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100 text-[11px] text-blue-900 flex items-start gap-2">
                       <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                       <span>
-                        Secure transaction verified on the server. Your subscription starts immediately upon payment confirmation.
+                        Secure transaction verified on the server via Razorpay. Your subscription starts immediately upon payment confirmation.
                       </span>
                     </div>
+
+                    {modalError && (
+                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{modalError}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Modal Action Buttons */}

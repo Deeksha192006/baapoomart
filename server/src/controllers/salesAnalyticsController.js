@@ -6,6 +6,7 @@ import { User } from '../models/User.js';
 import { Payment } from '../models/Payment.js';
 import { moneyUtils } from '../utils/moneyUtils.js';
 import { platformCommissionService } from '../services/platformCommissionService.js';
+import { idleCustomerService } from '../services/idleCustomerService.js';
 import { buildCommissionSpreadsheetML } from '../utils/commissionExportBuilder.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -155,7 +156,7 @@ export function allocateLineItem(order, item, cachedSummary = null) {
   const remainingAfterPlatformFee = lineTotal;
   const productCommissionRate = hasSavedItemSplit
     ? item.productCommissionRate
-    : (orderSummary.productCommissionRate || (Number(item.quantity || 1) * 5));
+    : (orderSummary.productCommissionRate || (Number(item.quantity || 1) * 6));
   const productCommissionAmount = hasSavedItemSplit
     ? item.productCommissionAmount
     : Math.min(remainingAfterPlatformFee, moneyUtils.calculatePercentage(remainingAfterPlatformFee, productCommissionRate));
@@ -208,14 +209,15 @@ export const getSalesOverview = asyncWrapper(async (req, res) => {
   // 2. Calculate Active Selected Period boundaries
   const selectedRange = parseDateRange(range, startDate, endDate);
 
-  // Fetch orders for both ranges in parallel
-  const [todayOrders, periodOrders] = await Promise.all([
+  // Fetch orders for both ranges + 30-day idle customers count in parallel
+  const [todayOrders, periodOrders, idleCustomersCount] = await Promise.all([
     Order.find({ createdAt: { $gte: todayRange.start, $lte: todayRange.end } })
       .populate('items.vendorId', 'storeName slug')
       .lean(),
     Order.find({ createdAt: { $gte: selectedRange.start, $lte: selectedRange.end } })
       .populate('items.vendorId', 'storeName slug')
       .lean(),
+    idleCustomerService.getIdleCustomerCount({ days: 30 }),
   ]);
 
   const computeMetrics = (orderList) => {
@@ -374,8 +376,8 @@ export const getSalesOverview = asyncWrapper(async (req, res) => {
     };
   };
 
-  const todayMetrics = computeMetrics(todayOrders);
-  const periodMetrics = computeMetrics(periodOrders);
+  const todayMetrics = { ...computeMetrics(todayOrders), idleCustomers: idleCustomersCount };
+  const periodMetrics = { ...computeMetrics(periodOrders), idleCustomers: idleCustomersCount };
 
   return res.status(200).json(
     new ApiResponse(
@@ -384,6 +386,8 @@ export const getSalesOverview = asyncWrapper(async (req, res) => {
         range,
         startDate: selectedRange.start,
         endDate: selectedRange.end,
+        idleCustomersCount,
+        idleThresholdDays: 30,
         today: todayMetrics,
         period: periodMetrics,
       },
@@ -777,7 +781,7 @@ export const getSalesByProduct = asyncWrapper(async (req, res) => {
           discounts: 0,
           refunds: 0,
           netSales: 0,
-          commissionRate: 5,
+          commissionRate: 6,
           platformCommission: 0,
           paidCommission: 0,
           pendingCommission: 0,
@@ -797,7 +801,7 @@ export const getSalesByProduct = asyncWrapper(async (req, res) => {
         pRecord.vendorProceeds = moneyUtils.addMoney(pRecord.vendorProceeds, allocated.vendorNetAmount);
         pRecord.commissionRate = pRecord.grossSales > 0
           ? Number(((pRecord.platformCommission / pRecord.grossSales) * 100).toFixed(2))
-          : (allocated.commissionRate ?? 5);
+          : (allocated.commissionRate ?? 6);
         if (isPaid) {
           pRecord.paidCommission = moneyUtils.addMoney(pRecord.paidCommission, allocated.commissionAmount);
         } else {
@@ -1185,7 +1189,7 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
       csvContent += `"${s.sellerType}","${String(s.sellerName || '').replace(/"/g, '""')}",${s.units},${s.gross},${s.discount},${s.tax},${s.shipping},${s.net}\n`;
     });
   } else if (format === 'products') {
-    csvContent = '\uFEFFProduct Name,SKU,Seller Type,Seller / Vendor Name,Units Sold,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),5% Commission Total (INR),Paid Commission Collected (INR),Pending Commission (INR),Vendor Net 95% (INR)\n';
+    csvContent = '\uFEFFProduct Name,SKU,Seller Type,Seller / Vendor Name,Units Sold,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),6% Commission Total (INR),Paid Commission Collected (INR),Pending Commission (INR),Vendor Net 94% (INR)\n';
     const prodMap = new Map();
     orders.forEach((order) => {
       const isCancelled = order.orderStatus === 'CANCELLED';
@@ -1233,14 +1237,14 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
       tPaidComm = moneyUtils.addMoney(tPaidComm, p.paidComm);
       tPendComm = moneyUtils.addMoney(tPendComm, p.pendingComm);
       tVendor = moneyUtils.addMoney(tVendor, p.vendorNet);
-      const effRate = p.gross > 0 ? Number(((p.commTotal / p.gross) * 100).toFixed(2)) : 5;
+      const effRate = p.gross > 0 ? Number(((p.commTotal / p.gross) * 100).toFixed(2)) : 6;
       csvContent += `"${String(p.productName).replace(/"/g, '""')}","${p.sku}","${p.sellerType}","${String(p.sellerName).replace(/"/g, '""')}",${p.units},${p.unitPrice},${p.gross},"${effRate}%",${p.commTotal},${p.paidComm},${p.pendingComm},${p.vendorNet}\n`;
     });
     const prodTotalRate = tGross > 0 ? `${((tComm / tGross) * 100).toFixed(2)}%` : '0%';
     csvContent += `"TOTALS","${prodMap.size} products","","",${tUnits},"",${tGross.toFixed(2)},"${prodTotalRate}",${tComm.toFixed(2)},${tPaidComm.toFixed(2)},${tPendComm.toFixed(2)},${tVendor.toFixed(2)}\n`;
   } else {
-    // Default: Detailed line-items with Product Fee & 5% Commission
-    csvContent = '\uFEFFOrder ID,Order Date,Vendor / Seller,Product Name,SKU,Qty,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),5% Commission (INR),Vendor Net 95% (INR),Payment Status,Order Status\n';
+    // Default: Detailed line-items with Product Fee & 6% Commission
+    csvContent = '\uFEFFOrder ID,Order Date,Vendor / Seller,Product Name,SKU,Qty,Product Fee / Unit Price (INR),Total Product Amount (INR),Commission Rate (%),6% Commission (INR),Vendor Net 94% (INR),Payment Status,Order Status\n';
     let tQty = 0, tGross = 0, tComm = 0, tVendor = 0;
     orders.forEach((order) => {
       if (order.orderStatus === 'CANCELLED' || order.paymentStatus === 'REFUNDED' || order.orderStatus === 'REFUNDED') return;
@@ -1264,7 +1268,7 @@ export const exportSalesCsv = asyncWrapper(async (req, res) => {
           allocated.quantity,
           allocated.unitPrice,
           allocated.lineTotal,
-          `"${allocated.commissionRate ?? 5}%"`,
+          `"${allocated.commissionRate ?? 6}%"`,
           allocated.commissionAmount,
           allocated.vendorNetAmount,
           `"${order.paymentStatus || ''}"`,
@@ -1494,4 +1498,22 @@ export const exportSalesExcel = asyncWrapper(async (req, res) => {
   res.setHeader('Content-Type', 'application/vnd.ms-excel; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="baapoo_mart_sales_commission_${rangeSlug}_${Date.now()}.xls"`);
   return res.status(200).send(`\uFEFF${xml}`);
+});
+
+export const getIdleCustomers = asyncWrapper(async (req, res) => {
+  const { days = 30, search = '', page = 1, limit = 50 } = req.query;
+  const result = await idleCustomerService.getIdleCustomers({ days, search, page, limit });
+  return res.status(200).json(new ApiResponse(200, result, 'Idle customers retrieved successfully'));
+});
+
+export const triggerSuperAdminIdleAlert = asyncWrapper(async (req, res) => {
+  const { days = 30, force = true } = req.body || {};
+  const result = await idleCustomerService.notifySuperAdminsIdleCustomers({ days, force: Boolean(force) });
+  return res.status(200).json(new ApiResponse(200, result, 'Super Admin idle customer notification processed'));
+});
+
+export const sendIdleCustomerReminder = asyncWrapper(async (req, res) => {
+  const { customerIds = [], days = 30, title = '', message = '' } = req.body || {};
+  const result = await idleCustomerService.notifyIdleCustomers({ customerIds, days, title, message });
+  return res.status(200).json(new ApiResponse(200, result, 'Reminder notification sent to idle customer(s)'));
 });

@@ -152,6 +152,7 @@ const SuperAdminReturnsManagement = lazyLoad(() => import('../pages/super-admin/
 const HubDashboard = lazyLoad(() => import('../pages/HubDashboard'), 'HubDashboard');
 const DeliveryDashboard = lazyLoad(() => import('../pages/DeliveryDashboard'), 'DeliveryDashboard');
 const FranchiseDashboard = lazyLoad(() => import('../pages/FranchiseDashboard'), 'FranchiseDashboard');
+const FranchiseLanding = lazyLoad(() => import('../pages/FranchiseLanding'), 'FranchiseLanding');
 const ShopkeeperDashboard = lazyLoad(() => import('../pages/ShopkeeperDashboard'), 'ShopkeeperDashboard');
 const ShopQRCodeManager = lazyLoad(() => import('../pages/ShopQRCodeManager'), 'ShopQRCodeManager');
 
@@ -165,6 +166,8 @@ export const AppRoutes = () => {
         {/* ------------------------------------------------------------- */}
         {/* 1. PUBLIC PORTAL ENTRY POINTS & COMMON AUTH (AuthLayout)       */}
         {/* ------------------------------------------------------------- */}
+        <Route path="/franchise" element={<FranchiseLanding />} />
+        <Route path="/franchise-landing" element={<FranchiseLanding />} />
         <Route path="/vendor-invitation/:token" element={<VendorInvitationPage />} />
         <Route element={<AuthLayoutWrapper />}>
           <Route path="/login" element={<CustomerLogin />} />

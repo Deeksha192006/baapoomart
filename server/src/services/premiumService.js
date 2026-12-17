@@ -131,7 +131,7 @@ export const premiumService = {
   async isCustomerPremium(userId) {
     const subscription = await CustomerSubscription.findOne({
       customerId: userId,
-      status: 'ACTIVE',
+      status: { $in: ['ACTIVE', 'Active'] },
       expiresAt: { $gt: new Date() }
     });
     return !!subscription;

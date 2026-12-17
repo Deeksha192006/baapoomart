@@ -1,8 +1,12 @@
+import dns from 'dns';
 import mongoose from 'mongoose';
 import app from './app.js';
 import { connectDB } from './config/db.js';
 import { env } from './config/env.js';
 import { startJobs, stopJobs } from './jobs/jobRunner.js';
+
+// Force IPv4 DNS resolution first so Razorpay Live IPv4 whitelists work reliably on dual-stack hosts
+dns.setDefaultResultOrder('ipv4first');
 
 let httpServer = null;
 let keepAliveInterval = null;

@@ -46,7 +46,7 @@ export const CommissionExcelViewerModal = ({
   const [activeSheet, setActiveSheet] = useState(workbook?.orderSummaries?.length ? 'orders' : 'products');
   const [sheetSearch, setSheetSearch] = useState('');
   const [selectedCell, setSelectedCell] = useState({ row: 1, col: 0, value: '', formula: '' });
-  const [calcRatePct, setCalcRatePct] = useState(5);
+  const [calcRatePct, setCalcRatePct] = useState(6);
 
   const sheetData = useMemo(() => {
     if (!workbook) {
@@ -96,7 +96,7 @@ export const CommissionExcelViewerModal = ({
             { display: `${o.platformFeeRate ?? 0}%`, raw: o.platformFeeRate ?? 0, align: 'right' },
             { display: formatInr(o.platformFeeAmount), raw: o.platformFeeAmount || 0, align: 'right', formula: `=ROUND(F${excelRow}*(G${excelRow}/100),2)` },
             { display: formatInr(o.remainingAfterPlatformFee), raw: o.remainingAfterPlatformFee || 0, align: 'right', formula: `=ROUND(F${excelRow}-H${excelRow},2)` },
-            { display: `${o.productCommissionRate || 0}%`, raw: o.productCommissionRate || 0, align: 'right', bold: true, formula: `=E${excelRow}*5` },
+            { display: `${o.productCommissionRate || 0}%`, raw: o.productCommissionRate || 0, align: 'right', bold: true, formula: `=E${excelRow}*6` },
             { display: formatInr(o.productCommissionAmount), raw: o.productCommissionAmount || 0, align: 'right', formula: `=ROUND(I${excelRow}*(J${excelRow}/100),2)` },
             { display: formatInr(o.totalSuperAdminCommission), raw: o.totalSuperAdminCommission || 0, align: 'right', bold: true, highlight: 'rose', formula: `=ROUND(H${excelRow}+K${excelRow},2)` },
             { display: formatInr(o.sellerNetEarnings), raw: o.sellerNetEarnings || 0, align: 'right', bold: true, highlight: 'emerald', formula: `=ROUND(F${excelRow}-L${excelRow},2)` },
@@ -129,28 +129,28 @@ export const CommissionExcelViewerModal = ({
       const rows = filterRows([
         [
           { display: 'Total Products Sold (Units)', raw: 'Total Units Sold' },
-          { display: pTotals.totalUnitsSold || 0, raw: pTotals.totalUnitsSold || 0, align: 'right', formula: '=SUM(\'Product Commission (5%)\'!D:D)' },
+          { display: pTotals.totalUnitsSold || 0, raw: pTotals.totalUnitsSold || 0, align: 'right', formula: '=SUM(\'Product Commission (6%)\'!D:D)' },
           { display: 'Total units across all non-cancelled products', raw: '' },
         ],
         [
           { display: 'Total Product Fee / Sales Amount (INR)', raw: 'Total Product Fee / Sales', bold: true },
-          { display: formatInr(pTotals.grossSales), raw: pTotals.grossSales || 0, align: 'right', bold: true, formula: '=SUM(\'Product Commission (5%)\'!F:F)' },
+          { display: formatInr(pTotals.grossSales), raw: pTotals.grossSales || 0, align: 'right', bold: true, formula: '=SUM(\'Product Commission (6%)\'!F:F)' },
           { display: 'Total product sales value (Qty x Product Unit Price)', raw: '' },
         ],
         [
           { display: 'Total Product Commission (INR)', raw: 'Total Product Commission', bold: true },
-          { display: formatInr(pTotals.platformCommission), raw: pTotals.platformCommission || 0, align: 'right', bold: true, highlight: 'rose', formula: '=SUM(\'Product Commission (5%)\'!H:H)' },
+          { display: formatInr(pTotals.platformCommission), raw: pTotals.platformCommission || 0, align: 'right', bold: true, highlight: 'rose', formula: '=SUM(\'Product Commission (6%)\'!H:H)' },
           { display: 'Dynamic product commission across all active sold products', raw: '' },
         ],
         [
-          { display: 'Paid 5% Commission Collected (INR)', raw: 'Paid Commission Collected', bold: true },
-          { display: formatInr(pTotals.paidCommission), raw: pTotals.paidCommission || 0, align: 'right', bold: true, highlight: 'emerald', formula: '=SUM(\'Product Commission (5%)\'!I:I)' },
-          { display: '5% commission collected from confirmed PAID / delivered COD orders', raw: '' },
+          { display: 'Paid 6% Commission Collected (INR)', raw: 'Paid Commission Collected', bold: true },
+          { display: formatInr(pTotals.paidCommission), raw: pTotals.paidCommission || 0, align: 'right', bold: true, highlight: 'emerald', formula: '=SUM(\'Product Commission (6%)\'!I:I)' },
+          { display: '6% commission collected from confirmed PAID / delivered COD orders', raw: '' },
         ],
         [
-          { display: 'Pending Payment 5% Commission (INR)', raw: 'Pending Commission' },
-          { display: formatInr(pTotals.pendingCommission), raw: pTotals.pendingCommission || 0, align: 'right', formula: '=SUM(\'Product Commission (5%)\'!J:J)' },
-          { display: '5% commission awaiting customer payment confirmation', raw: '' },
+          { display: 'Pending Payment 6% Commission (INR)', raw: 'Pending Commission' },
+          { display: formatInr(pTotals.pendingCommission), raw: pTotals.pendingCommission || 0, align: 'right', formula: '=SUM(\'Product Commission (6%)\'!J:J)' },
+          { display: '6% commission awaiting customer payment confirmation', raw: '' },
         ],
         [
           { display: 'Total Vendor Net Share (INR)', raw: 'Vendor Net Share', bold: true },
@@ -167,10 +167,10 @@ export const CommissionExcelViewerModal = ({
         'Orders',
         'Units Sold',
         'Total Product Sales (INR)',
-        '5% Commission Total (INR)',
+        '6% Commission Total (INR)',
         'Paid Collected (INR)',
         'Pending Comm. (INR)',
-        'Vendor Net 95% (INR)',
+        'Vendor Net 94% (INR)',
       ];
       const rows = filterRows(
         (workbook.vendors || []).map((v, idx) => {
@@ -180,7 +180,7 @@ export const CommissionExcelViewerModal = ({
             { display: v.totalOrders || 0, raw: v.totalOrders || 0, align: 'right' },
             { display: v.totalUnits || 0, raw: v.totalUnits || 0, align: 'right' },
             { display: formatInr(v.grossSales), raw: v.grossSales || 0, align: 'right', bold: true },
-            { display: formatInr(v.platformCommissionTotal), raw: v.platformCommissionTotal || 0, align: 'right', bold: true, highlight: 'rose', formula: `=ROUND(D${excelRow}*5%,2)` },
+            { display: formatInr(v.platformCommissionTotal), raw: v.platformCommissionTotal || 0, align: 'right', bold: true, highlight: 'rose', formula: `=ROUND(D${excelRow}*6%,2)` },
             { display: formatInr(v.paidCommission), raw: v.paidCommission || 0, align: 'right', bold: true, highlight: 'emerald' },
             { display: formatInr(v.pendingCommission), raw: v.pendingCommission || 0, align: 'right' },
             { display: formatInr(v.vendorEarningsTotal), raw: v.vendorEarningsTotal || 0, align: 'right', bold: true, formula: `=ROUND(D${excelRow}-E${excelRow},2)` },
@@ -212,8 +212,8 @@ export const CommissionExcelViewerModal = ({
         'Product Fee / Unit Price (INR)',
         'Product Total Amount (INR)',
         'Rate (%)',
-        '5% Commission (INR)',
-        'Vendor 95% Net (INR)',
+        '6% Commission (INR)',
+        'Vendor 94% Net (INR)',
         'Payment Status',
         'Delivery Status',
       ];
@@ -243,7 +243,7 @@ export const CommissionExcelViewerModal = ({
           { display: tx.quantity || 1, raw: tx.quantity || 1, align: 'right' },
           { display: formatInr(tx.unitPrice), raw: tx.unitPrice || 0, align: 'right' },
           { display: formatInr(tx.eligibleSaleAmount), raw: tx.eligibleSaleAmount || 0, align: 'right', bold: true, formula: `=F${excelRow}*G${excelRow}` },
-          { display: `${tx.commissionRate ?? 5}%`, raw: tx.commissionRate ?? 5, align: 'right' },
+          { display: `${tx.commissionRate ?? 6}%`, raw: tx.commissionRate ?? 6, align: 'right' },
           { display: formatInr(tx.platformCommission), raw: tx.platformCommission || 0, align: 'right', bold: true, highlight: 'rose', formula: `=ROUND(H${excelRow}*(I${excelRow}/100),2)` },
           { display: formatInr(tx.vendorShare), raw: tx.vendorShare || 0, align: 'right', bold: true, highlight: 'emerald', formula: `=ROUND(H${excelRow}-J${excelRow},2)` },
           { display: tx.paymentStatus || '', raw: tx.paymentStatus || '' },
@@ -285,10 +285,10 @@ export const CommissionExcelViewerModal = ({
       'Product Fee / Unit Price (INR)',
       'Total Product Amount (INR)',
       'Rate (%)',
-      '5% Commission Total (INR)',
+      '6% Commission Total (INR)',
       'Paid Collected (INR)',
       'Pending Comm. (INR)',
-      'Vendor Net 95% (INR)',
+      'Vendor Net 94% (INR)',
     ];
     const filteredProducts = (workbook.products || []).filter((p) => {
       if (!q) return true;
@@ -307,7 +307,7 @@ export const CommissionExcelViewerModal = ({
         { display: units, raw: units, align: 'right' },
         { display: formatInr(p.unitPrice), raw: p.unitPrice || 0, align: 'right' },
         { display: formatInr(p.grossSales), raw: p.grossSales || 0, align: 'right', bold: true },
-        { display: `${p.commissionRate ?? 5}%`, raw: p.commissionRate ?? 5, align: 'right' },
+        { display: `${p.commissionRate ?? 6}%`, raw: p.commissionRate ?? 6, align: 'right' },
         { display: formatInr(commTotal), raw: commTotal, align: 'right', bold: true, highlight: 'rose', formula: `=ROUND(F${excelRow}*(G${excelRow}/100),2)` },
         { display: formatInr(p.paidCommission || 0), raw: p.paidCommission || 0, align: 'right', bold: true, highlight: 'emerald' },
         { display: formatInr(p.pendingCommission || 0), raw: p.pendingCommission || 0, align: 'right' },
@@ -371,7 +371,7 @@ export const CommissionExcelViewerModal = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm sm:text-base font-bold tracking-tight">
-                  Product Sales & 5% Commission Report — Excel Viewer
+                  Product Sales & 6% Commission Report — Excel Viewer
                 </h2>
                 {workbook?.range && (
                   <span className="px-2 py-0.5 rounded-md bg-emerald-800 text-emerald-100 text-[10px] font-semibold uppercase">
@@ -380,7 +380,7 @@ export const CommissionExcelViewerModal = ({
                 )}
               </div>
               <p className="text-[11px] text-emerald-200">
-                View product fees, 5% commission per product, and total commission collected without downloading.
+                View product fees, 6% commission per product, and total commission collected without downloading.
               </p>
             </div>
           </div>
@@ -427,7 +427,7 @@ export const CommissionExcelViewerModal = ({
               <strong className="text-slate-900">{formatInr(grossSaleBase)}</strong>
             </div>
             <div className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200">
-              <span className="text-emerald-700">Paid Collected (5%): </span>
+              <span className="text-emerald-700">Paid Collected (6%): </span>
               <strong className="text-emerald-800">{formatInr(paidCommissionCollected)}</strong>
             </div>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200">
@@ -639,7 +639,7 @@ export const CommissionExcelViewerModal = ({
 
           <div className="hidden md:flex items-center gap-1.5 text-[11px] text-slate-600 shrink-0">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>5% Commission Per Product Report</span>
+            <span>6% Commission Per Product Report</span>
           </div>
         </div>
       </div>

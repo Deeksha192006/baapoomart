@@ -63,6 +63,21 @@ export const superAdminService = {
     return res.data?.data;
   },
 
+  getIdleCustomers: async (params = {}) => {
+    const res = await api.get('/admin/sales/idle-customers', { params });
+    return res.data?.data;
+  },
+
+  notifySuperAdminIdleCustomers: async (data = {}) => {
+    const res = await api.post('/admin/sales/idle-customers/notify-admin', data);
+    return res.data?.data;
+  },
+
+  notifyIdleCustomers: async (data = {}) => {
+    const res = await api.post('/admin/sales/idle-customers/notify', data);
+    return res.data?.data;
+  },
+
   // Product Management & Selling
   getProducts: async (params = {}) => {
     const res = await api.get('/super-admin/products', { params });

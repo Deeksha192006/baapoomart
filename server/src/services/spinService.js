@@ -83,33 +83,41 @@ export const spinService = {
     const isPremium = await premiumService.isCustomerPremium(userId);
 
     if (isPremium) {
-      // VIP Pass Premium Members get Daily Spins
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
+      // Subscribed (VIP Pass) Customers get 1 Spin per Week (rolling 7 days)
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-      const todaySpinsCount = await SpinHistory.countDocuments({
+      const recentWeeklySpin = await SpinHistory.findOne({
         userId,
         wheelId: wheel._id,
-        createdAt: { $gte: startOfDay },
-      });
+        createdAt: { $gte: sevenDaysAgo },
+      })
+        .sort({ createdAt: -1 })
+        .select('createdAt')
+        .lean();
 
-      const spinsRemaining = Math.max(0, (wheel.dailySpinsPerUser || 1) - todaySpinsCount);
+      const weeklySpinsCount = recentWeeklySpin ? 1 : 0;
+      const spinsRemaining = recentWeeklySpin ? 0 : 1;
+      const nextSpinAt = recentWeeklySpin
+        ? new Date(new Date(recentWeeklySpin.createdAt).getTime() + 7 * 24 * 60 * 60 * 1000)
+        : null;
 
       return {
         isPremium: true,
         eligible: spinsRemaining > 0,
         spinsRemaining,
-        todaySpinsCount,
-        spinPeriod: 'DAILY',
+        weeklySpinsCount,
+        spinPeriod: 'WEEKLY',
+        nextSpinAt,
         message: spinsRemaining > 0
-          ? `⭐ VIP Pass Premium: ${spinsRemaining} free spin available today!`
-          : '⭐ VIP Pass Premium: Daily spin limit reached. Come back tomorrow!',
+          ? '⭐ VIP Subscriber: 1 free weekly spin available!'
+          : `⭐ VIP Subscriber: Weekly spin used. Next spin unlocks on ${nextSpinAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.`,
       };
     } else {
-      // Non-Premium Customers get ONLY 1 Spin per Month
+      // Non-Subscribed Customers get ONLY 1 Spin per Month
       const startOfMonth = new Date();
       startOfMonth.setDate(1);
       startOfMonth.setHours(0, 0, 0, 0);
+      const nextMonthReset = new Date(startOfMonth.getFullYear(), startOfMonth.getMonth() + 1, 1, 0, 0, 0, 0);
 
       const monthSpinsCount = await SpinHistory.countDocuments({
         userId,
@@ -125,9 +133,10 @@ export const spinService = {
         spinsRemaining,
         monthSpinsCount,
         spinPeriod: 'MONTHLY',
+        nextSpinAt: spinsRemaining > 0 ? null : nextMonthReset,
         message: spinsRemaining > 0
-          ? '🔒 Regular Member: 1 free spin available for this month. Upgrade to VIP Pass for Daily Spins!'
-          : '🔒 Monthly Spin Limit Reached: Non-premium members get only 1 spin per month. Upgrade to VIP Pass for Daily Spins!',
+          ? '🔒 Regular Member: 1 free spin available for this month. Subscribe to unlock Weekly Spins!'
+          : '🔒 Monthly Spin Limit Reached: Regular members get 1 spin per month. Subscribe to unlock Weekly Spins!',
       };
     }
   },
@@ -176,11 +185,11 @@ export const spinService = {
         if (!isPremium) {
           throw new ApiError(
             403,
-            'Non-premium customers get only 1 free spin per month. Upgrade to VIP Pass Premium to unlock daily spins!',
+            'Non-subscribed customers get 1 free spin per month. Subscribe to a VIP plan to unlock Weekly Spins!',
             ERROR_CODES.FORBIDDEN
           );
         } else {
-          throw new ApiError(400, 'Daily spin limit reached for your VIP Pass. Please try again tomorrow!', ERROR_CODES.BAD_REQUEST);
+          throw new ApiError(400, 'Weekly spin limit reached for your subscription (1 spin per week). Please try again next week!', ERROR_CODES.BAD_REQUEST);
         }
       }
 

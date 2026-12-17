@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   BarChart3,
@@ -31,6 +32,9 @@ import {
   AlertTriangle,
   RotateCcw,
   Percent,
+  Bell,
+  Send,
+  UserX,
 } from 'lucide-react';
 import { CommissionExcelViewerModal } from '../../components/admin/CommissionExcelViewerModal';
 import {
@@ -117,6 +121,15 @@ export const SuperAdminSalesReport = () => {
   const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [downloadingCsv, setDownloadingCsv] = useState(false);
   const [expandedOrders, setExpandedOrders] = useState(new Set());
+
+  // Idle Customers Inspector & Notification Modal State
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [idleModalOpen, setIdleModalOpen] = useState(false);
+  const [idleCustomers, setIdleCustomers] = useState([]);
+  const [loadingIdleModal, setLoadingIdleModal] = useState(false);
+  const [idleSearch, setIdleSearch] = useState('');
+  const [notifyingIdleId, setNotifyingIdleId] = useState(null);
+  const [idleFeedback, setIdleFeedback] = useState('');
 
   // Determine Channel from activeTab
   const currentChannel = useMemo(() => {
@@ -304,6 +317,64 @@ export const SuperAdminSalesReport = () => {
       setLoadingCustomerModal(false);
     }
   };
+
+  const fetchIdleCustomersList = async (searchVal = idleSearch) => {
+    setLoadingIdleModal(true);
+    try {
+      const res = await superAdminService.getIdleCustomers({ days: 30, search: searchVal, limit: 100 });
+      setIdleCustomers(res?.customers || []);
+    } catch (err) {
+      console.error('Failed to fetch idle customers:', err);
+      setIdleCustomers([]);
+    } finally {
+      setLoadingIdleModal(false);
+    }
+  };
+
+  const openIdleModal = async () => {
+    setIdleModalOpen(true);
+    setIdleFeedback('');
+    await fetchIdleCustomersList('');
+  };
+
+  const handleNotifySingleIdle = async (customerId) => {
+    try {
+      setNotifyingIdleId(customerId);
+      setIdleFeedback('');
+      const res = await superAdminService.notifyIdleCustomers({ customerIds: [customerId], days: 30 });
+      setIdleFeedback(
+        res?.sentCount > 0
+          ? 'Reminder notification sent to customer.'
+          : 'Customer was already notified today.'
+      );
+    } catch (err) {
+      setIdleFeedback(err?.response?.data?.message || 'Failed to send notification');
+    } finally {
+      setNotifyingIdleId(null);
+    }
+  };
+
+  const handleNotifyAllIdle = async () => {
+    try {
+      setNotifyingIdleId('ALL');
+      setIdleFeedback('');
+      const res = await superAdminService.notifyIdleCustomers({ days: 30 });
+      setIdleFeedback(`Sent in-app order reminder to ${res?.sentCount || 0} idle customer(s).`);
+    } catch (err) {
+      setIdleFeedback(err?.response?.data?.message || 'Failed to send bulk notifications');
+    } finally {
+      setNotifyingIdleId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (searchParams.get('openIdle') === '1') {
+      openIdleModal();
+      const next = new URLSearchParams(searchParams);
+      next.delete('openIdle');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams]);
 
   // Handle CSV Export
   const handleExport = async (format = 'line-items') => {
@@ -636,11 +707,11 @@ export const SuperAdminSalesReport = () => {
           <div className="absolute top-0 right-0 w-1.5 h-full bg-[#F7941D]" />
         </div>
 
-        {/* Card 3: 5% Commission Collected */}
+        {/* Card 3: 6% Commission Collected */}
         <div className="bg-white p-4.5 rounded-2xl border border-emerald-200/80 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:shadow-md transition">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">
-              5% Commission Collected
+              6% Commission Collected
             </span>
             <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
               <Percent className="w-4 h-4" />
@@ -651,7 +722,7 @@ export const SuperAdminSalesReport = () => {
               {formatINR(activeMetrics.totalCommissionCollected)}
             </div>
             <div className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
-              <span>All Active (5%):</span>
+              <span>All Active (6%):</span>
               <span className="font-bold text-slate-800">{formatINR(activeMetrics.totalCommissionAllActive)}</span>
             </div>
           </div>
@@ -751,6 +822,33 @@ export const SuperAdminSalesReport = () => {
           </div>
           <div className="absolute top-0 right-0 w-1.5 h-full bg-purple-600" />
         </div>
+
+        {/* Card 6B: Idle Customers (30+ Days Without Order After Login) */}
+        <button
+          type="button"
+          onClick={openIdleModal}
+          className="text-left bg-white p-4.5 rounded-2xl border border-amber-200/90 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:shadow-md hover:border-amber-400 transition cursor-pointer"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-800">
+              Idle Customers
+            </span>
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600">
+              <UserX className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <div className="text-xl font-black text-amber-950 font-mono tracking-tight">
+              {overviewData?.idleCustomersCount ?? activeMetrics.idleCustomers ?? 0}{' '}
+              <span className="text-xs font-medium text-amber-600">idle</span>
+            </div>
+            <div className="text-[11px] text-amber-700 mt-2 pt-2 border-t border-amber-100 flex items-center justify-between gap-2 font-medium">
+              <span>No order 30+ days after login</span>
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0 text-amber-600 group-hover:translate-x-0.5 transition" />
+            </div>
+          </div>
+          <div className="absolute top-0 right-0 w-1.5 h-full bg-amber-500" />
+        </button>
 
         {/* Card 7: Successful Payments */}
         <div className="bg-white p-4.5 rounded-2xl border border-slate-200/80 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:shadow-md transition">
@@ -855,10 +953,10 @@ export const SuperAdminSalesReport = () => {
           <div>
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <Percent className="w-4 h-4 text-emerald-600" />
-              Dynamic Product-Based Commission Summary (5% × Number of Products)
+              Dynamic Product-Based Commission Summary (6% × Number of Products)
             </h2>
             <p className="text-[11px] text-slate-500">
-              Formula: Commission Rate = Total Products × 5% applied directly on Total Sales • Seller Net Earnings = Total Sales − Super Admin Commission
+              Formula: Commission Rate = Total Products × 6% applied directly on Total Sales • Seller Net Earnings = Total Sales − Super Admin Commission
             </p>
           </div>
         </div>
@@ -870,7 +968,7 @@ export const SuperAdminSalesReport = () => {
             </strong>
           </div>
           <div className="p-3 rounded-xl bg-orange-50/70 border border-orange-200/70">
-            <span className="text-[10px] font-bold text-orange-700 uppercase block">Product Comm. (N×5%)</span>
+            <span className="text-[10px] font-bold text-orange-700 uppercase block">Product Comm. (N×6%)</span>
             <strong className="text-sm font-black text-orange-800 font-mono">
               {formatINR(filteredCommissionTotals.totalProductCommissionEarnings)}
             </strong>
@@ -909,7 +1007,7 @@ export const SuperAdminSalesReport = () => {
           { id: 'VENDOR', label: 'Vendor Sales Channel', icon: Store },
           { id: 'ADMIN', label: 'Admin Sales Channel', icon: Building2 },
           { id: 'SELLERS', label: 'Sales by Seller', icon: Users },
-          { id: 'PRODUCTS', label: 'Product Fee & 5% Commission', icon: Package },
+          { id: 'PRODUCTS', label: 'Product Fee & 6% Commission', icon: Package },
           { id: 'CHARTS', label: 'Charts & Analytics', icon: BarChart3 },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -1147,7 +1245,7 @@ export const SuperAdminSalesReport = () => {
                         <td className="py-3 px-3 text-right font-mono text-slate-900">
                           {formatINR(filteredCommissionTotals.totalSalesRevenue)}
                         </td>
-                        <td className="py-3 px-3 text-center font-mono text-orange-700">N×5%</td>
+                        <td className="py-3 px-3 text-center font-mono text-orange-700">N×6%</td>
                         <td className="py-3 px-3 text-right font-mono text-orange-800">
                           {formatINR(filteredCommissionTotals.totalProductCommissionEarnings)}
                         </td>
@@ -1173,7 +1271,7 @@ export const SuperAdminSalesReport = () => {
                     <th className="py-3.5 px-4 text-center">Qty</th>
                     <th className="py-3.5 px-4 text-right">Product Fee (Unit Price)</th>
                     <th className="py-3.5 px-4 text-right">Product Total</th>
-                    <th className="py-3.5 px-4 text-right text-emerald-700">5% Commission</th>
+                    <th className="py-3.5 px-4 text-right text-emerald-700">6% Commission</th>
                     <th className="py-3.5 px-4 text-right">Discount</th>
                     <th className="py-3.5 px-4 text-right">Tax</th>
                     <th className="py-3.5 px-4 text-right">Shipping</th>
@@ -1540,9 +1638,9 @@ export const SuperAdminSalesReport = () => {
         <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-lg font-black text-slate-900">Each Product — Product Fee & 5% Commission Collected</h3>
+              <h3 className="text-lg font-black text-slate-900">Each Product — Product Fee & 6% Commission Collected</h3>
               <p className="text-xs text-slate-500">
-                Complete breakdown per product showing unit product fee, total product sales, 5% commission collected, and vendor 95% share.
+                Complete breakdown per product showing unit product fee, total product sales, 6% commission collected, and vendor 94% share.
               </p>
             </div>
           </div>
@@ -1558,9 +1656,9 @@ export const SuperAdminSalesReport = () => {
                   <th className="py-3.5 px-4 text-right">Product Fee (Unit)</th>
                   <th className="py-3.5 px-4 text-right">Total Product Sales</th>
                   <th className="py-3.5 px-4 text-center">Rate</th>
-                  <th className="py-3.5 px-4 text-right text-rose-700">5% Comm. Total</th>
+                  <th className="py-3.5 px-4 text-right text-rose-700">6% Comm. Total</th>
                   <th className="py-3.5 px-4 text-right text-emerald-700">Paid Collected</th>
-                  <th className="py-3.5 px-4 text-right">Vendor Net (95%)</th>
+                  <th className="py-3.5 px-4 text-right">Vendor Net (94%)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1613,10 +1711,10 @@ export const SuperAdminSalesReport = () => {
                         {formatINR(p.grossSales)}
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono font-semibold text-slate-600">
-                        {p.commissionRate ?? 5}%
+                        {p.commissionRate ?? 6}%
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-black text-rose-700">
-                        {formatINR(p.platformCommission ?? Number(((p.grossSales || 0) * 0.05).toFixed(2)))}
+                        {formatINR(p.platformCommission ?? Number(((p.grossSales || 0) * 0.06).toFixed(2)))}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-black text-emerald-700 text-sm">
                         {formatINR(p.paidCommission || 0)}
@@ -1644,12 +1742,12 @@ export const SuperAdminSalesReport = () => {
                     <td className="py-3.5 px-4 text-center font-mono text-slate-700">
                       {(() => {
                         const g = topProducts.reduce((acc, p) => acc + (p.grossSales || 0), 0);
-                        const c = topProducts.reduce((acc, p) => acc + (p.platformCommission ?? (p.grossSales || 0) * 0.05), 0);
+                        const c = topProducts.reduce((acc, p) => acc + (p.platformCommission ?? (p.grossSales || 0) * 0.06), 0);
                         return g > 0 ? `${((c / g) * 100).toFixed(1)}%` : '0%';
                       })()}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-rose-700">
-                      {formatINR(topProducts.reduce((acc, p) => acc + (p.platformCommission ?? (p.grossSales || 0) * 0.05), 0))}
+                      {formatINR(topProducts.reduce((acc, p) => acc + (p.platformCommission ?? (p.grossSales || 0) * 0.06), 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-emerald-700 text-sm">
                       {formatINR(topProducts.reduce((acc, p) => acc + (p.paidCommission || 0), 0))}
@@ -2174,6 +2272,145 @@ export const SuperAdminSalesReport = () => {
                   </div>
                 </div>
               ) : null}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Idle Customers Inspector & Notification Modal */}
+      <AnimatePresence>
+        {idleModalOpen && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+            >
+              <div className="p-5 sm:p-6 bg-gradient-to-r from-amber-600 to-orange-600 text-white flex items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-100">
+                    <Bell className="w-4 h-4" /> Super Admin Retention Alert
+                  </div>
+                  <h2 className="text-xl font-black mt-0.5">
+                    Idle Customers ({overviewData?.idleCustomersCount ?? idleCustomers.length})
+                  </h2>
+                  <p className="text-xs text-amber-50 mt-0.5">
+                    Customers who have not ordered any product after 30+ days of logging in or joining.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setIdleModalOpen(false)}
+                  className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={idleSearch}
+                    onChange={(e) => {
+                      setIdleSearch(e.target.value);
+                      fetchIdleCustomersList(e.target.value);
+                    }}
+                    placeholder="Search idle customers by name, email, or phone..."
+                    className="w-full pl-9 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNotifyAllIdle}
+                  disabled={notifyingIdleId === 'ALL' || idleCustomers.length === 0}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 shadow-sm shrink-0"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {notifyingIdleId === 'ALL' ? 'Sending...' : 'Notify All Idle Customers'}
+                </button>
+              </div>
+
+              {idleFeedback && (
+                <div className="mx-5 mt-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                  {idleFeedback}
+                </div>
+              )}
+
+              <div className="flex-1 overflow-y-auto p-5">
+                {loadingIdleModal ? (
+                  <div className="py-12 text-center text-slate-500 text-xs font-semibold">
+                    <RefreshCw className="w-6 h-6 animate-spin text-amber-600 mx-auto mb-2" />
+                    Scanning customer login &amp; order history...
+                  </div>
+                ) : idleCustomers.length === 0 ? (
+                  <div className="py-12 text-center text-slate-400 text-xs font-semibold">
+                    No idle customers found matching the 30-day inactivity rule.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                          <th className="py-3 px-4">Customer</th>
+                          <th className="py-3 px-4">Last Login / Joined</th>
+                          <th className="py-3 px-4">Last Order</th>
+                          <th className="py-3 px-4">Inactivity Status</th>
+                          <th className="py-3 px-4 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {idleCustomers.map((c) => (
+                          <tr key={c._id} className="hover:bg-amber-50/30">
+                            <td className="py-3 px-4">
+                              <p className="font-bold text-slate-900">{c.name}</p>
+                              <p className="text-[11px] text-slate-500">{c.email}</p>
+                              {c.phone && <p className="text-[10px] font-mono text-slate-400">{c.phone}</p>}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600">
+                              <p className="font-semibold">
+                                {c.lastLoginAt ? new Date(c.lastLoginAt).toLocaleDateString('en-IN') : new Date(c.createdAt).toLocaleDateString('en-IN')}
+                              </p>
+                              <span className="text-[10px] text-slate-400">
+                                {c.daysSinceLastLogin} days ago
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-600">
+                              {c.lastOrderAt ? (
+                                <>
+                                  <p className="font-semibold">{new Date(c.lastOrderAt).toLocaleDateString('en-IN')}</p>
+                                  <span className="text-[10px] text-slate-400">{c.totalOrders} order(s) total</span>
+                                </>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                                  Never Ordered
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                {c.idleReason}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleNotifySingleIdle(c._id)}
+                                disabled={notifyingIdleId === c._id}
+                                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-50"
+                              >
+                                <Send className="w-3 h-3" />
+                                {notifyingIdleId === c._id ? 'Sending...' : 'Notify'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </motion.div>
           </div>
         )}

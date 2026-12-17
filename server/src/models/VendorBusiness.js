@@ -5,6 +5,8 @@ export const VENDOR_SPECIAL_CATEGORIES = {
   WOMEN_SELF_HELP_GROUP: 'Women Self Help Group Products',
   MAKE_IN_INDIA: 'Make in India Products',
   STARTUP_INDIA: 'Startup India Products',
+  GI_TAGGED_PRODUCTS: 'GI Tagged Products',
+  ARTS_AND_CRAFT_PRODUCTS: 'Arts and Craft Products',
 };
 
 const vendorBusinessSchema = new mongoose.Schema(

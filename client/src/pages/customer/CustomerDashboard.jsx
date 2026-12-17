@@ -20,6 +20,9 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import api from '../../services/api';
+import HeroSection from '../../components/home/HeroSection';
+import ReferralHyperlinkRow from '../../components/ReferralHyperlinkRow';
+import { buildCustomerReferralLink } from '../../utils/referralLinks';
 
 export const CustomerDashboard = () => {
   const { user } = useSelector((state) => state.auth);
@@ -59,6 +62,7 @@ export const CustomerDashboard = () => {
   const fairCoins = user?.fairCoinBalance ?? 0;
   const superCoins = user?.superCoinBalance ?? 0;
   const referralCode = user?.referralCode || 'BAAPOOMART';
+  const referralLink = buildCustomerReferralLink(referralCode);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -98,6 +102,9 @@ export const CustomerDashboard = () => {
           </div>
         </div>
       </div>
+
+      {/* Auto-Scrolling Storefront Highlights Carousel (Managed by Super Admin) */}
+      <HeroSection compact />
 
       {/* 4 Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -167,29 +174,28 @@ export const CustomerDashboard = () => {
           </div>
         </motion.div>
 
-        {/* Referral Code */}
+        {/* Referral Link & Code */}
         <motion.div
           whileHover={{ y: -2 }}
           className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between"
         >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-500">Referral Code</span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-              <Gift className="w-4 h-4" />
-            </div>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-slate-500">Referral Link</span>
+            <span className="font-mono text-[11px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-100">
+              {referralCode}
+            </span>
           </div>
-          <div>
-            <div className="flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-              <span className="font-black text-slate-900 font-mono text-sm tracking-wider">{referralCode}</span>
+          <div className="space-y-2">
+            <ReferralHyperlinkRow referralLink={referralLink} type="customer" compact />
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
               <button
+                type="button"
                 onClick={handleCopyReferral}
-                className="text-blue-600 hover:text-blue-800 text-xs font-bold flex items-center gap-1"
+                className="text-slate-600 hover:text-slate-900 font-semibold flex items-center gap-1"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                <span>{copied ? 'Code Copied' : 'Copy Code'}</span>
               </button>
-            </div>
-            <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 text-[11px]">
-              <span className="text-slate-500">Share with Friends</span>
               <Link to="/customer/referrals" className="text-blue-600 font-bold hover:underline flex items-center gap-1">
                 Network <ChevronRight className="w-3 h-3" />
               </Link>
@@ -270,9 +276,9 @@ export const CustomerDashboard = () => {
             <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center mb-3 shadow-md shadow-amber-500/20 font-black">
               <Sparkles className="w-5 h-5" />
             </div>
-            <h4 className="text-sm font-extrabold text-amber-950">Daily Spin & Win</h4>
+            <h4 className="text-sm font-extrabold text-amber-950">Lucky Spin &amp; Win</h4>
             <p className="text-xs text-amber-800/80 mt-1 leading-relaxed">
-              Try your luck on the BAAPOO MART Lucky Spin Wheel and win reward coins and order discounts every day!
+              Spin once every month as a regular member, or subscribe to unlock weekly spins and win reward coins!
             </p>
             <Link
               to="/customer/spin"

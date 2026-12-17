@@ -1042,7 +1042,7 @@ export const returnService = {
                 credit: 0,
                 debit: suborder.platformCommission,
                 balanceSnapshot: nextBal,
-                description: `5% Platform commission reversed for cancelled order ${order.orderNumber}`,
+                description: `${suborder.commissionRate ?? 6}% Platform commission reversed for cancelled order ${order.orderNumber}`,
                 metadata: {
                   orderId: order._id,
                   vendorId: suborder.vendorId,

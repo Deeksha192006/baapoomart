@@ -63,7 +63,9 @@ export const getHomeShowcase = asyncWrapper(async (req, res) => {
   const { Brand } = await import('../models/Brand.js');
   const { Vendor } = await import('../models/Vendor.js');
   const { Banner } = await import('../models/Banner.js');
+  const { ensureDefaultBanners } = await import('./bannerController.js');
 
+  await ensureDefaultBanners();
   const now = new Date();
   const [settingsDocs, topSellingProducts, topSellingBrands, topVendors, activeBanners] = await Promise.all([
     Settings.find({

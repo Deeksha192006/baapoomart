@@ -154,7 +154,7 @@ export const SuperAdminProductForm = () => {
     }
   };
 
-  // Recalculate Fair Coin price when price changes
+  // Recalculate Fair Coin price & discount when price changes
   const handlePriceChange = (newPrice) => {
     const p = Number(newPrice) || 0;
     const calcFairCoins = Math.round(p * coinsPerRupee);
@@ -165,6 +165,64 @@ export const SuperAdminProductForm = () => {
       fairCoinPrice: calcFairCoins,
       discountValue: discount,
     }));
+  };
+
+  // Recalculate selling price & Fair Coins dynamically when MRP changes
+  const handleMrpChange = (newMrp) => {
+    if (newMrp === '') {
+      setFormData((prev) => ({ ...prev, mrp: '' }));
+      return;
+    }
+    const m = Math.max(0, Number(newMrp) || 0);
+    setFormData((prev) => {
+      const disc = Number(prev.discountValue);
+      if (prev.discountValue !== '' && !isNaN(disc) && disc > 0) {
+        const clampedDisc = Math.min(100, Math.max(0, disc));
+        const nextPrice = Number((m * (1 - clampedDisc / 100)).toFixed(2));
+        return {
+          ...prev,
+          mrp: m,
+          price: nextPrice,
+          fairCoinPrice: Math.round(nextPrice * coinsPerRupee),
+        };
+      }
+      const nextDiscount = m > Number(prev.price || 0)
+        ? Math.round(((m - Number(prev.price || 0)) / m) * 100)
+        : 0;
+      return {
+        ...prev,
+        mrp: m,
+        discountValue: nextDiscount,
+      };
+    });
+  };
+
+  // Recalculate selling price & Fair Coins dynamically from MRP when Discount % changes
+  const handleDiscountChange = (newDiscount) => {
+    if (newDiscount === '') {
+      setFormData((prev) => {
+        const m = Number(prev.mrp) || 0;
+        return {
+          ...prev,
+          discountValue: '',
+          price: m,
+          fairCoinPrice: Math.round(m * coinsPerRupee),
+        };
+      });
+      return;
+    }
+    const raw = Number(newDiscount);
+    const clampedDisc = isNaN(raw) ? 0 : Math.min(100, Math.max(0, raw));
+    setFormData((prev) => {
+      const m = Number(prev.mrp) || 0;
+      const nextPrice = m > 0 ? Number((m * (1 - clampedDisc / 100)).toFixed(2)) : prev.price;
+      return {
+        ...prev,
+        discountValue: clampedDisc,
+        price: nextPrice,
+        fairCoinPrice: Math.round(Number(nextPrice || 0) * coinsPerRupee),
+      };
+    });
   };
 
   const compressImage = (file, maxWidth = 1000, maxHeight = 1000, quality = 0.8) => {
@@ -505,9 +563,10 @@ export const SuperAdminProductForm = () => {
               <input
                 type="number"
                 min="0"
+                step="0.01"
                 required
                 value={formData.mrp}
-                onChange={(e) => setFormData({ ...formData, mrp: Number(e.target.value) })}
+                onChange={(e) => handleMrpChange(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-mono font-bold"
               />
             </div>
@@ -517,6 +576,7 @@ export const SuperAdminProductForm = () => {
               <input
                 type="number"
                 min="0"
+                step="0.01"
                 required
                 value={formData.price}
                 onChange={(e) => handlePriceChange(e.target.value)}
@@ -543,8 +603,9 @@ export const SuperAdminProductForm = () => {
                 type="number"
                 min="0"
                 max="100"
+                step="0.01"
                 value={formData.discountValue}
-                onChange={(e) => setFormData({ ...formData, discountValue: Number(e.target.value) })}
+                onChange={(e) => handleDiscountChange(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-mono font-bold"
               />
             </div>

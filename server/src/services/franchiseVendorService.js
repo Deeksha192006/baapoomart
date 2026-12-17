@@ -123,12 +123,14 @@ export const franchiseVendorService = {
 
     // Phone normalization (country code 91 for Indian numbers if not already provided)
     let cleanPhone = String(phone).replace(/[^0-9]/g, '');
+    if (cleanPhone.length === 11 && cleanPhone.startsWith('0')) cleanPhone = cleanPhone.slice(1);
     if (cleanPhone.length === 10) cleanPhone = `91${cleanPhone}`;
     if (cleanPhone.length < 10 || cleanPhone.length > 15) {
       throw new ApiError(400, 'Invalid phone number format.', ERROR_CODES.BAD_REQUEST);
     }
 
     let cleanWhatsapp = whatsappNumber ? String(whatsappNumber).replace(/[^0-9]/g, '') : cleanPhone;
+    if (cleanWhatsapp.length === 11 && cleanWhatsapp.startsWith('0')) cleanWhatsapp = cleanWhatsapp.slice(1);
     if (cleanWhatsapp.length === 10) cleanWhatsapp = `91${cleanWhatsapp}`;
 
     // Normalize email (if missing, generate unique placeholder)
@@ -961,15 +963,6 @@ export const franchiseVendorService = {
    * PUBLIC ENDPOINT: Validate Invitation Token without consuming it
    */
   async validateInvitationToken(rawToken) {
-    const cleanSpecialCat = String(specialProductCategory || '').trim();
-    const specialCatLabel = VENDOR_SPECIAL_CATEGORIES[cleanSpecialCat] || '';
-    if (cleanSpecialCat && !specialCatLabel) {
-      throw new ApiError(400, 'Invalid Special Product Category selected.', ERROR_CODES.BAD_REQUEST);
-    }
-    if (cleanSpecialCat && !String(specialCategoryProofUpload || '').trim()) {
-      throw new ApiError(400, `Supporting proof document is required for ${specialCatLabel}.`, ERROR_CODES.BAD_REQUEST);
-    }
-
     if (!rawToken || typeof rawToken !== 'string') {
       throw new ApiError(400, 'Invitation token is missing or malformed.', ERROR_CODES.BAD_REQUEST);
     }
@@ -1251,6 +1244,7 @@ export const franchiseVendorService = {
     if (email && email.trim() && email.includes('@')) user.email = email.toLowerCase().trim();
     if (phone) {
       let cleanPhone = String(phone).replace(/[^0-9]/g, '');
+      if (cleanPhone.length === 11 && cleanPhone.startsWith('0')) cleanPhone = cleanPhone.slice(1);
       if (cleanPhone.length === 10) cleanPhone = `91${cleanPhone}`;
       user.phone = cleanPhone;
     }
@@ -1287,6 +1281,7 @@ export const franchiseVendorService = {
     if (user.phone) vendor.phone = user.phone;
     if (whatsappNumber) {
       let cleanWa = String(whatsappNumber).replace(/[^0-9]/g, '');
+      if (cleanWa.length === 11 && cleanWa.startsWith('0')) cleanWa = cleanWa.slice(1);
       if (cleanWa.length === 10) cleanWa = `91${cleanWa}`;
       vendor.whatsappNumber = cleanWa;
     }

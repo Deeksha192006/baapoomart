@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import api from '../services/api';
+import ReferralHyperlinkRow from '../components/ReferralHyperlinkRow';
+import { buildVendorReferralLink } from '../utils/referralLinks';
 import {
   Store,
   DollarSign,
@@ -21,12 +24,15 @@ import {
   RefreshCw,
   CheckCircle,
   AlertCircle,
-  MapPin
+  MapPin,
+  Share2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export const VendorDashboard = () => {
+  const { user } = useSelector((state) => state.auth);
   const [data, setData] = useState(null);
+  const [referralSummary, setReferralSummary] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -66,7 +72,14 @@ export const VendorDashboard = () => {
 
   const loadAll = async () => {
     setLoading(true);
-    await Promise.all([fetchVendorData(), fetchVendorOrders()]);
+    const [, , refRes] = await Promise.all([
+      fetchVendorData(),
+      fetchVendorOrders(),
+      api.get('/referrals/vendor-dashboard').catch(() => null),
+    ]);
+    if (refRes?.data?.data) {
+      setReferralSummary(refRes.data.data);
+    }
     setLoading(false);
   };
 
@@ -367,6 +380,41 @@ export const VendorDashboard = () => {
           </div>
         </motion.div>
       </div>
+
+      {/* Vendor Shareable Referral Hyperlink Bar */}
+      {(referralSummary?.referralCode || user?.referralCode) && (
+        <div className="bg-white border border-indigo-200/80 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+                <Share2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900">
+                  Refer a Vendor &amp; Earn 10% Commission
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Share your clickable referral hyperlink below — Referral Code:{' '}
+                  <span className="font-mono font-bold text-indigo-700">
+                    {referralSummary?.referralCode || user?.referralCode}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/vendor/referrals"
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1 shrink-0"
+            >
+              <span>Open Referral Network</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <ReferralHyperlinkRow
+            referralLink={buildVendorReferralLink(referralSummary?.referralCode || user?.referralCode)}
+            type="vendor"
+          />
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* ORDER MANAGEMENT SECTION (Embedded Order Dashboard)           */}

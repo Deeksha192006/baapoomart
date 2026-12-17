@@ -114,6 +114,7 @@ export const authService = {
         termsAccepted: true,
         termsAcceptedAt: new Date(),
         termsVersion: termsVersion || '1.0',
+        lastLoginAt: new Date(),
       });
       await user.save();
 

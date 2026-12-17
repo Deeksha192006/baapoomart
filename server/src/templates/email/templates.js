@@ -92,7 +92,7 @@ const baseLayout = (title, content) => `
       ${content}
     </div>
     <div class="footer">
-      &copy; 2026 FairKart / Babu Super Market. All rights reserved.
+      &copy; 2026 BAAPOO MART (Baapoo Supermarket Pvt Ltd). All rights reserved.
     </div>
   </div>
 </body>
@@ -221,8 +221,8 @@ export const templates = {
       `Welcome to BAAPOO MART, ${safeName}!`,
       `
         <p>Dear <strong>${safeName}</strong>,</p>
-        <p>Warm greetings from the entire BAAPOO MART family! Thank you for signing up on our website.</p>
-        <p>We are delighted to have you with us. Your customer account is now active and ready to explore authentic Indian products from verified merchants and BAAPOO MART Direct.</p>
+        <p>Warm greetings from the entire BAAPOO MART family! Thank you for joining BAAPOO MART.</p>
+        <p>We are delighted to welcome you. Your customer account is now active and ready to explore authentic Indian products from verified merchants and BAAPOO MART Direct.</p>
         <div style="background-color:#fff8ee;border:1px solid #ffe0b2;border-radius:6px;padding:16px;margin:20px 0;">
           <p style="margin:0 0 8px 0;"><strong>Your Welcome Benefits:</strong></p>
           <p style="margin:0 0 6px 0;">🎁 <strong>500 Fair Coins</strong> welcome bonus credited to your wallet</p>

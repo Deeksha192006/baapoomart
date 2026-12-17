@@ -54,12 +54,9 @@ export const pdfInvoiceGenerator = {
           logoBottom = headerTop + 60;
           corporateDetailsX = leftColX + 68; // Place corporate details to the right of the logo
         } catch (e) {
-          doc.fillColor(primaryColor).fontSize(16).font('Helvetica-Bold').text(branding.brandName || 'BAAPOO MART', leftColX, headerTop);
+          corporateDetailsX = leftColX;
           logoBottom = headerTop + 20;
         }
-      } else {
-        doc.fillColor(primaryColor).fontSize(16).font('Helvetica-Bold').text(branding.brandName || 'BAAPOO MART', leftColX, headerTop);
-        logoBottom = headerTop + 20;
       }
 
       // Corporate Branding Info
@@ -73,7 +70,7 @@ export const pdfInvoiceGenerator = {
       textCursorY += 11;
 
       doc.fillColor('#475569').fontSize(7.5).font('Helvetica')
-        .text(branding.legalName || 'BAAPOO MART Digital Commerce Pvt. Ltd.', corporateDetailsX, textCursorY, { width: 230 });
+        .text(branding.legalName || 'Baapoo Supermarket Pvt Ltd', corporateDetailsX, textCursorY, { width: 230 });
       textCursorY += 10;
 
       if (branding.registeredAddress) {
@@ -86,7 +83,7 @@ export const pdfInvoiceGenerator = {
         textCursorY += 10;
       }
 
-      doc.text(`Support: ${branding.supportEmail || 'support@baapoomart.com'} | Web: ${branding.websiteUrl || 'baapoomart.com'}`, corporateDetailsX, textCursorY, { width: 230 });
+      doc.text(`Support: ${branding.supportEmail || 'support@baapoomart.com'} | Ph: ${branding.supportPhone || '+919382832238'}`, corporateDetailsX, textCursorY, { width: 230 });
       textCursorY += 12;
 
       // 2. Invoice Title & Metadata (Right Aligned Column)
@@ -156,6 +153,11 @@ export const pdfInvoiceGenerator = {
 
       if (seller.email) {
         doc.fillColor('#475569').font('Helvetica').text(`Email: ${seller.email}`, 36, sellerY);
+        sellerY += 11;
+      }
+
+      if (seller.phone) {
+        doc.fillColor('#475569').font('Helvetica').text(`Phone: ${seller.phone}`, 36, sellerY);
         sellerY += 11;
       }
 
@@ -330,7 +332,7 @@ export const pdfInvoiceGenerator = {
       doc.strokeColor('#E2E8F0').lineWidth(0.5).moveTo(36, footerY).lineTo(560, footerY).stroke();
       doc.fillColor('#94A3B8').fontSize(7).font('Helvetica')
         .text(
-          `Thank you for shopping on BAAPOO MART • Empowering Indian Merchants & Consumers • Queries: support@baapoomart.com`,
+          `Thank you for shopping on BAAPOO MART • Queries: ${branding.supportEmail || 'support@baapoomart.com'} • Ph: ${branding.supportPhone || '+919382832238'}`,
           36,
           footerY + 6,
           { align: 'center', width: 524 }
