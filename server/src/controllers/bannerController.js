@@ -11,7 +11,7 @@ const DEFAULT_BANNERS = [
   {
     title: 'Become a Baapoo Mart Franchise Partner',
     imageSourceType: 'URL',
-    imageUrl: '/images/banners/banner-1.jpg',
+    imageUrl: '/images/banners/banner-1.jpg?v=20261217',
     heading: '',
     subtitle: '',
     buttonLabel: '',
@@ -23,7 +23,7 @@ const DEFAULT_BANNERS = [
   {
     title: 'Empowering Young Indians — Buy Swadeshi',
     imageSourceType: 'URL',
-    imageUrl: '/images/banners/banner-2.jpg',
+    imageUrl: '/images/banners/banner-2.jpg?v=20261217',
     heading: '',
     subtitle: '',
     buttonLabel: '',
@@ -35,7 +35,7 @@ const DEFAULT_BANNERS = [
   {
     title: 'Buy Indian Build India — Handicrafts',
     imageSourceType: 'URL',
-    imageUrl: '/images/banners/banner-3.jpg',
+    imageUrl: '/images/banners/banner-3.jpg?v=20261217',
     heading: '',
     subtitle: '',
     buttonLabel: '',
@@ -47,7 +47,7 @@ const DEFAULT_BANNERS = [
   {
     title: 'Support Indian Farmers — Built in India',
     imageSourceType: 'URL',
-    imageUrl: '/images/banners/banner-4.jpg',
+    imageUrl: '/images/banners/banner-4.jpg?v=20261217',
     heading: '',
     subtitle: '',
     buttonLabel: '',
@@ -59,7 +59,7 @@ const DEFAULT_BANNERS = [
   {
     title: 'Support Indian Women Economy',
     imageSourceType: 'URL',
-    imageUrl: '/images/banners/banner-5.jpg',
+    imageUrl: '/images/banners/banner-5.jpg?v=20261217',
     heading: '',
     subtitle: '',
     buttonLabel: '',

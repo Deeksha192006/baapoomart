@@ -7,6 +7,7 @@ export const HeroSection = ({ banners: initialBanners, compact = false, skipInit
   const [banners, setBanners] = useState(initialBanners || []);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [imageErrorMap, setImageErrorMap] = useState({});
+  const [narrowImageMap, setNarrowImageMap] = useState({});
 
   // Sync prop changes or fetch active banners from backend
   useEffect(() => {
@@ -76,13 +77,20 @@ export const HeroSection = ({ banners: initialBanners, compact = false, skipInit
     ? compact
       ? 'h-[240px] sm:h-[300px] lg:h-[340px]'
       : 'h-[44vh] sm:h-[58vh] lg:h-[70vh] min-h-[320px] sm:min-h-[420px] lg:min-h-[540px]'
-    : compact
-    ? 'aspect-[3/1] min-h-[150px] sm:min-h-[220px] max-h-[380px] bg-white'
-    : 'aspect-[3/1] min-h-[160px] sm:min-h-[260px] max-h-[520px] bg-white';
+    : 'w-full aspect-[3/1] min-h-[150px]';
+
+  const handleImageLoad = (bannerKey, e) => {
+    const img = e?.currentTarget;
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    if (ratio < 2.2) {
+      setNarrowImageMap((prev) => (prev[bannerKey] ? prev : { ...prev, [bannerKey]: true }));
+    }
+  };
 
   return (
     <section className={`relative z-10 w-full overflow-hidden ${compact ? 'rounded-3xl shadow-md border border-slate-200/80' : ''}`}>
-      <div className={`relative w-full overflow-hidden group ${activeHasOverlay ? 'bg-slate-900' : 'bg-white'}`}>
+      <div className={`relative w-full overflow-hidden group ${activeHasOverlay ? 'bg-slate-900' : 'bg-slate-100'}`}>
         {banners.length > 0 ? (
           <div
             className="flex transition-transform duration-500 ease-out"
@@ -94,7 +102,32 @@ export const HeroSection = ({ banners: initialBanners, compact = false, skipInit
                 banner.heading || banner.subtitle || (banner.buttonLabel && banner.buttonDestinationUrl)
               );
               const imgSrc = imageErrorMap[bannerKey] ? '/images/baapoo-mart-logo.png' : banner.imageUrl;
-              const imgFitClass = hasOverlayContent ? 'object-cover object-center' : 'object-contain object-center bg-white';
+              const isNarrowBanner = !hasOverlayContent && Boolean(narrowImageMap[bannerKey]);
+
+              const bannerVisual = (
+                <>
+                  {isNarrowBanner && (
+                    <img
+                      src={imgSrc}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover object-center blur-2xl scale-110 brightness-95 select-none pointer-events-none"
+                    />
+                  )}
+                  <img
+                    src={imgSrc}
+                    alt={banner.altText || banner.title || 'BAAPOO MART Promotional Banner'}
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    onLoad={(e) => handleImageLoad(bannerKey, e)}
+                    onError={() => setImageErrorMap((prev) => ({ ...prev, [bannerKey]: true }))}
+                    className={
+                      isNarrowBanner
+                        ? 'relative z-10 h-full w-auto max-w-full mx-auto object-contain select-none'
+                        : 'w-full h-full object-cover object-center select-none'
+                    }
+                  />
+                </>
+              );
 
               return (
                 <div
@@ -104,24 +137,22 @@ export const HeroSection = ({ banners: initialBanners, compact = false, skipInit
                   {banner.buttonDestinationUrl && !hasOverlayContent ? (
                     <Link
                       to={banner.buttonDestinationUrl}
-                      className="w-full h-full block cursor-pointer z-0"
+                      className="relative w-full h-full flex items-center justify-center cursor-pointer z-0 overflow-hidden"
                     >
-                      <img
-                        src={imgSrc}
-                        alt={banner.altText || banner.title || 'BAAPOO MART Promotional Banner'}
-                        loading={idx === 0 ? 'eager' : 'lazy'}
-                        onError={() => setImageErrorMap((prev) => ({ ...prev, [bannerKey]: true }))}
-                        className={`w-full h-full ${imgFitClass} select-none`}
-                      />
+                      {bannerVisual}
                     </Link>
-                  ) : (
+                  ) : hasOverlayContent ? (
                     <img
                       src={imgSrc}
                       alt={banner.altText || banner.title || 'BAAPOO MART Promotional Banner'}
                       loading={idx === 0 ? 'eager' : 'lazy'}
                       onError={() => setImageErrorMap((prev) => ({ ...prev, [bannerKey]: true }))}
-                      className={`absolute inset-0 w-full h-full ${imgFitClass} select-none`}
+                      className="absolute inset-0 w-full h-full object-cover object-center select-none"
                     />
+                  ) : (
+                    <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+                      {bannerVisual}
+                    </div>
                   )}
 
                   {/* Centered Taglines & CTA Overlay */}

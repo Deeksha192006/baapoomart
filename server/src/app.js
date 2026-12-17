@@ -181,6 +181,8 @@ if (activeDistPath) {
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('index.html')) {
           res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        } else if (filePath.includes(`${path.sep}banners${path.sep}`) || filePath.includes('/banners/')) {
+          res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
         } else if (/[.-][a-f0-9]{8,}\./i.test(filePath)) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
