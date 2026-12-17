@@ -17,7 +17,7 @@ import { User } from '../src/models/User.js';
 import { ROLES, USER_STATUS } from '../src/constants/roles.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/fairkart';
-const EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@fairkart.dev';
+const EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@baapoomart.com';
 const PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'Password@123';
 const NAME = process.env.SUPER_ADMIN_NAME || 'Super Admin';
 
@@ -40,7 +40,7 @@ async function seedSuperAdmin() {
         role: ROLES.SUPER_ADMIN,
         status: USER_STATUS.ACTIVE,
         emailVerified: true,
-        referralCode: 'SUPER100',
+        referralCode: 'BAAPOO100',
         fairCoinBalance: 5000,
       },
       { upsert: true, new: true }

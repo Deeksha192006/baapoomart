@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
 const MONGO_URI = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/fairkart';
-const ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@fairkart.dev';
+const ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@baapoomart.com';
 const ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'Password@123';
 const ADMIN_NAME = process.env.SUPER_ADMIN_NAME || 'Super Admin';
 
@@ -112,7 +112,7 @@ async function resetToFreshMarketplace() {
         role: 'SUPER_ADMIN',
         status: 'ACTIVE',
         emailVerified: true,
-        referralCode: 'SUPER100',
+        referralCode: 'BAAPOO100',
         fairCoinBalance: 0,
         updatedAt: new Date(),
       },

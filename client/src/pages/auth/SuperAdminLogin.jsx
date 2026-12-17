@@ -175,7 +175,7 @@ export const SuperAdminLogin = () => {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@fairkart.dev"
+                    placeholder="Enter Super Admin email"
                     className="w-full bg-slate-50 text-xs text-slate-800 rounded-xl px-4 py-2.5 pl-10 border border-slate-200 focus:outline-none focus:border-blue-600 focus:bg-white transition-colors"
                   />
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -222,20 +222,6 @@ export const SuperAdminLogin = () => {
                   </>
                 )}
               </motion.button>
-
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-[11px] text-slate-500">Need demo login?</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('admin@fairkart.dev');
-                    setPassword('Password@123');
-                  }}
-                  className="text-[11px] font-bold text-slate-900 hover:text-blue-700 hover:underline"
-                >
-                  Fill Demo (admin@fairkart.dev)
-                </button>
-              </div>
             </motion.form>
           ) : (
             <motion.form
