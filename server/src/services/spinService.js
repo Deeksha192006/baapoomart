@@ -19,7 +19,7 @@ export const spinService = {
       const sampleProducts = await Product.find({ status: { $in: ['APPROVED', 'ACTIVE'] } }).limit(2);
 
       wheel = await SpinWheel.create({
-        title: 'Daily FairKart Spin & Win',
+        title: 'Daily BAAPOO MART Spin & Win',
         description: 'Spin the wheel every day to win instant Fair Coins & Exclusive Products!',
         isActive: true,
         requiresPremium: false,

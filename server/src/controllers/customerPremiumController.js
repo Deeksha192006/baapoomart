@@ -17,7 +17,7 @@ export const getPlans = asyncWrapper(async (req, res) => {
       price: 1000,
       durationValue: 1,
       durationUnit: 'MONTH',
-      description: 'Full access to FairKart VIP perks, priority shipping & bonus Fair Coins for 30 days.',
+      description: 'Full access to BAAPOO MART VIP perks, priority shipping & bonus Fair Coins for 30 days.',
       rewardRules: { coinsOnSubscribe: 100 }
     },
     {

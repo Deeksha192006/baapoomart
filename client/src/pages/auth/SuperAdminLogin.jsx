@@ -136,7 +136,7 @@ export const SuperAdminLogin = () => {
             Platform Security Tier 1
           </div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-            {step === 'MFA_CHALLENGE' ? 'Two-Factor Challenge' : 'FairKart Platform Administration'}
+            {step === 'MFA_CHALLENGE' ? 'Two-Factor Challenge' : 'BAAPOO MART Platform Administration'}
           </h2>
           <p className="text-xs text-slate-500 mt-1">
             {step === 'MFA_CHALLENGE'

@@ -92,7 +92,7 @@ export const cartService = {
         const vendorData = item.productId?.vendorId;
         acc[vId] = {
           vendorId: isSuperAdmin ? null : vId,
-          vendorName: isSuperAdmin ? 'FairKart Direct' : (vendorData?.storeName || vendorData?.businessName || 'Vendor'),
+          vendorName: isSuperAdmin ? 'BAAPOO MART Direct' : (vendorData?.storeName || vendorData?.businessName || 'Vendor'),
           items: [],
           vendorSubtotal: 0
         };

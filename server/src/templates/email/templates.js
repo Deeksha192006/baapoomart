@@ -136,7 +136,7 @@ export const templates = {
       <p>We have successfully received your payment of <span class="highlight">₹${Number(payment.amount).toFixed(2)}</span> for ${orderNumber ? `Order #${orderNumber}` : 'your subscription'}.</p>
       <p><strong>Transaction ID:</strong> ${payment.transactionId}</p>
       <p><strong>Date:</strong> ${new Date(payment.verifiedAt || Date.now()).toLocaleString()}</p>
-      <p>Thank you for choosing FairKart!</p>
+      <p>Thank you for choosing BAAPOO MART!</p>
     `
   ),
 
@@ -210,7 +210,7 @@ export const templates = {
     `
       <p>Hello,</p>
       <p>Your order <strong>#${order.orderNumber}</strong> has been successfully delivered.</p>
-      <p>We hope you enjoy your purchase! Thank you for shopping with FairKart.</p>
+      <p>We hope you enjoy your purchase! Thank you for shopping with BAAPOO MART.</p>
     `
   ),
 

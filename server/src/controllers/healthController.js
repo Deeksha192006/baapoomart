@@ -60,7 +60,7 @@ export const getHealthStatus = asyncWrapper(async (req, res) => {
     new ApiResponse(
       statusCode,
       healthData,
-      healthy ? 'FairKart API Service is healthy' : 'FairKart API Service is degraded'
+      healthy ? 'BAAPOO MART API Service is healthy' : 'BAAPOO MART API Service is degraded'
     )
   );
 });

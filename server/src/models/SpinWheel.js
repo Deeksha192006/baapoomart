@@ -18,7 +18,7 @@ const spinRewardSchema = new mongoose.Schema({
 
 const spinWheelSchema = new mongoose.Schema(
   {
-    title: { type: String, required: true, default: 'Daily FairKart Spin & Win' },
+    title: { type: String, required: true, default: 'Daily BAAPOO MART Spin & Win' },
     description: { type: String, default: 'Spin the wheel every day to win instant Fair Coins & Coupons!' },
     isActive: { type: Boolean, default: true },
     requiresPremium: { type: Boolean, default: false },

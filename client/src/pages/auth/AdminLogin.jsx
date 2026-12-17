@@ -75,7 +75,7 @@ export const AdminLogin = () => {
           <div className="inline-block px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-900 text-[10px] font-black uppercase tracking-wider mb-2">
             Operations & Approvals
           </div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight">FairKart Admin Portal</h2>
+          <h2 className="text-2xl font-black text-slate-900 tracking-tight">BAAPOO MART Admin Portal</h2>
           <p className="text-xs text-slate-500 mt-1">Vendor/customer approvals, operations, orders & payouts</p>
         </div>
 

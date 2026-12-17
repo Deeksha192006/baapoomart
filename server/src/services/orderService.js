@@ -282,8 +282,8 @@ export const orderService = {
         if (!itemsByVendor[vendorIdStr]) {
           itemsByVendor[vendorIdStr] = {
             vendorId: isSuperAdminProduct ? null : (prod.vendorId?._id || prod.vendorId),
-            vendorNameSnapshot: isSuperAdminProduct ? 'FairKart Direct' : (vendorData?.storeName || 'Vendor'),
-            businessNameSnapshot: isSuperAdminProduct ? 'FairKart Super Admin' : (vendorData?.businessName || 'Business'),
+            vendorNameSnapshot: isSuperAdminProduct ? 'BAAPOO MART Direct' : (vendorData?.storeName || 'Vendor'),
+            businessNameSnapshot: isSuperAdminProduct ? 'BAAPOO MART Super Admin' : (vendorData?.businessName || 'Business'),
             items: [],
             vendorSubtotal: 0
           };

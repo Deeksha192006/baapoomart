@@ -80,7 +80,7 @@ export const Home = () => {
     description:
       'BAAPOO MART (baapoomart.com) — Buy Indian, Build India. Official multi-vendor Indian marketplace connecting verified artisans, manufacturers, and sellers with conscious shoppers.',
     keywords:
-      'baapoomart, baapoo mart, baapoomart.com, buy indian build india, made in india marketplace, indian online shopping, local sellers india, fairkart',
+      'baapoomart, baapoo mart, baapoomart.com, buy indian build india, made in india marketplace, indian online shopping, local sellers india',
     canonicalPath: '/',
   });
 

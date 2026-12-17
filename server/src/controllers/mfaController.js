@@ -57,7 +57,7 @@ export const setupMFA = asyncWrapper(async (req, res) => {
   }
 
   const secret = generateSecret();
-  const uri = generateURI({ secret, label: user.email, issuer: 'FairKart' });
+  const uri = generateURI({ secret, label: user.email, issuer: 'BAAPOO MART' });
   const qrCodeDataUrl = await QRCode.toDataURL(uri);
 
   // Store secret encrypted at rest temporarily until confirmed

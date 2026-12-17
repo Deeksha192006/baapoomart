@@ -2530,7 +2530,7 @@ export const createSuperAdminProduct = asyncWrapper(async (req, res) => {
     shortDescription: shortDescription || '',
     categoryId,
     subCategory: subCategory || '',
-    brandName: brandName || 'FairKart Direct',
+    brandName: brandName || 'BAAPOO MART Direct',
     images: validatedImages,
     mrp: numMrp,
     price: numPrice,

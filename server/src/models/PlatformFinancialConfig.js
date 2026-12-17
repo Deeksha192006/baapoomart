@@ -4,7 +4,7 @@ const platformFinancialConfigSchema = new mongoose.Schema(
   {
     platformName: {
       type: String,
-      default: 'FairKart Global E-Commerce',
+      default: 'BAAPOO MART Global E-Commerce',
       trim: true,
     },
     bankName: {

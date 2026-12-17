@@ -767,7 +767,7 @@ export const VendorDashboard = () => {
                 <div className="text-[11px] text-slate-500 divide-y divide-blue-100/80 space-y-1.5 pt-2">
                   <div className="flex justify-between pt-1.5">
                     <span>Target Account:</span>
-                    <strong className="text-slate-700">FairKart Super Admin</strong>
+                    <strong className="text-slate-700">BAAPOO MART Super Admin</strong>
                   </div>
                   <div className="flex justify-between pt-1.5">
                     <span>Benefits:</span>
